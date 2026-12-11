@@ -1,0 +1,4 @@
+node_modules/
+web/bundle.js
+*.log
+.DS_Store
