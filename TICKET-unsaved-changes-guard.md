@@ -1,6 +1,6 @@
 # TICKET: Stale dirty flag can swallow unsaved changes on a refused remove
 
-Status: open — follow-up to the v0.2 rail editing build (2026-12-11).
+Status: fixed — verified 2026-12-11 (browser QA against the temp fixture).
 Scope: frontend only (`web/app.js`). No server, vault, or test-suite changes
 required. Fixable in one focused session.
 
@@ -51,18 +51,18 @@ Two manifestations of the same root cause:
 
 ## Acceptance criteria
 
-- [ ] `state.dirty` is not cleared before the delete attempt.
-- [ ] Success path, deleted item is the open item: editor destroyed,
+- [x] `state.dirty` is not cleared before the delete attempt.
+- [x] Success path, deleted item is the open item: editor destroyed,
       `state.dirty = false` (user confirmed the discard; text is gone).
-- [ ] Success path, open item is a *different* item: editor stays open,
+- [x] Success path, open item is a *different* item: editor stays open,
       dirty flag preserved, guard fires on next navigation.
-- [ ] Failure path (any reason — 409 stale-mtime after retry, 500, network
+- [x] Failure path (any reason — 409 stale-mtime after retry, 500, network
       error): editor stays open, text untouched, dirty flag preserved,
       guard fires on next navigation; status bar shows the error.
-- [ ] The mtime-guard refresh + one retry in `confirmRemove()`
+- [x] The mtime-guard refresh + one retry in `confirmRemove()`
       (2026-12-11) is unchanged in behavior — failure semantics from the
       server still surface to the user.
-- [ ] `node --check web/app.js` passes; `npm test` still 34/34.
+- [x] `node --check web/app.js` passes; `npm test` still 34/34.
 
 ## Verification (browser, temp fixture only — never the real vault)
 

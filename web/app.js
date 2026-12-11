@@ -595,7 +595,6 @@ async function confirmRemove(kind, path, title) {
   const ok = window.confirm(`Remove ${SECTION_LABEL[kind].toLowerCase()} "${title}"?\n\n${consequenceLine(kind, path, title)}${dirtyNote}`);
   if (!ok) return;
   state.removing = path;
-  state.dirty = false;
 
   try {
     const isScene = kind === 'scene';
@@ -624,8 +623,12 @@ async function confirmRemove(kind, path, title) {
     const data = result.data;
     await refreshProject();
     if (openItem_) {
+      // The user confirmed the discard; the editor is destroyed below and the
+      // text is gone, so the flag may be cleared here — not before the
+      // delete attempt. (Different open item: keep the editor and dirty flag.)
       state.scenePath = null;
       state.notePath = null;
+      state.dirty = false;
       showView('corkboard');
     }
     state.removing = null;
