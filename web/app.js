@@ -599,7 +599,19 @@ async function confirmRemove(kind, path, title) {
 
   try {
     const isScene = kind === 'scene';
-    const result = await deleteItem(path, isScene ? state.project.manifestMtimeMs : undefined);
+    // Refresh the model first so the mtime guard uses the current manifest
+    // mtime — a stale one (e.g. Obsidian rewrote the manifest) would otherwise
+    // refuse the delete and leave the item "deleted" in the user's mind.
+    const fresh = await getProject().catch(() => null);
+    if (fresh) state.project = fresh;
+    let result = await deleteItem(path, isScene ? state.project.manifestMtimeMs : undefined);
+    // The manifest can still change in the window between the refresh and the
+    // delete — refresh once and retry before giving up.
+    if (!result.ok && isScene && result.data && result.data.reason === 'stale-mtime') {
+      const fresher = await getProject().catch(() => null);
+      if (fresher) state.project = fresher;
+      result = await deleteItem(path, state.project.manifestMtimeMs);
+    }
 
     if (!result.ok) {
       const message = result.data && result.data.message ? result.data.message : 'Could not remove the item.';

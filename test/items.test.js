@@ -241,6 +241,33 @@ test('deleteItem: plot and character delete only the file', () => {
   }
 });
 
+test('delete → re-add the same name succeeds (the reported round-trip)', () => {
+  const dir = tempFixture();
+  try {
+    // scene: create → delete → re-create must succeed.
+    const scene = createItem(dir, { kind: 'scene', title: 'QA Round Trip' });
+    assert.ok(scene.ok);
+    const del = deleteItem(dir, scene.path, { expectedMtimeMs: manifestMtimeMs(dir) });
+    assert.ok(del.ok);
+    const sceneReAdd = createItem(dir, { kind: 'scene', title: 'QA Round Trip' });
+    assert.ok(sceneReAdd.ok, 'scene re-add after delete must succeed');
+
+    // character: create → delete → re-create must succeed.
+    const char = createItem(dir, { kind: 'character', title: 'QA Round Trip Char' });
+    assert.ok(char.ok);
+    assert.ok(deleteItem(dir, char.path).ok);
+    const charReAdd = createItem(dir, { kind: 'character', title: 'QA Round Trip Char' });
+    assert.ok(charReAdd.ok, 'character re-add after delete must succeed');
+
+    // plot: delete → re-create must succeed.
+    assert.ok(deleteItem(dir, PLOT_RELPATH).ok, 'plot delete');
+    const plotReAdd = createItem(dir, { kind: 'plot' });
+    assert.ok(plotReAdd.ok, 'plot re-add after delete must succeed');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // ---------- API round-trip ----------
 
 async function withServer(t, fn) {
