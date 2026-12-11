@@ -3,6 +3,17 @@
 All notable changes to Story Studio are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Fixed
+
+- Rail delete → re-add same name: the client now refreshes the project
+  model before deleting and retries once on a stale-mtime (409) refusal, so
+  a manifest that changed since page load (Obsidian sync, manual edit) no
+  longer makes the delete fail and leaves the item unable to be re-added.
+  Server-side mtime guard unchanged. Added a delete → re-add same-name
+  round-trip test (34/34 pass).
+
 ## [0.2.0] — 2026-12-10
 
 ### Added
