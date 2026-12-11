@@ -7,6 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- Unsaved-changes guard: `state.dirty` is no longer cleared before a remove
+  is attempted. Refused deletes (stale-mtime 409, network error) and
+  successful deletes of a *different* open item keep the editor open with
+  its text, preserving the dirty flag so the existing
+  `confirmDiscardIfDirty()` guard asks before discarding. Only the success
+  path where the open item is the one being deleted clears the flag (the
+  user confirmed the discard and the editor is destroyed).
+
 - Rail delete → re-add same name: the client now refreshes the project
   model before deleting and retries once on a stale-mtime (409) refusal, so
   a manifest that changed since page load (Obsidian sync, manual edit) no
