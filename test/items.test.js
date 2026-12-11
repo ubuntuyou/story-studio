@@ -1,0 +1,330 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn } from 'node:child_process';
+import net from 'node:net';
+import {
+  sanitizeTitle,
+  editScenesListAppend,
+  editScenesListRemove,
+  createItem,
+  deleteItem,
+  manifestMtimeMs,
+  PLOT_RELPATH,
+} from '../server/project.js';
+
+const REAL_VAULT = path.join(process.env.HOME, 'Obsidian', 'My Vault');
+const REAL_PROJECT = path.join(REAL_VAULT, "Winter's Fire");
+const MANIFEST_NAME = "Winter's Fire Manuscript.md";
+
+function tempFixture() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-items-'));
+  fs.cpSync(REAL_PROJECT, path.join(dir, "Winter's Fire"), { recursive: true });
+  return dir;
+}
+
+function manifestAbs(vaultPath) {
+  return path.join(vaultPath, "Winter's Fire", MANIFEST_NAME);
+}
+
+async function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.listen(0, '127.0.0.1', () => {
+      const p = srv.address().port;
+      srv.close(() => resolve(p));
+    });
+    srv.on('error', reject);
+  });
+}
+
+function baseManifest() {
+  return '---\nlongform:\n  scenes:\n    - Imbolc\n    - Portent\n  sceneFolder: Beats\n---\n\n# body\n';
+}
+
+// ---------- sanitizeTitle (pure) ----------
+
+test('sanitizeTitle: required; collapses whitespace; trims', () => {
+  assert.equal(sanitizeTitle(undefined).ok, false);
+  assert.equal(sanityTitle('').ok, false, 'empty');
+  const s = sanityTitle('  My   Scene Title\n');
+  assert.ok(s.ok);
+  assert.equal(s.title, 'My Scene Title');
+});
+
+test('sanitizeTitle: over-long rejected; forbidden chars rejected; trailing dot; control chars', () => {
+  assert.ok(sanitizeTitle('a'.repeat(80)).ok, '80 chars allowed');
+  assert.equal(sanityTitle('a'.repeat(81)).ok, false, '81 chars rejected');
+  for (const ch of ['/', '\\', ':', '*', '?', '"', '<', '>', '|']) {
+    assert.equal(sanitizeTitle(`bad${ch}title`).ok, false, `must reject ${ch}`);
+  }
+  assert.equal(sanitizeTitle('bad\x01title').ok, false, 'control chars rejected');
+  assert.equal(sanityTitle('endsWithDot.').ok, false, 'trailing dot rejected');
+});
+
+function sanityTitle(x) {
+  return sanitizeTitle(x ?? '');
+}
+
+// ---------- editScenesListAppend / Remove (pure) ----------
+
+test('editScenesListAppend: appends, preserves bytes', () => {
+  const before = baseManifest();
+  const after = editScenesListAppend(before, 'The Hunt');
+  assert.ok(after.includes('- The Hunt'));
+  // every line written before the insertion is byte-identical
+  const insertIdx = after.split('\n').findIndex((l) => l.includes('- The Hunt') && l.trim().startsWith('- '));
+  assert.ok(insertIdx > 0);
+  const beforeLines = before.split('\n');
+  const kept = after.split('\n').filter((_, i) => i < insertIdx);
+  assert.deepEqual(kept, beforeLines.slice(0, kept.length));
+});
+
+test('editScenesListAppend: throws when no scenes block', () => {
+  assert.throws(() => editScenesListAppend('# just a doc\n', 'X'), /no scenes list/);
+});
+
+test('editScenesListRemove: removes case-insensitively, throws when absent or block missing', () => {
+  const before = baseManifest();
+  const after = editScenesListRemove(before, 'imbolc'); // case-insensitive match
+  assert.ok(!after.includes('- Imbolc'));
+  assert.ok(after.includes('- Portent'));
+
+  assert.throws(() => editScenesListRemove(before, 'Never existed'), /not in the manifest/);
+  assert.throws(() => editScenesRemoveMissingBlock(), /no scenes list/);
+});
+
+function editScenesRemoveMissingBlock() {
+  return editScenesListRemove('# just a doc\n', 'x');
+}
+
+test('editScenesListRemove + append round-trip keeps the remaining items', () => {
+  const before = baseManifest();
+  const after = editScenesListAppend(editScenesListRemove(before, 'Portent'), 'Portent');
+  assert.ok(after.includes('- Imbolc'));
+  assert.equal(after.match(/- Portent/g)?.length, 1);
+});
+
+// ---------- createItem (integration) ----------
+
+test('createItem: scene creates manifest entry + file', () => {
+  const dir = tempFixture();
+  try {
+    const result = createItem(dir, { kind: 'scene', title: 'QA New Scene' });
+    assert.equal(result.ok, true);
+    assert.ok(fs.existsSync(path.join(dir, "Winter's Fire", result.path)));
+    const manifestText = fs.readFileSync(manifestAbs(dir), 'utf8');
+    assert.ok(manifestText.includes('- QA New Scene'));
+
+    const dup = createItem(dir, { kind: 'scene', title: 'QA New Scene' });
+    assert.equal(dup.ok, false);
+    assert.ok(dup.reason === 'conflict');
+
+    const bad = createItem(dir, { kind: 'scene', title: 'Bad/Title' });
+    assert.equal(bad.ok, false);
+    assert.ok(bad.reason === 'invalid-title');
+
+    const badKind = createItem(dir, { kind: 'thing', title: 'X' });
+    assert.equal(badKind.ok, false);
+    assert.ok(badKind.reason === 'bad-kind');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('createItem: scene file-create-failed leaves manifest honest (missing)', () => {
+  const dir = tempFixture();
+  try {
+    // block the file by making the would-be file a directory
+    fs.mkdirSync(path.join(dir, "Winter's Fire", 'Beats', 'QA Fake Scene.md'));
+    const result = createItem(dir, { kind: 'scene', title: 'QA Fake Scene' });
+    assert.equal(result.ok, false);
+    assert.ok(result.reason === 'file-create-failed');
+    const manifestText = fs.readFileSync(manifestAbs(dir), 'utf8');
+    assert.ok(manifestText.includes('- QA Fake Scene'), 'manifest keeps the entry honestly');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('createItem: plot and character conflicts; character creates root file', () => {
+  const dir = tempFixture();
+  try {
+    const plotDup = createItem(dir, { kind: 'plot', title: 'ignored' });
+    assert.equal(plotDup.ok, false);
+    assert.ok(plotDup.reason === 'conflict');
+
+    const ch = createItem(dir, { kind: 'character', title: 'QA New Char' });
+    assert.equal(ch.ok, true);
+    assert.ok(fs.existsSync(path.join(dir, "Winter's Fire", ch.path)));
+
+    const dup = createItem(dir, { kind: 'character', title: 'QA New Char' });
+    assert.equal(dup.ok, false);
+    assert.ok(dup.reason === 'conflict');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------- deleteItem (integration) ----------
+
+test('deleteItem: scene — stale mtime refuses BEFORE deletion; fresh mtime removes file and entry', async () => {
+  const dir = tempFixture();
+  try {
+    const added = createItem(dir, { kind: 'scene', title: 'QA Remove Me' });
+    assert.equal(added.ok, true);
+    const filePath = path.join(dir, "Winter's Fire", added.path);
+
+    const manifestMtime = manifestMtimeMs(dir);
+    // change the manifest mtime so the guard trips
+    fs.appendFileSync(manifestAbs(dir), '\n');
+    await new Promise((r) => setTimeout(r, 5));
+
+    const stale = deleteItem(dir, added.path, { expectedMtimeMs: manifestMtime });
+    assert.equal(stale.ok, false);
+    assert.ok(stale.reason === 'stale-mtime');
+    assert.ok(fs.existsSync(filePath), 'file must NOT be deleted on refusal');
+
+    const good = deleteItem(dir, added.path, { expectedMtimeMs: manifestMtimeMs(dir) });
+    assert.equal(good.ok, true);
+    assert.ok(good.removedFile);
+    assert.ok(!fs.existsSync(filePath), 'file must be deleted');
+    const manifestText = fs.readFileSync(manifestAbs(dir), 'utf8');
+    assert.ok(!manifestText.includes('- QA Remove Me'), 'manifest entry must be removed');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('deleteItem: scene without expectedMtimeMs refuses before any deletion', () => {
+  const dir = tempFixture();
+  try {
+    const scenePath = 'Beats/Birth of a Flame.md';
+    const abs = path.join(dir, "Winter's Fire", scenePath);
+    assert.ok(fs.existsSync(abs));
+    const result = deleteItem(dir, scenePath, {});
+    assert.equal(result.ok, false);
+    assert.ok(result.reason === 'expected-mtime-required');
+    assert.ok(fs.existsSync(abs), 'file must NOT be deleted');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('deleteItem: unknown scene folder is rejected', () => {
+  const dir = tempFixture();
+  try {
+    const result = deleteItem(dir, 'WrongFolder/Stuff.md', { expectedMtimeMs: 1 });
+    assert.equal(result.ok, false);
+    assert.ok(result.reason === 'unknown-item');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('deleteItem: plot and character delete only the file', () => {
+  const dir = tempFixture();
+  try {
+    const addChar = createItem(dir, { kind: 'character', title: 'QA Remove Char' });
+    assert.equal(addChar.ok, true);
+    const chDelete = deleteItem(dir, addChar.path);
+    assert.ok(chDelete.ok && chDelete.removedFile);
+    assert.ok(!fs.existsSync(path.join(dir, "Winter's Fire", addChar.path)));
+
+    const plotDelete = deleteItem(dir, PLOT_RELPATH);
+    assert.ok(plotDelete.ok && plotDelete.removedFile);
+    assert.ok(!fs.existsSync(path.join(dir, "Winter's Fire", PLOT_RELPATH)));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------- API round-trip ----------
+
+async function withServer(t, fn) {
+  const vaultPath = tempFixture();
+  const port = await freePort();
+  const child = spawn(process.execPath, ['server/index.js'], {
+    env: { ...process.env, VAULT: vaultPath, PORT: String(port) },
+    stdio: 'ignore',
+  });
+  t.after(() => { child.kill('SIGTERM'); fs.rmSync(vaultPath, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${port}`;
+  const deadline = Date.now() + 8000;
+  for (;;) {
+    try {
+      const res = await fetch(`${base}/api/project`);
+      if (res.ok) break;
+    } catch {}
+    if (Date.now() > deadline) throw new Error('server did not start');
+    await new Promise(r => setTimeout(r, 100));
+  }
+  await fn({ base, vaultPath });
+}
+
+test('API: POST /api/item — create, conflict, invalid-title, bad-kind', async (t) => {
+  await withServer(t, async ({ base, vaultPath }) => {
+    const goodRes = await fetch(`${base}/api/item`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ kind: 'scene', title: 'QA API Scene' }),
+    });
+    assert.equal(goodRes.status, 200);
+    const good = await goodRes.json();
+    assert.ok(good.ok);
+    assert.ok(fs.existsSync(path.join(vaultPath, "Winter's Fire", good.path)));
+
+    const dup = await fetch(`${base}/api/item`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ kind: 'scene', title: 'QA API Scene' }),
+    });
+    assert.equal(dup.status, 409);
+    assert.ok((await dup.json()).reason === 'conflict');
+
+    const bad = await fetch(`${base}/api/item`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ kind: 'scene', title: 'Bad/Title' }),
+    });
+    assert.equal(bad.status, 400);
+
+    const badKind = await fetch(`${base}/api/item`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'X' }),
+    });
+    assert.equal(badKind.status, 400);
+  });
+});
+
+test('API: DELETE /api/item — ok, stale-mtime (409), unknown-item (400)', async (t) => {
+  await withServer(t, async ({ base, vaultPath }) => {
+    const proj = await (await fetch(`${base}/api/project`)).json();
+    const expectedMtimeMs = proj.manifestMtimeMs;
+    assert.ok(typeof expectedMtimeMs === 'number');
+
+    const scenePath = 'Beats/Birth of a Flame.md';
+    const ok = await fetch(`${base}/api/item?path=${encodeURIComponent(scenePath)}`, {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ expectedMtimeMs }),
+    });
+    assert.equal(ok.status, 200);
+    assert.ok(!fs.existsSync(path.join(vaultPath, "Winter's Fire", scenePath)));
+
+    // stale mtime → 409, file (now nonexistent) and manifest stay consistent
+    const stale = await fetch(`${base}/api/item?path=${encodeURIComponent(scenePath)}`, {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ expectedMtimeMs: expectedMtimeMs + 999 }),
+    });
+    assert.equal(stale.status, 409);
+
+    // unknown scene folder → 400
+    const unknown = await fetch(`${base}/api/item?path=${encodeURIComponent('WrongFolder/Stuff.md')}`, {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ expectedMtimeMs: 1 }),
+    });
+    assert.equal(unknown.status, 400);
+  });
+});

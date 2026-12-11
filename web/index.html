@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Story Studio — Winter's Fire</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Story Studio</div>
+    <h1 class="project-title">Winter's Fire</h1>
+    <nav class="views" aria-label="Views">
+      <button data-view="corkboard" class="view-btn is-active">Corkboard</button>
+      <button data-view="editor" class="view-btn">Editor</button>
+      <a href="#/compile" data-view="compile" class="view-btn">Compile</a>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <aside class="binder" aria-label="Binder" id="binder">
+      <div class="binder-heading">Scene</div>
+      <ol id="binder-scenes" class="binder-scenes"></ol>
+      <div id="add-scene" class="binder-add-slot"></div>
+      <div class="binder-heading">Plot</div>
+      <ul id="binder-plot" class="binder-list"></ul>
+      <div id="add-plot" class="binder-add-slot"></div>
+      <details class="binder-chars" open>
+        <summary>Characters</summary>
+        <ul id="binder-characters" class="binder-list"></ul>
+        <div id="add-character" class="binder-add-slot"></div>
+      </details>
+    </aside>
+
+    <section class="stage" id="stage">
+      <div id="view-corkboard" class="view"></div>
+      <div id="view-editor" class="view" hidden></div>
+      <article id="view-compile" class="view manuscript" hidden></article>
+      <article id="view-note" class="view manuscript" hidden></article>
+    </section>
+  </main>
+
+  <footer class="statusbar" id="status-bar">Loading project…</footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

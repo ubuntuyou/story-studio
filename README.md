@@ -1,0 +1,73 @@
+# Story Studio
+
+A local, Mac-only web studio for the *Winter's Fire* novel — a Scrivener-like
+writing surface built on the owner's Obsidian vault. It reads and writes the
+same Markdown files Obsidian uses; it keeps no separate database.
+
+Mac only. Local only. Binds to `127.0.0.1`. No cloud, no runtime network call.
+
+## Run it
+
+```sh
+npm install     # once
+npm run build   # once, and whenever web/editor.js changes
+npm start       # serves http://127.0.0.1:4599/
+```
+
+Environment variables:
+
+- `VAULT` — path to the Obsidian vault (default `~/Obsidian/My Vault`).
+- `PORT` — port to bind (default `4599`).
+
+Open the URL in a current Chrome or Safari.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `server/vault.js` | Deep module. Surgical read/edit/write of notes, frontmatter, link resolver, compile. The only code that touches the filesystem. |
+| `server/project.js` | Reads the Longform manifest; builds the project model (order, titles, synopses, statuses, word counts, excerpts). |
+| `server/index.js` | Node HTTP server: static files from `web/` + JSON API. Enforces the path guard. |
+| `web/index.html` | Studio shell: binder, corkboard, editor, note view, compile view. |
+| `web/app.js` | UI state and rendering. Wires the API to the DOM. |
+| `web/api.js` | Fetch client for the server API. |
+| `web/editor.js` | CodeMirror 6 setup. Bundled by esbuild into `web/bundle.js`. |
+| `web/markdown.js` | Small dependency-free Markdown renderer. |
+| `test/` | Node test runner tests. The vault module is tested against a temp copy of Winter's Fire. |
+
+## What it does
+
+- **Binder** — the seven scenes in `longform.scenes` manifest order, plus the
+  plot note and character notes. Click an entry to open it.
+- **Corkboard** — one card per scene: title, synopsis (or a prose excerpt when
+  no synopsis exists), status, word count.
+- **Editor** — one scene at a time. Manuscript typography, live word count,
+  synopsis and status fields, non-destructive atomic save with an mtime
+  check. Unsaved edits are guarded against accidental discard.
+- **Notes** — character and plot notes, rendered from the same vault files,
+  with clickable wiki links (`[[name]]`) that open the target note.
+- **Compile** — all scene bodies joined in binder order into one readable
+  manuscript.
+
+## What it does not do
+
+No scene reordering, no DOCX/EPUB export, no other projects, no snapshots, no
+attachments, no AI coach, no multiplayer. The studio complements Obsidian —
+it does not replace it, and it does not replace the Longform plugin.
+
+## Tests
+
+```sh
+npm test
+```
+
+The tests build a temp copy of the Winter's Fire folder under `/tmp/` and run
+the module-level and HTTP-level tests against it. **The tests never touch the
+real vault.** The web/bundle.js and node_modules/ are gitignored.
+
+## Spec and gates
+
+See `SPEC_story-studio.md` for the product spec, `GATE.md` for the acceptance
+checklist, and `HANDOFF.md` for current state. The owner signs off on the
+non-destructive write proof (A5–A7) and the UX before the studio writes to
+the real vault.
