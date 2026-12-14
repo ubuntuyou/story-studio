@@ -1,6 +1,21 @@
 /**
  * api.js — fetch client for the Story Studio server API.
+ *
+ * Every project-scoped request carries the open project's absolute path in
+ * the X-Project-Path header; the server validates it per request and answers
+ * 400 with an honest error when it is missing or invalid.
  */
+
+let projectPath = null;
+
+/** Set the project every request targets. Empty string/null disables the header. */
+export function setProjectPath(path) {
+  projectPath = path || null;
+}
+
+function defaultHeaders() {
+  return projectPath ? { 'X-Project-Path': projectPath } : {};
+}
 
 async function json(res) {
   const text = await res.text();
@@ -10,13 +25,13 @@ async function json(res) {
 }
 
 export async function getProject() {
-  const { res, data } = await json(await fetch('/api/project'));
+  const { res, data } = await json(await fetch('/api/project', { headers: defaultHeaders() }));
   if (!res.ok) throw new Error((data && data.error) || `GET /api/project failed (${res.status})`);
   return data;
 }
 
 export async function getNote(path) {
-  const { res, data } = await json(await fetch(`/api/note?path=${encodeURIComponent(path)}`));
+  const { res, data } = await json(await fetch(`/api/note?path=${encodeURIComponent(path)}`, { headers: defaultHeaders() }));
   if (!res.ok) throw new Error((data && data.error) || `GET /api/note failed (${res.status})`);
   return data;
 }
@@ -29,7 +44,7 @@ export async function setSceneCharacters(path, { add, remove }, mtime) {
   if (remove !== undefined) payload.characters.remove = remove;
   const { res, data } = await json(await fetch('/api/note', {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
     body: JSON.stringify(payload),
   }));
   if (res.status === 409) return { ok: false, reason: 'stale-mtime' };
@@ -41,7 +56,7 @@ export async function saveNote(path, payload) {
   const { res, data } = await json(
     await fetch('/api/note', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
       body: JSON.stringify({ path, ...payload }),
     }),
   );
@@ -51,7 +66,7 @@ export async function saveNote(path, payload) {
 }
 
 export async function getManuscript() {
-  const { res, data } = await json(await fetch('/api/manuscript'));
+  const { res, data } = await json(await fetch('/api/manuscript', { headers: defaultHeaders() }));
   if (!res.ok) throw new Error((data && data.error) || `GET /api/manuscript failed (${res.status})`);
   return data;
 }
@@ -61,7 +76,7 @@ export async function createItem(kind, title) {
   const body = title !== undefined ? { kind, title } : { kind };
   const { res, data } = await json(await fetch('/api/item', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
     body: JSON.stringify(body),
   }));
   return { ok: res.ok && data && data.ok === true, status: res.status, data };
@@ -72,7 +87,7 @@ export async function deleteItem(path, expectedMtimeMs) {
   const body = expectedMtimeMs === undefined ? {} : { expectedMtimeMs };
   const { res, data } = await json(await fetch(`/api/item?path=${encodeURIComponent(path)}`, {
     method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
     body: JSON.stringify(body),
   }));
   return { ok: res.ok && data && data.ok === true, status: res.status, data };
@@ -82,7 +97,7 @@ export async function deleteItem(path, expectedMtimeMs) {
 export async function reorderScenes(order, expectedMtimeMs) {
   const { res, data } = await json(await fetch('/api/scenes/order', {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
     body: JSON.stringify({ order, expectedMtimeMs }),
   }));
   if (res.status === 409) {
@@ -94,12 +109,29 @@ export async function reorderScenes(order, expectedMtimeMs) {
   return { ok: true, ...data };
 }
 
+/** Set (or clear) the daily word target in the manifest. Returns
+ *  { ok, changed, dailyTarget } or { ok: false, reason, message }. */
+export async function setDailyTarget(target, expectedMtimeMs) {
+  const { res, data } = await json(await fetch('/api/project/daily-target', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
+    body: JSON.stringify({ target, expectedMtimeMs }),
+  }));
+  if (res.status === 409) {
+    return { ok: false, reason: 'stale-mtime', message: (data && data.message) || 'The manifest changed since the project was loaded. Reload before updating the daily goal.' };
+  }
+  if (!res.ok) {
+    return { ok: false, reason: (data && data.reason) || 'error', message: (data && data.message) || `PUT /api/project/daily-target failed (${res.status})` };
+  }
+  return { ok: true, ...data };
+}
+
 /** Set (or clear) the book-level word target in the manifest. Returns
  *  { ok, changed, wordTarget } or { ok: false, reason, message }. */
 export async function setWordTarget(target, expectedMtimeMs) {
   const { res, data } = await json(await fetch('/api/project/word-target', {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
     body: JSON.stringify({ target, expectedMtimeMs }),
   }));
   if (res.status === 409) {
@@ -109,4 +141,72 @@ export async function setWordTarget(target, expectedMtimeMs) {
     return { ok: false, reason: (data && data.reason) || 'error', message: (data && data.message) || `PUT /api/project/word-target failed (${res.status})` };
   }
   return { ok: true, ...data };
+}
+
+/** Create a snapshot. Resolves { ok, data } — data holds { ok, path, createdAt, words, scenes } or { ok: false, reason, message }. */
+export async function createSnapshot(note) {
+  const { res, data } = await json(await fetch('/api/snapshots', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
+    body: JSON.stringify(note === undefined ? {} : { note }),
+  }));
+  return { ok: res.ok && data && data.ok === true, status: res.status, data };
+}
+
+/** List snapshots (metadata only, never payloads). */
+export async function listSnapshots() {
+  const { res, data } = await json(await fetch('/api/snapshots', { headers: defaultHeaders() }));
+  if (!res.ok) throw new Error((data && data.message) || `GET /api/snapshots failed (${res.status})`);
+  return data.snapshots;
+}
+
+/** Browse one snapshot — { ok, header, manuscript }. */
+export async function getSnapshot(relPath) {
+  const { res, data } = await json(await fetch(`/api/snapshots/browse?path=${encodeURIComponent(relPath)}`, { headers: defaultHeaders() }));
+  if (!res.ok) throw new Error((data && data.message) || `GET /api/snapshots/browse failed (${res.status})`);
+  return data;
+}
+
+/** Restore a snapshot (all scenes, or the `scenes` subset). Resolves { ok, status, data }. */
+export async function restoreSnapshot(relPath, sceneMtimes, scenes) {
+  const payload = { path: relPath, sceneMtimes };
+  if (scenes !== undefined) payload.scenes = scenes;
+  const { res, data } = await json(await fetch('/api/snapshots/restore', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
+    body: JSON.stringify(payload),
+  }));
+  return { ok: res.ok && data && data.ok === true, status: res.status, data };
+}
+
+// ---- projects (open a folder, browse directories, create a new project) ----
+
+export async function getConfig() {
+  const { res, data } = await json(await fetch('/api/config'));
+  if (!res.ok) throw new Error((data && data.error) || `GET /api/config failed (${res.status})`);
+  return data;
+}
+
+/** Ask the server whether a directory holds a project. Returns { ok: true, dir, title } or { ok: false, error }. */
+export async function openProject(path) {
+  const { res, data } = await json(await fetch(`/api/projects/open?path=${encodeURIComponent(path)}`));
+  return data && data.ok === true ? data : { ok: false, error: (data && data.error) || 'Not a project.' };
+}
+
+/** List immediate child directories of a path. Returns { ok: true, current, parent, entries } or { ok: false, error }. */
+export async function browseDirectories(path) {
+  const { res, data } = await json(await fetch(`/api/projects/browse?path=${encodeURIComponent(path)}`));
+  return res.ok && data ? { ok: true, ...data } : { ok: false, error: (data && data.error) || 'Directory unreadable.' };
+}
+
+/** Create a project in a location. Returns { ok, reason?, message?, dir?, title?, manifestPath? }. */
+export async function createProject(title, location) {
+  const body = { title };
+  if (location !== undefined && location !== null && String(location).trim() !== '') body.location = location;
+  const { res, data } = await json(await fetch('/api/projects', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }));
+  return res.ok || data ? { ...(data ?? {}), status: res.status } : { ok: false, reason: 'error', message: `POST /api/projects failed (${res.status})` };
 }

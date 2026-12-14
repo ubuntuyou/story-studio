@@ -3,24 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Story Studio — Winter's Fire</title>
+  <title>Story Studio</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">Story Studio</div>
-    <h1 class="project-title">Winter's Fire</h1>
-    <div class="pill-zone" id="word-target"></div>
     <nav class="views" aria-label="Views">
       <button data-view="corkboard" class="view-btn is-active">Corkboard</button>
       <button data-view="editor" class="view-btn">Editor</button>
       <a href="#/compile" data-view="compile" class="view-btn">Compile</a>
     </nav>
+    <button id="close-project" class="close-project-btn" type="button" hidden>Close Project</button>
   </header>
 
   <main class="layout">
     <aside class="binder" aria-label="Binder" id="binder">
+      <h1 class="binder-title">Winter's Fire</h1>
       <div class="binder-heading">Scene</div>
       <ol id="binder-scenes" class="binder-scenes"></ol>
       <div id="add-scene" class="binder-add-slot"></div>
@@ -39,13 +39,19 @@
     </aside>
 
     <section class="stage" id="stage">
+      <div id="view-projects" class="view projects-view" hidden></div>
       <div id="view-corkboard" class="view"></div>
       <div id="view-editor" class="view" hidden></div>
-      <article id="view-compile" class="view manuscript" hidden></article>
+      <article id="view-compile" class="view" hidden></article>
       <article id="view-note" class="view manuscript" hidden></article>
+      <article id="view-snapshot" class="view" hidden></article>
     </section>
 
     <aside class="panel" aria-label="Right panel" id="panel">
+      <div id="panel-word-target"></div>
+      <div id="panel-scene"></div>
+      <div id="panel-daily-goal"></div>
+      <div id="panel-snapshots"></div>
       <div id="panel-sections"></div>
     </aside>
   </main>

@@ -12,7 +12,7 @@ import {
   createItem,
   deleteItem,
   manifestMtimeMs,
-  PLOT_RELPATH,
+  plotRelPath,
 } from '../server/project.js';
 
 const REAL_VAULT = path.join(process.env.HOME, 'Obsidian', 'My Vault');
@@ -25,8 +25,8 @@ function tempFixture() {
   return dir;
 }
 
-function manifestAbs(vaultPath) {
-  return path.join(vaultPath, "Winter's Fire", MANIFEST_NAME);
+function manifestAbs(dir) {
+  return path.join(dir, "Winter's Fire Manuscript.md");
 }
 
 async function freePort() {
@@ -110,11 +110,11 @@ test('editScenesListRemove + append round-trip keeps the remaining items', () =>
 // ---------- createItem (integration) ----------
 
 test('createItem: scene creates manifest entry + file', () => {
-  const dir = tempFixture();
+  const dir = path.join(tempFixture(), "Winter's Fire");
   try {
     const result = createItem(dir, { kind: 'scene', title: 'QA New Scene' });
     assert.equal(result.ok, true);
-    assert.ok(fs.existsSync(path.join(dir, "Winter's Fire", result.path)));
+    assert.ok(fs.existsSync(path.join(dir, result.path)));
     const manifestText = fs.readFileSync(manifestAbs(dir), 'utf8');
     assert.ok(manifestText.includes('- QA New Scene'));
 
@@ -135,10 +135,10 @@ test('createItem: scene creates manifest entry + file', () => {
 });
 
 test('createItem: scene file-create-failed leaves manifest honest (missing)', () => {
-  const dir = tempFixture();
+  const dir = path.join(tempFixture(), "Winter's Fire");
   try {
     // block the file by making the would-be file a directory
-    fs.mkdirSync(path.join(dir, "Winter's Fire", 'Beats', 'QA Fake Scene.md'));
+    fs.mkdirSync(path.join(dir, 'Beats', 'QA Fake Scene.md'));
     const result = createItem(dir, { kind: 'scene', title: 'QA Fake Scene' });
     assert.equal(result.ok, false);
     assert.ok(result.reason === 'file-create-failed');
@@ -150,7 +150,7 @@ test('createItem: scene file-create-failed leaves manifest honest (missing)', ()
 });
 
 test('createItem: plot and character conflicts; character creates root file', () => {
-  const dir = tempFixture();
+  const dir = path.join(tempFixture(), "Winter's Fire");
   try {
     const plotDup = createItem(dir, { kind: 'plot', title: 'ignored' });
     assert.equal(plotDup.ok, false);
@@ -158,7 +158,7 @@ test('createItem: plot and character conflicts; character creates root file', ()
 
     const ch = createItem(dir, { kind: 'character', title: 'QA New Char' });
     assert.equal(ch.ok, true);
-    assert.ok(fs.existsSync(path.join(dir, "Winter's Fire", ch.path)));
+    assert.ok(fs.existsSync(path.join(dir, ch.path)));
 
     const dup = createItem(dir, { kind: 'character', title: 'QA New Char' });
     assert.equal(dup.ok, false);
@@ -171,11 +171,11 @@ test('createItem: plot and character conflicts; character creates root file', ()
 // ---------- deleteItem (integration) ----------
 
 test('deleteItem: scene — stale mtime refuses BEFORE deletion; fresh mtime removes file and entry', async () => {
-  const dir = tempFixture();
+  const dir = path.join(tempFixture(), "Winter's Fire");
   try {
     const added = createItem(dir, { kind: 'scene', title: 'QA Remove Me' });
     assert.equal(added.ok, true);
-    const filePath = path.join(dir, "Winter's Fire", added.path);
+    const filePath = path.join(dir, added.path);
 
     const manifestMtime = manifestMtimeMs(dir);
     // change the manifest mtime so the guard trips
@@ -199,10 +199,10 @@ test('deleteItem: scene — stale mtime refuses BEFORE deletion; fresh mtime rem
 });
 
 test('deleteItem: scene without expectedMtimeMs refuses before any deletion', () => {
-  const dir = tempFixture();
+  const dir = path.join(tempFixture(), "Winter's Fire");
   try {
     const scenePath = 'Beats/Birth of a Flame.md';
-    const abs = path.join(dir, "Winter's Fire", scenePath);
+    const abs = path.join(dir, scenePath);
     assert.ok(fs.existsSync(abs));
     const result = deleteItem(dir, scenePath, {});
     assert.equal(result.ok, false);
@@ -214,7 +214,7 @@ test('deleteItem: scene without expectedMtimeMs refuses before any deletion', ()
 });
 
 test('deleteItem: unknown scene folder is rejected', () => {
-  const dir = tempFixture();
+  const dir = path.join(tempFixture(), "Winter's Fire");
   try {
     const result = deleteItem(dir, 'WrongFolder/Stuff.md', { expectedMtimeMs: 1 });
     assert.equal(result.ok, false);
@@ -225,24 +225,24 @@ test('deleteItem: unknown scene folder is rejected', () => {
 });
 
 test('deleteItem: plot and character delete only the file', () => {
-  const dir = tempFixture();
+  const dir = path.join(tempFixture(), "Winter's Fire");
   try {
     const addChar = createItem(dir, { kind: 'character', title: 'QA Remove Char' });
     assert.equal(addChar.ok, true);
     const chDelete = deleteItem(dir, addChar.path);
     assert.ok(chDelete.ok && chDelete.removedFile);
-    assert.ok(!fs.existsSync(path.join(dir, "Winter's Fire", addChar.path)));
+    assert.ok(!fs.existsSync(path.join(dir, addChar.path)));
 
-    const plotDelete = deleteItem(dir, PLOT_RELPATH);
+    const plotDelete = deleteItem(dir, plotRelPath("Winter's Fire"));
     assert.ok(plotDelete.ok && plotDelete.removedFile);
-    assert.ok(!fs.existsSync(path.join(dir, "Winter's Fire", PLOT_RELPATH)));
+    assert.ok(!fs.existsSync(path.join(dir, plotRelPath("Winter's Fire"))));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test('delete → re-add the same name succeeds (the reported round-trip)', () => {
-  const dir = tempFixture();
+  const dir = path.join(tempFixture(), "Winter's Fire");
   try {
     // scene: create → delete → re-create must succeed.
     const scene = createItem(dir, { kind: 'scene', title: 'QA Round Trip' });
@@ -260,7 +260,7 @@ test('delete → re-add the same name succeeds (the reported round-trip)', () =>
     assert.ok(charReAdd.ok, 'character re-add after delete must succeed');
 
     // plot: delete → re-create must succeed.
-    assert.ok(deleteItem(dir, PLOT_RELPATH).ok, 'plot delete');
+    assert.ok(deleteItem(dir, plotRelPath("Winter's Fire")).ok, 'plot delete');
     const plotReAdd = createItem(dir, { kind: 'plot' });
     assert.ok(plotReAdd.ok, 'plot re-add after delete must succeed');
   } finally {
@@ -279,22 +279,23 @@ async function withServer(t, fn) {
   });
   t.after(() => { child.kill('SIGTERM'); fs.rmSync(vaultPath, { recursive: true, force: true }); });
   const base = `http://127.0.0.1:${port}`;
+  const projectPath = path.join(vaultPath, "Winter's Fire");
   const deadline = Date.now() + 8000;
   for (;;) {
     try {
-      const res = await fetch(`${base}/api/project`);
+      const res = await fetch(`${base}/api/config`, { headers: { 'x-project-path': projectPath } });
       if (res.ok) break;
     } catch {}
     if (Date.now() > deadline) throw new Error('server did not start');
     await new Promise(r => setTimeout(r, 100));
   }
-  await fn({ base, vaultPath });
+  await fn({ base, vaultPath, projectPath });
 }
 
 test('API: POST /api/item — create, conflict, invalid-title, bad-kind', async (t) => {
-  await withServer(t, async ({ base, vaultPath }) => {
+  await withServer(t, async ({ base, vaultPath, projectPath }) => {
     const goodRes = await fetch(`${base}/api/item`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ kind: 'scene', title: 'QA API Scene' }),
     });
     assert.equal(goodRes.status, 200);
@@ -303,20 +304,20 @@ test('API: POST /api/item — create, conflict, invalid-title, bad-kind', async 
     assert.ok(fs.existsSync(path.join(vaultPath, "Winter's Fire", good.path)));
 
     const dup = await fetch(`${base}/api/item`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ kind: 'scene', title: 'QA API Scene' }),
     });
     assert.equal(dup.status, 409);
     assert.ok((await dup.json()).reason === 'conflict');
 
     const bad = await fetch(`${base}/api/item`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ kind: 'scene', title: 'Bad/Title' }),
     });
     assert.equal(bad.status, 400);
 
     const badKind = await fetch(`${base}/api/item`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ title: 'X' }),
     });
     assert.equal(badKind.status, 400);
@@ -324,15 +325,15 @@ test('API: POST /api/item — create, conflict, invalid-title, bad-kind', async 
 });
 
 test('API: DELETE /api/item — ok, stale-mtime (409), unknown-item (400)', async (t) => {
-  await withServer(t, async ({ base, vaultPath }) => {
-    const proj = await (await fetch(`${base}/api/project`)).json();
+  await withServer(t, async ({ base, vaultPath, projectPath }) => {
+    const proj = await (await fetch(`${base}/api/project`, { headers: { 'x-project-path': projectPath } })).json();
     const expectedMtimeMs = proj.manifestMtimeMs;
     assert.ok(typeof expectedMtimeMs === 'number');
 
     const scenePath = 'Beats/Birth of a Flame.md';
     const ok = await fetch(`${base}/api/item?path=${encodeURIComponent(scenePath)}`, {
       method: 'DELETE',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ expectedMtimeMs }),
     });
     assert.equal(ok.status, 200);
@@ -341,7 +342,7 @@ test('API: DELETE /api/item — ok, stale-mtime (409), unknown-item (400)', asyn
     // stale mtime → 409, file (now nonexistent) and manifest stay consistent
     const stale = await fetch(`${base}/api/item?path=${encodeURIComponent(scenePath)}`, {
       method: 'DELETE',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ expectedMtimeMs: expectedMtimeMs + 999 }),
     });
     assert.equal(stale.status, 409);
@@ -349,7 +350,7 @@ test('API: DELETE /api/item — ok, stale-mtime (409), unknown-item (400)', asyn
     // unknown scene folder → 400
     const unknown = await fetch(`${base}/api/item?path=${encodeURIComponent('WrongFolder/Stuff.md')}`, {
       method: 'DELETE',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ expectedMtimeMs: 1 }),
     });
     assert.equal(unknown.status, 400);

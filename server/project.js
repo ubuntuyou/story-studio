@@ -8,7 +8,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  projectDir,
   readNote,
   excerpt,
   compile,
@@ -22,36 +21,23 @@ import {
   writeNewFile,
   removeFile,
 } from './vault.js';
+import { findManifest, sanitizeTitle, parseLongformTitle, plotSeed } from './projects.js';
 
-export const MANIFEST_NAME = "Winter's Fire Manuscript.md";
+export { sanitizeTitle };
 
-export const PLOT_RELPATH = path.join('Plot', "Winter's Fire.md");
-
-/** Absolute path of the Longform manifest. */
-export function manifestPath(vaultPath) {
-  return path.join(projectDir(vaultPath), MANIFEST_NAME);
+/** Absolute path of the project's single root manifest (discovered by projects.js). */
+export function manifestPath(dir) {
+  return findManifest(dir).abs;
 }
 
 /** Manifest file mtime — the guard value the client sends back for deletes. */
-export function manifestMtimeMs(vaultPath) {
-  return fs.statSync(manifestPath(vaultPath)).mtimeMs;
+export function manifestMtimeMs(dir) {
+  return fs.statSync(manifestPath(dir)).mtimeMs;
 }
 
-/**
- * Validate and normalize a new item title. Whitespace collapsed; requires
- * 1-80 chars, no `/\:*?"<>|` or control characters, no trailing dot. Returns
- * { ok: true, title } or { ok: false, detail }.
- */
-export function sanitizeTitle(raw) {
-  if (typeof raw !== 'string') return { ok: false, detail: 'Title is required.' };
-  const title = raw.trim().replace(/\s+/g, ' ');
-  if (title.length === 0) return { ok: false, detail: 'Title is required.' };
-  if (title.length > 80) return  { ok: false, detail: 'Title must be at most 80 characters.' };
-  if (/[\/\\:*?"<>|\x00-\x1f\x7f]/.test(title)) {
-    return { ok: false, detail: 'Title must not contain / \ : * ? " < > | or control characters.' };
-  }
-  if (title.endsWith('.')) return { ok: false, detail: 'Title must not end with a dot.' };
-  return { ok: true, title };
+/** Project-relative path of the plot note for a project with the given title. */
+export function plotRelPath(title) {
+  return path.join('Plot', `${title}.md`);
 }
 
 /**
@@ -168,11 +154,11 @@ export function editScenesListOrder(frontmatterText, orderedTitles) {
 }
 
 
-/** Minimal shape of a wordTarget value: a bare positive integer within
- *  1..1,000,000. Anything else reads as absent (null) — the manifest is
- *  never trusted beyond its own bytes, and a garbled key must not crash
- *  the render path. */
-function parseWordTargetValue(raw) {
+/** Minimal shape of a scalar target value (wordTarget / dailyTarget): a
+ *  bare positive integer within 1..1,000,000. Anything else reads as absent
+ *  (null) — the manifest is never trusted beyond its own bytes, and a
+ *  garbled key must not crash the render path. */
+function parseScalarTargetValue(raw) {
   const s = String(raw ?? '').replace(/^["']|["']$/g, '').trim();
   if (!/^\d+$/.test(s)) return null;
   const n = Number(s);
@@ -181,17 +167,18 @@ function parseWordTargetValue(raw) {
 }
 
 /**
- * Surgically edit the `wordTarget` key in the manifest's longform block.
- * The key is inserted at the end of the block (before its first top-level
- * line) or its value is replaced in place — same indentation, every other
- * byte untouched. `target` is a positive integer (≤ 1,000,000) or null to
- * clear the key (the line is removed). Throws on an invalid target, a
- * missing longform block, or more than one wordTarget key in the block.
- * Returns { text, changed } — unchanged means the text is returned as-is.
+ * Surgically edit a scalar target key (`wordTarget` / `dailyTarget`) in the
+ * manifest's longform block. The key is inserted at the end of the block
+ * (before its first top-level line) or its value is replaced in place —
+ * same indentation, every other byte untouched. `target` is a positive
+ * integer (≤ 1,000,000) or null to clear the key (the line is removed).
+ * Throws on an invalid target, a missing longform block, or more than one
+ * key in the block. Returns { text, changed } — unchanged means the text is
+ * returned as-is.
  */
-export function editWordTarget(frontmatterText, target) {
+export function editManifestKey(frontmatterText, key, target) {
   if (target !== null && (typeof target !== 'number' || !Number.isInteger(target) || target < 1 || target > 1_000_000)) {
-    throw new Error('wordTarget must be a positive integer (≤ 1,000,000) or null to clear it.');
+    throw new Error(`${key} must be a positive integer (≤ 1,000,000) or null to clear it.`);
   }
   const lines = String(frontmatterText ?? '').split('\n');
 
@@ -210,12 +197,13 @@ export function editWordTarget(frontmatterText, target) {
     break;
   }
 
+  const keyRe = new RegExp(`^(\\s*)${key}:\\s*(.*?)\\s*$`);
   const matches = [];
   for (let i = lfIdx + 1; i < end; i++) {
-    const m = lines[i].match(/^(\s*)wordTarget:\s*(.*?)\s*$/);
+    const m = lines[i].match(keyRe);
     if (m) matches.push({ index: i, indent: m[1], value: m[2] });
   }
-  if (matches.length > 1) throw new Error('Manifest has multiple wordTarget keys; fix it in Obsidian.');
+  if (matches.length > 1) throw new Error(`Manifest has multiple ${key} keys; fix it in Obsidian.`);
 
   // New lines take the line ending of the block they land in (LF or CRLF).
   const blockLines = lines.slice(lfIdx + 1, end).filter((l) => l.trim() !== '');
@@ -235,12 +223,12 @@ export function editWordTarget(frontmatterText, target) {
       if (m) { indent = m[1]; break; }
     }
     const out = [...lines];
-    out.splice(insertAt, 0, `${indent}wordTarget: ${target}${lineEnding}`);
+    out.splice(insertAt, 0, `${indent}${key}: ${target}${lineEnding}`);
     return { text: out.join('\n'), changed: true };
   }
 
-  const { index, indent, value } = matches[0];
-  const current = parseWordTargetValue(value);
+  const { index, indent } = matches[0];
+  const current = parseScalarTargetValue(matches[0].value);
 
   if (target === null) {
     const out = [...lines];
@@ -249,8 +237,13 @@ export function editWordTarget(frontmatterText, target) {
   }
   if (current === target) return { text: frontmatterText, changed: false };
   const out = [...lines];
-  out[index] = `${indent}wordTarget: ${target}${lineEnding}`;
+  out[index] = `${indent}${key}: ${target}${lineEnding}`;
   return { text: out.join('\n'), changed: true };
+}
+
+/** Surgical edit for the book-level word target (wrapper for the generic helper). */
+export function editWordTarget(frontmatterText, target) {
+  return editManifestKey(frontmatterText, 'wordTarget', target);
 }
 
 function scenesLineIndex(lines) {
@@ -261,31 +254,33 @@ function scenesLineIndex(lines) {
 }
 
 /** Seed file content for a new scene (frontmatter + marker + empty body). */
-export function sceneSeedTemplate() {
-  return `---\ncssclasses: [indent]\ntags: [Beats]\n---\n\n[[Winter's Fire]]\n`;
+export function sceneSeedTemplate(title) {
+  return `---\ncssclasses: [indent]\ntags: [Beats]\n---\n\n[[${title}]]\n`;
 }
 
 /** Seed file content for the (recreated) plot note. */
 export function plotSeedTemplate() {
-  return `---\ntags: [Plot]\n---\n`;
+  return plotSeed();
 }
 
 /** Read the manifest: scene order, folder, title. Throws on unsupported shape. */
-export function readManifest(vaultPath) {
-  const manifestAbs = path.join(projectDir(vaultPath), MANIFEST_NAME);
+export function readManifest(dir) {
+  const manifestAbs = manifestPath(dir);
   const text = fs.readFileSync(manifestAbs, 'utf8');
   const { frontmatterText } = splitFrontmatter(text);
   if (!frontmatterText) throw new Error('Manifest has no frontmatter.');
   const lines = frontmatterText.split(/\r?\n/);
   let sceneFolder = 'Beats';
   let scenes = null;
-  let wordTarget = null;
+  const scalarTargets = { wordTarget: null, dailyTarget: null };
   for (let i = 0; i < lines.length; i++) {
     const m = lines[i].match(/^\s*sceneFolder:\s*(.+?)\s*$/);
     if (m) sceneFolder = m[1].replace(/^["']|["']$/g, '');
-    const wm = lines[i].match(/^\s*wordTarget:\s*(.+?)\s*$/);
-    if (wm && wordTarget === null) {
-      wordTarget = parseWordTargetValue(wm[1]);
+    for (const key of Object.keys(scalarTargets)) {
+      const km = lines[i].match(new RegExp(`^\\s*${key}:\\s*(.+?)\\s*$`));
+      if (km && scalarTargets[key] === null) {
+        scalarTargets[key] = parseScalarTargetValue(km[1]);
+      }
     }
     if (/^\s*scenes:\s*$/.test(lines[i])) {
       scenes = [];
@@ -299,7 +294,8 @@ export function readManifest(vaultPath) {
   if (scenes === null) {
     throw new Error('Manifest has no scene list under longform.scenes.');
   }
-  return { sceneFolder, scenes, wordTarget };
+  const title = parseLongformTitle(frontmatterText) || path.basename(dir);
+  return { sceneFolder, scenes, title, wordTarget: scalarTargets.wordTarget, dailyTarget: scalarTargets.dailyTarget };
 }
 
 /** Project-relative path of a scene file from the manifest. */
@@ -351,13 +347,67 @@ export function sceneModel(relPath, absPath, characters = []) {
   };
 }
 
+/** Local calendar date (YYYY-MM-DD) of `now` — the day a daily-goal count
+ *  is recorded against. */
+function localDateString(now = new Date()) {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+const DAILY_GOAL_FILE = '.daily-goal.json';
+
+/**
+ * Read today's tracked words-added count from the daily-goal sidecar.
+ * Missing, corrupt, or stale-date sidecars read honestly as 0 for today.
+ * Returns { count, date } — date is always today (the day being measured).
+ */
+export function readDailyGoal(dir) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(dir, DAILY_GOAL_FILE), 'utf8'));
+    const today = localDateString();
+    if (raw && raw.date === today && Number.isInteger(raw.wordsAdded) && raw.wordsAdded >= 0) {
+      return { count: raw.wordsAdded, date: today };
+    }
+  } catch {}
+  return { count: 0, date: localDateString() };
+}
+
+/**
+ * Record `wordsAdded` words added to any note on today (local day). The
+ * sidecar is date-keyed; a stale date resets the count first. Atomic
+ * temp+fsync+rename; a no-op (wordsAdded <= 0, or file already at the
+ * expected content) never touches disk. Never throws — a recording failure
+ * must not fail the save that produced it. Returns { ok, changed, count }.
+ */
+export function recordDailyGoalWrite(dir, wordsAdded) {
+  if (!Number.isInteger(wordsAdded) || wordsAdded <= 0) {
+    return { ok: true, changed: false, count: readDailyGoal(dir).count };
+  }
+  try {
+    const file = path.join(dir, DAILY_GOAL_FILE);
+    const today = localDateString();
+    let existing = null;
+    try { existing = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+    const prior = existing && existing.date === today && Number.isInteger(existing.wordsAdded) && existing.wordsAdded >= 0
+      ? existing.wordsAdded : 0;
+    const count = prior + wordsAdded;
+    const text = JSON.stringify({ date: today, wordsAdded: count }, null, 2) + '\n';
+    const result = writeTextAtomic(file, text);
+    return { ok: true, changed: result.changed, count };
+  } catch (err) {
+    console.warn(`daily goal: could not record a write: ${err.message}`);
+    return { ok: false, changed: false, count: 0 };
+  }
+}
+
 /**
  * Build the project model: scene list (manifest order), plot note,
  * character notes, and the wiki link index.
  */
-export function buildProject(vaultPath) {
-  const dir = projectDir(vaultPath);
-  const manifest = readManifest(vaultPath);
+export function buildProject(dir) {
+  const manifest = readManifest(dir);
 
   const characters = [];
   const charDir = path.join(dir, 'Characters');
@@ -388,25 +438,28 @@ export function buildProject(vaultPath) {
     scenes.push(sceneModel(rel, abs, characters));
   }
 
-  const plotAbs = path.join(dir, 'Plot', "Winter's Fire.md");
+  const plotRel = plotRelPath(manifest.title);
+  const plotAbs = path.join(dir, plotRel);
   const plot = fs.existsSync(plotAbs)
-    ? { path: path.join('Plot', "Winter's Fire.md"), title: path.basename(plotAbs, '.md') }
+    ? { path: plotRel, title: path.basename(plotAbs, '.md') }
     : null;
 
-  const { index, ambiguous } = buildLinkIndex(vaultPath);
+  const { index, ambiguous } = buildLinkIndex(dir);
   const links = {};
   for (const [base, rel] of index.entries()) {
     links[base] = { path: rel, ambiguous: ambiguous.includes(base) };
   }
 
   const totalWords = scenes.reduce((sum, sc) => sum + (sc.wordCount ?? 0), 0);
-  return { name: "Winter's Fire", scenes, plot, characters, links, linksAmbiguous: ambiguous, totalWords, wordTarget: manifest.wordTarget };
+  return { name: manifest.title, scenes, plot, characters, links, linksAmbiguous: ambiguous, totalWords, wordTarget: manifest.wordTarget, dailyGoal: {
+    target: manifest.dailyTarget ?? null,
+    ...readDailyGoal(dir),
+  } };
 }
 
 /** Build the project with full bodies (for compile). */
-export function buildProjectWithBodies(vaultPath) {
-  const project = buildProject(vaultPath);
-  const dir = projectDir(vaultPath);
+export function buildProjectWithBodies(dir) {
+  const project = buildProject(dir);
   project.scenes = project.scenes.map((scene) => {
     if (scene.missing) return { ...scene, body: '' };
     const abs = path.join(dir, scene.path);
@@ -416,8 +469,8 @@ export function buildProjectWithBodies(vaultPath) {
 }
 
 /** Compile the manuscript string for the whole project. */
-export function compileManuscript(vaultPath) {
-  const project = buildProjectWithBodies(vaultPath);
+export function compileManuscript(dir) {
+  const project = buildProjectWithBodies(dir);
   return compile(project);
 }
 
@@ -453,15 +506,14 @@ function markdownBasenames(dir) {
  * (fixed-name file), 'character' (root file). Returns { ok, path, title }
  * or { ok: false, reason, message, ... }.
  */
-export function createItem(vaultPath, { kind, title }) {
+export function createItem(dir, { kind, title }) {
   if (!['scene', 'plot', 'character'].includes(kind)) {
     return { ok: false, reason: 'bad-kind', message: `Unknown kind: ${kind}` };
   }
-  const dir = projectDir(vaultPath);
-  const manifest = readManifest(vaultPath);
+  const manifest = readManifest(dir);
 
   if (kind === 'plot') {
-    const rel = PLOT_RELPATH;
+    const rel = plotRelPath(manifest.title);
     if (fs.existsSync(path.join(dir, rel))) {
       return { ok: false, reason: 'conflict', message: 'A plot note already exists.' };
     }
@@ -496,8 +548,8 @@ export function createItem(vaultPath, { kind, title }) {
   // Manifest entry first — a file-creation failure leaves the manifest
   // pointing at an absent file (the binder's honest "missing" state), while
   // the reverse leaves an orphan file no item can reach.
-  const manifestAbs = manifestPath(vaultPath);
-  const mtime = manifestMtimeMs(vaultPath);
+  const manifestAbs = manifestPath(dir);
+  const mtime = manifestMtimeMs(dir);
   const text = fs.readFileSync(manifestAbs, 'utf8');
   const { frontmatterText, body } = splitFrontmatter(text);
   let newFm;
@@ -513,7 +565,7 @@ export function createItem(vaultPath, { kind, title }) {
   }
 
   try {
-    writeNewFile(path.join(dir, rel), sceneSeedTemplate());
+    writeNewFile(path.join(dir, rel), sceneSeedTemplate(manifest.title));
   } catch (err) {
     return {
       ok: false,
@@ -530,8 +582,7 @@ export function createItem(vaultPath, { kind, title }) {
  * manifest entry (mtime-guarded). Plot and characters: delete the file only.
  * Returns { ok, removedFile, removedManifestEntry, message?, reason? }.
  */
-export function deleteItem(vaultPath, relPath, { expectedMtimeMs } = {}) {
-  const dir = projectDir(vaultPath);
+export function deleteItem(dir, relPath, { expectedMtimeMs } = {}) {
   const norm = String(relPath ?? '').replace(/\\/g, '/');
   const first = norm.split('/')[0];
   if (!norm) return { ok: false, reason: 'bad-path', message: 'path is required.' };
@@ -553,7 +604,7 @@ export function deleteItem(vaultPath, relPath, { expectedMtimeMs } = {}) {
   // Scene — the manifest is required, and the mtime guard is required.
   let manifest;
   try {
-    manifest = readManifest(vaultPath);
+    manifest = readManifest(dir);
   } catch (err) {
     return { ok: false, reason: 'manifest-unreadable', message: `The manifest could not be read: ${err.message}` };
   }
@@ -567,7 +618,7 @@ export function deleteItem(vaultPath, relPath, { expectedMtimeMs } = {}) {
   }
 
   let currentMtime;
-  try { currentMtime = manifestMtimeMs(vaultPath); }
+  try { currentMtime = manifestMtimeMs(dir); }
   catch (err) { return { ok: false, reason: 'manifest-unreadable', message: `The manifest could not be read: ${err.message}` }; }
 
   // Preflight: refuse before any deletion when the manifest changed since
@@ -590,7 +641,7 @@ export function deleteItem(vaultPath, relPath, { expectedMtimeMs } = {}) {
     return { ok: false, reason: 'file-delete-failed', message: `Could not delete ${norm}: ${err.message}` };
   }
 
-  const manifestAbs = manifestPath(vaultPath);
+  const manifestAbs = manifestPath(dir);
   const text = fs.readFileSync(manifestAbs, 'utf8');
   const { frontmatterText, body } = splitFrontmatter(text);
   let newFm;
@@ -631,7 +682,7 @@ export function deleteItem(vaultPath, relPath, { expectedMtimeMs } = {}) {
  * return changed: false (writeTextAtomic skips the write). Returns
  * { ok, changed, reason?, message? }.
  */
-export function reorderScenes(vaultPath, { order, expectedMtimeMs } = {}) {
+export function reorderScenes(dir, { order, expectedMtimeMs } = {}) {
   if (!Array.isArray(order) || order.some((t) => typeof t !== 'string' || t.trim() === '')) {
     return { ok: false, reason: 'bad-order', message: 'order must be an array of non-empty scene titles.' };
   }
@@ -639,7 +690,7 @@ export function reorderScenes(vaultPath, { order, expectedMtimeMs } = {}) {
     return { ok: false, reason: 'expected-mtime-required', message: 'expectedMtimeMs is required for scene reorder.' };
   }
 
-  const manifestAbs = manifestPath(vaultPath);
+  const manifestAbs = manifestPath(dir);
   let text;
   try {
     text = fs.readFileSync(manifestAbs, 'utf8');
@@ -659,7 +710,7 @@ export function reorderScenes(vaultPath, { order, expectedMtimeMs } = {}) {
   }
 
   let currentMtime;
-  try { currentMtime = manifestMtimeMs(vaultPath); }
+  try { currentMtime = manifestMtimeMs(dir); }
   catch (err) { return { ok: false, reason: 'manifest-unreadable', message: `The manifest could not be read: ${err.message}` }; }
 
   if (currentMtime !== expectedMtimeMs) {
@@ -685,14 +736,14 @@ export function reorderScenes(vaultPath, { order, expectedMtimeMs } = {}) {
 }
 
 /**
- * Set (or clear) the book-level word target. Surgical rewrite of the
- * `wordTarget` key in the manifest's longform block — every other byte is
+ * Set (or clear) a scalar target key (`wordTarget` / `dailyTarget`) in the
+ * manifest. Surgical rewrite of that key only — every other byte is
  * preserved. mtime-guarded against `expectedMtimeMs`; refuses before any
  * write when the manifest moved since it was read. No-op writes return
  * changed: false (writeTextAtomic skips the write). Returns
- * { ok, changed, wordTarget, reason?, message? }.
+ * { ok, changed, <key>, reason?, message? }.
  */
-export function setWordTarget(vaultPath, { target, expectedMtimeMs } = {}) {
+export function setManifestKey(dir, key, { target, expectedMtimeMs } = {}) {
   if (target === undefined) {
     return { ok: false, reason: 'bad-target', message: 'target is required — a positive integer (≤ 1,000,000) or null to clear it.' };
   }
@@ -703,7 +754,7 @@ export function setWordTarget(vaultPath, { target, expectedMtimeMs } = {}) {
     return { ok: false, reason: 'expected-mtime-required', message: 'expectedMtimeMs is required.' };
   }
 
-  const manifestAbs = manifestPath(vaultPath);
+  const manifestAbs = manifestPath(dir);
   let text;
   try {
     text = fs.readFileSync(manifestAbs, 'utf8');
@@ -717,18 +768,18 @@ export function setWordTarget(vaultPath, { target, expectedMtimeMs } = {}) {
 
   let edited;
   try {
-    edited = editWordTarget(frontmatterText, target);
+    edited = editManifestKey(frontmatterText, key, target);
   } catch (err) {
     // An invalid target is already rejected above — anything left is a
     // structural manifest problem (missing block, duplicate key).
     return { ok: false, reason: 'manifest-unreadable', message: err.message };
   }
   if (!edited.changed) {
-    return { ok: true, changed: false, wordTarget: target };
+    return { ok: true, changed: false, [key]: target };
   }
 
   let currentMtime;
-  try { currentMtime = manifestMtimeMs(vaultPath); }
+  try { currentMtime = manifestMtimeMs(dir); }
   catch (err) { return { ok: false, reason: 'manifest-unreadable', message: `The manifest could not be read: ${err.message}` }; }
 
   if (currentMtime !== expectedMtimeMs) {
@@ -750,5 +801,15 @@ export function setWordTarget(vaultPath, { target, expectedMtimeMs } = {}) {
     }
     return { ok: false, reason: 'manifest-write-failed', message: 'The manifest could not be written.' };
   }
-  return { ok: true, changed: true, wordTarget: target };
+  return { ok: true, changed: true, [key]: target };
+}
+
+/** Set (or clear) the book-level word target. */
+export function setWordTarget(dir, opts = {}) {
+  return setManifestKey(dir, 'wordTarget', opts);
+}
+
+/** Set (or clear) the daily word target. */
+export function setDailyTarget(dir, opts = {}) {
+  return setManifestKey(dir, 'dailyTarget', opts);
 }

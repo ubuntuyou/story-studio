@@ -7,6 +7,90 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- Open / close / create projects (2026-12-14, `TICKET-projects.md` + `GATE_projects.md`):
+  the studio now opens an existing folder (any `*.md` root with a parseable `longform:` block —
+  manifest name no longer assumed; title = manifest `longform.title` else folder basename), closes
+  back to the picker, and creates new projects anywhere on disk. Server: new deep module
+  `server/projects.js` (`resolveProject`, `sanitizeTitle`, `listManifests`, `findManifest`,
+  `parseLongformTitle`, `createProject` — exclusive-by-construction scaffold of
+  `<Title> Manuscript.md` + `Plot/<Title>.md` + `Characters/` + `Beats/`, `browseDir`); signature
+  change to absolute project directory across `project.js` / `snapshots.js` / `vault.js`; every
+  project route resolves `X-Project-Path` first (400 otherwise); new routes `GET /api/config`,
+  `GET /api/projects/open`, `GET /api/projects/browse`, `POST /api/projects`. Frontend: picker view
+  replaces corkboard/binder/panel when no project is open (recents from localStorage + folder
+  navigator with Open badges + inline create form); session restores the stored project on boot;
+  Close via the topbar drops back to the picker; hash routing suspends into the picker; back
+  navigation never renders a stale project view. No delete. 225/225 tests (16 new
+  `test/projects.test.js`); browser pass on the QA fixture light (0 console errors); real vault
+  untouched. Owner review pending — owner boxes in `GATE_projects.md` unchecked.
+
+- Manuscript export (2026-12-14, `TICKET-manuscript-export.md` + `GATE_manuscript-export.md`):
+  the compile view gained an `.export-bar` above the manuscript — "Print / PDF"
+  (`window.print()`) and "Download Markdown" (downloads the exact Markdown returned by
+  `GET /api/manuscript` via a `text/markdown` Blob — no second compile path, no server
+  changes). Same `.btn` idiom as the rest of the app; sidebar-only placement; hidden/inert
+  outside the compile view. New `@media print` block in `web/style.css`: hides topbar,
+  binder, panel, statusbar, export bar and menus; keeps manuscript serif + comfortable
+  measure (~62ch, 12pt); each scene's `<h2>` (except the first) starts a new page
+  (`break-before: page`, verified in `page.pdf()` output — 19 A4 pages, scene-per-page
+  breaks confirmed per scene). Both actions work against a temp QA fixture (never the real
+  vault); download filename `Winter's Fire — manuscript.md` with an ASCII fallback when the
+  title is not safe. Browser QA on light + dark (export bar), window.print spy, print-media
+  emulation + PDF visual check, captured blob compared byte-wise with `GET /api/manuscript`,
+  0 console errors; corkboard view sanity-checked unchanged. 209/209 tests. **Owner review
+  pending — owner box in `GATE_manuscript-export.md` stays unchecked until the owner reviews
+  the flow live.** Not built: DOCX/EPUB (owner-approved follow-up, needs its own TICKET/GATE).
+
+- Snapshots (2026-12-14, `TICKET-snapshots.md` + `GATE_snapshots.md`): a new
+  right-panel **Snapshots** section creates a dated snapshot of every scene's
+  current body into the in-vault dotfolder `.snapshots/` (`# Snapshot — Winter's Fire`
+  header + `Created / Scenes / Words / Note` metadata lines + a fenced base64
+  payload of `[{title, path, body}]` — human-readable and editable in Obsidian,
+  with never-overwriting exclusive `wx` creation; a name collision → 409). Create
+  reads editor-saved bodies only (never the dirty unsaved editor); missing scenes
+  → refused; note capped at 200 chars. List = metadata only, sorted by creation
+  time, unreadable files flagged, never payloads or paths in the list rows.
+  Browse (`#/snapshot/<enc path>` + boot restore + back/forward) uses the same
+  body render as compile view + per-scene Restore buttons + a whole-book Restore
+  all — native confirmation for both, stale-mtime (or a missing scene) → 409
+  refused with zero writes (mtime preflight before any write). Restore is body-only;
+  frontmatter bytes are preserved (newline ending preserved via `joinNote`).
+  Per-scene + whole-book restore scope; no delete path (owner decision Q3, parked);
+  snapshot files are never overwritten by any route. New routes:
+  `POST /api/snapshots`, `GET /api/snapshots`, `GET /api/snapshots/browse?path=`,
+  `POST /api/snapshots/restore`. 13 new tests (unit + API round-trip, including the
+  byte-identical restore round-trip and the 409 zero-writes path). Browser QA on a
+  throwaway fixture (create → list → browse → per-scene restore → disk check; light
+  + dark screenshots; never the real vault). **Owner review pending — owner box in
+  `GATE_snapshots.md` stays unchecked until the owner reviews the restore flow live.**
+
+### Added
+
+- Keyboard shortcuts + hash-route refresh persistence (2026-12-14,
+  `TICKET-keyboard-shortcuts.md` + `GATE_keyboard-shortcuts.md`):
+  Cmd/Ctrl+S fires the same in-editor save path as the Save button (fires inside the
+  CodeMirror surface; ignored inside INPUT/TEXTAREA/SELECT so field editing is safe);
+  `?` opens a display-only full-screen shortcuts overlay (role="dialog", aria-modal, dim
+  backdrop, no arrow-key nav), closing on Escape / `?` / backdrop click, ignored while
+  typing in fields AND the editor; Alt+1/2/3 and Escape behavior unchanged (Escape still
+  closes the panel picker / add prompt first, else corkboard). View switching is now
+  hash-routed: `showView()` is the single choke point that pushes
+  `#/corkboard | #/editor[/<encoded path>] | #/note/<encoded path> | #/compile` into
+  history (`replaceState` during restore, so back/forward isn't polluted with restore
+  entries). Boot parses the hash defensively — garbage/unknown routes → corkboard, bare
+  `#/editor` → placeholder with no item open, stale path → the editor's honest empty state;
+  note views restore via `openNote()`. Browser back/forward re-runs the same restore on
+  hashchange — with a dirty editor the shared confirm guard first (cancel → stay put +
+  re-sync URL; accept → drop and navigate). A refresh/tab-close on a dirty editor trips
+  the standard `beforeunload` confirm (no custom dialog). No server changes, no new
+  dependencies, no changes to `web/api.js` or existing tests. Browser QA on a throwaway
+  fixture (never the real vault): Cmd/Ctrl+S saves + writes to fixture (real vault byte-verified);
+  ? overlay opens from neutral focus / does NOT open from editor / field (light + dark renders);
+  Escape closes overlay; Alt+1/2/3 unchanged; boot restore verified across all four views;
+  back/forward restore via synthetic hashchange + browser back/forward; dirty-editor confirm
+  on hash-change-away (cancel → stay + URL re-sync + text kept); bare path → placeholder;
+  garbage → corkboard with replaceState normalization. Full suite 196/196. **Owner sign-off 2026-12-14 (two stages, both recorded the same day): shortcut halves (`Cmd/Ctrl+S` + `?` overlay) and hash-route refresh persistence (refresh restore, back/forward, beforeunload).
+
 - Two spec tickets APPROVED by the owner (2026-12-13; no code yet, each
   its own session), with live gate files created as companions:
   `TICKET-left-panel-delete-menu.md` + `GATE_left-panel-delete-menu.md`
@@ -136,6 +220,100 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
   No code changed; no rebuild.
 
 ### Added
+
+- Daily goal — persisted target + tracked words-added count (2026-12-14,
+  `TICKET-daily-goal.md` + `GATE_daily-goal.md`, approved 2026-12-13): the
+  right panel gains a `Daily Goal` section above "Characters in scene" — line 1
+  `Daily Goal` left + `<goal>` right-aligned (clickable number input inline,
+  `Set target` dashed affordance when unset), line 2 `<count>` left (fixed
+  width, tabular-nums) + slim progress bar filling the remainder (hidden when
+  unset; fill = min(count, target)/target capped at 100%; honest
+  `aria-valuetext`). Line-1 click → number input; Enter commits, Escape
+  cancels, blank/0 clears, draft kept on validation errors. Count is tracked
+  server-side per local day (`YYYY-MM-DD`), never client-cached: a successful
+  `PUT /api/note` computes `wordsAdded = countWords(newBody) - countWords(oldBody)`
+  (positive deltas only — deletions never subtract; character/status-only saves
+  contribute 0) and folds it into a `.daily-goal.json` sidecar keyed by date
+  (atomic temp+fsync+rename, no-op when the delta is 0 — no write, no mtime bump,
+  never throws); `readDailyGoal` reads the sidecar (missing/corrupt/stale date →
+  count 0, date = today). Server: `writeNote` now returns `wordsAdded`; new
+  `localDateString()` / `readDailyGoal()` / `recordDailyGoalWrite()`
+  (`server/project.js`); `readManifest` parses `dailyTarget`;
+  `editWordTarget` generalized to `editManifestKey(frontmatterText, key, target)`
+  (byte-preserving; `editWordTarget` kept as a thin wrapper — same guarantees);
+  `setManifestKey(vaultPath, key, { target, expectedMtimeMs })` behind two thin
+  wrappers (`setWordTarget` / `setDailyTarget`): mtime preflight, atomic write,
+  no-op → `changed: false`; `GET /api/project` returns `dailyGoal { target,
+  count, date }`; new `PUT /api/project/daily-target` (200 / 400 bad-target,
+  expected-mtime-required, bad-request / 409 stale-mtime / 500). On a successful
+  save the client re-renders the goal section from the refreshed project model;
+  on 409 the inline notice + "Reload from disk" (pre-write state kept). Title
+  move: `.project-title` moved from the topbar to the top of the left binder panel
+  (above the `Scene` heading) — the topbar keeps brand + pill zone + views nav
+  (owner decision 2026-12-13). New `.daily-goal.json` sidecar is an internal
+  artifact, never surfaced to readers; sidecar survives invisibly across restarts
+  (stale date reads as 0, no rollover job — read-time check only). New
+  `test/daily-goal.test.js`: 24 tests (unit: generalized `editManifestKey`
+  byte-preservation incl. CRLF / insert / replace / clear / unchanged / dup /
+  invalid / missing block; sidecar record/read: missing/corrupt/stale date/no-op
+  save; API: GET carries dailyGoal, 200 changed / 200 changed:false, 400, 409,
+  save-integration +N words increments count, no count for delta-0 saves). 196/196
+  pass. Browser QA on a throwaway fixture (never the real vault): light + dark —
+  section render, unset/set states (click → input → 500 committed, persisted
+  across reload), count + bar (0/500), 0 JS errors, title move in binder (topbar
+  clean). Not browser-clicked this pass: the 409 stale path and the editor save→
+  count flow (integration covered by the suite + API test). Owner sign-off 2026-12-14 — owner reviewed and signed off the
+  section (incl. live preview); owner box checked in `GATE_daily-goal.md`.
+
+- Daily goal — live preview (2026-12-14, follow-up on the same feature): the
+  count shows words typed but not yet saved, as an honest unsaved increment on
+  top of the persisted count (`1 + 9 words`, tooltip "Words added today — 9
+  unsaved in the editor"), with the bar filling to the live total and
+  `aria-valuetext`/`title` noting the unsaved portion; the preview is derived
+  in the client from a baseline captured on editor mount (and re-captured on
+  every successful save), floored at the persisted count — deletion never
+  deflates the display — and it dies with the editor (a view switch restores
+  the persisted count). It is never written anywhere: the server only records
+  deltas on a real save, so after save the display snaps to the persisted
+  number with no double-count. Count `aria-valuetext`/`title` keep the honest
+  number even when over target. Browser-verified (light surfaces) on a
+  throwaway fixture: typed 9 words → "1 + 9 words" / bar "2% — 10 of 500 words
+  (includes unsaved editor changes)"; save → "10 words" / bar "2% — 10 of 500
+  words"; deletion → never deflates below the persisted count; closing the
+  editor → preview disappears. Static files are served `no-cache` — the
+  existing default server serves the updated app.js on next page reload (no
+  restart needed). Owner sign-off 2026-12-14 — owner box checked in
+  `GATE_daily-goal.md`.
+
+- Scene word count → right panel (2026-12-14, follow-up): the scene/item word
+  count moved out of the status bar into the right panel, between **Total Words**
+  and **Daily Goal** — a third section, `renderSceneCount()` + `currentSceneStat()`,
+  styled like the goal sections (line 1 label + tabular count, line 2 item title)
+  but read-only: no target, no bar, no affordances. Live while typing (200ms debounce,
+  "— unsaved" marker), the active scene's persisted count on corkboard, empty state on
+  compile; status bar drops the count (save confirmation unchanged). QA on throwaway
+  fixture (mount → type → save → corkboard → compile; light + dark). 196/196 unchanged.
+  Real vault untouched.
+
+- Book word total — pill moved to the right panel (2026-12-14, follow-up):
+  the book section and the daily goal are now two visually identical sections in
+  the right panel, book total above the daily goal — the topbar pill is gone. A
+  single `renderGoalSection()` now drives both (line 1 label + target button or
+  inline input; line 2 count + progress bar with honest `aria-valuenow`/`title`;
+  hidden bar + `Set target` dashed button while unset; 409 stale-mtime notice +
+  Reload from disk, in-flow under the section). The book section keeps its exact
+  semantics: `total / target words` is gone — line 1 shows the target only, line 2
+  shows the count; honest partial total when scenes are missing; Enter commits /
+  Escape cancels / blank/0 clears; no separate button. `editWordTarget` /
+  `PUT /api/project/word-target` / `wordTarget` manifest key unchanged — only the
+  presentation moved. Browser QA on a throwaway fixture (light surfaces): unset
+  state, set target (bar + 13% fill at 6,695 / 50,000 words), Escape cancel
+  (pill keeps the committed value), live preview still works on the daily goal
+  through the shared renderer (typed 9 words → "9 + 9 words"; book count unchanged),
+  closing the editor clears the preview and discards nothing. The real vault was
+  not touched (no `wordTarget` key; no QA text). 196/196 tests unchanged.
+  Owner sign-off 2026-12-14 — owner confirmed the moved placement alongside the
+  daily-goal gate; amendment in `GATE_book-total.md` records it.
 
 - Owner gates SIGNED OFF 2026-12-13: the studio is declared complete modulo
   deferred work. Owner sign-off covers: A5–A7 write proof + the write-proof/UX

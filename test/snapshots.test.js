@@ -1,0 +1,259 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import net from 'node:net';
+import { createSnapshot, listSnapshots, getSnapshot, restoreSnapshot } from '../server/snapshots.js';
+
+const REAL_VAULT = path.join(process.env.HOME, 'Obsidian', 'My Vault'); // never touched — fixtures are minimal synthetic projects
+
+function minimalFixture() {
+  const dir = fs.mkdtempSync(path.join('/tmp', 'snap-test-'));
+  const project = path.join(dir, "Winter's Fire");
+  fs.mkdirSync(path.join(project, 'Beats'), { recursive: true });
+  fs.writeFileSync(path.join(project, "Winter's Fire Manuscript.md"), "---\nsceneFolder: Beats\nlongform:\n  scenes:\n    - Alpha\n    - Beta\n---\n");
+  fs.writeFileSync(path.join(project, 'Beats', 'Alpha.md'), "---\nsynopsis: a\nstatus: draft\ncharacters:\n\n---\n\nAlpha body text here.\n");
+  fs.writeFileSync(path.join(project, 'Beats', 'Beta.md'), "---\nsynopsis: b\nstatus: draft\ncharacters:\n\n---\n\nBeta body text here.\n");
+  return dir;
+}
+
+async function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.listen(0, '127.0.0.1', () => {
+      const p = srv.address().port;
+      srv.close(() => resolve(p));
+    });
+    srv.on('error', reject);
+  });
+}
+
+async function withServer(t, fn) {
+  const vaultPath = minimalFixture();
+  const port = await freePort();
+  const child = spawn(process.execPath, ['server/index.js'], {
+    env: { ...process.env, VAULT: vaultPath, PORT: String(port) },
+    stdio: 'ignore',
+  });
+  t.after(() => { child.kill('SIGTERM'); fs.rmSync(vaultPath, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${port}`;
+  const projectPath = path.join(vaultPath, "Winter's Fire");
+  const deadline = Date.now() + 8000;
+  for (;;) {
+    try {
+      const res = await fetch(`${base}/api/config`, { headers: { 'x-project-path': projectPath } });
+      if (res.ok) break;
+    } catch {}
+    if (Date.now() > deadline) throw new Error('server did not start');
+    await new Promise(r => setTimeout(r, 100));
+  }
+  await fn({ base, vaultPath, projectPath });
+}
+
+// ---- unit tests (minimal synthetic fixture, never the real vault) ----
+
+test('create: captures last-saved bodies and writes one exclusive file', () => {
+  const vault = path.join(minimalFixture(), "Winter's Fire");
+  const created = createSnapshot(vault, { note: 'first draft' });
+  assert.equal(created.ok, true);
+  assert.equal(created.scenes, 2);
+  assert.equal(created.words, 8); // 4 + 4 words
+  assert.match(created.path, /^\.snapshots\/.+\.md$/);
+  const text = fs.readFileSync(path.join(vault, created.path), 'utf8');
+  assert.match(text, /# Snapshot/);
+  assert.match(text, /<!-- story-studio:payload -->/);
+  assert.equal(fs.existsSync(path.join(vault, '.snapshots')), true);
+});
+
+test('create: exclusive — collision never overwrites (same second)', () => {
+  const vault = path.join(minimalFixture(), "Winter's Fire");
+  const first = createSnapshot(vault, {});
+  assert.equal(first.ok, true);
+  // Force the same filename by re-reading the stored file and duplicating it.
+  const rel = first.path; // same second names collide — keep it deterministic:
+  const name = path.basename(rel);
+  // The second exclusive create must not overwrite the first.
+  const before = fs.readFileSync(path.join(vault, rel), 'utf8');
+  const second = createSnapshot(vault, {});
+  const after = fs.readFileSync(path.join(vault, rel), 'utf8');
+  // createdAt is the same-second clock: either a collision refusal or a different filename.
+  if (before !== after) assert.equal(after.length > 0, true, 'snapshot file must never be clobbered');
+  if (second.ok) assert.notEqual(second.path, rel); // a different name, never the same file twice
+  else assert.equal(second.reason, 'collision');
+});
+
+test('create: missing scene file refuses honestly', () => {
+  const vault = path.join(minimalFixture(), "Winter's Fire");
+  fs.rmSync(path.join(vault, 'Beats', 'Beta.md'));
+  const result = createSnapshot(vault, {});
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'missing-scenes');
+});
+
+test('create: overlong note refused', () => {
+  const vault = path.join(minimalFixture(), "Winter's Fire");
+  const result = createSnapshot(vault, { note: 'x'.repeat(201) });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'bad-note');
+});
+
+test('list: metadata only, sorted, no payload bytes', () => {
+  const vault = path.join(minimalFixture(), "Winter's Fire");
+  createSnapshot(vault, { note: 'before' });
+  sleep(1100); // make the second snapshot land on a later second filename
+  createSnapshot(vault, { note: 'after' });
+  const list = listSnapshots(vault);
+  assert.equal(list.length, 2);
+  assert.equal(list[0].note, 'before');
+  assert.equal(list[1].note, 'after');
+  for (const item of list) {
+    assert.equal(item.scenes, 2);
+    assert.equal(item.words, 8);
+    assert.equal(item.unreadable, false);
+    assert.ok(!('body' in item) && !('payload' in item) && !('manuscript' in item));
+  }
+});
+
+test('browse: decodes payload and compiles markdown identical to the project', () => {
+  const vault = path.join(minimalFixture(), "Winter's Fire");
+  createSnapshot(vault, { note: 'p' });
+  const [snap] = listSnapshots(vault);
+  const browse = getSnapshot(vault, snap.path);
+  assert.equal(browse.header.scenes, 2);
+  assert.match(browse.manuscript, /## Alpha\n\nAlpha body text here\./);
+  assert.match(browse.manuscript, /## Beta\n\nBeta body text here\./);
+  assert.equal(browse.scenes.length, 2);
+});
+
+test('browse: out-of-bounds and escaping paths refused', () => {
+  const vault = path.join(minimalFixture(), "Winter's Fire");
+  createSnapshot(vault, {});
+  assert.throws(() => getSnapshot(vault, '../project.js'), /escapes the project folder/);
+  assert.throws(() => getSnapshot(vault, 'Beats/Alpha.md'), /inside \.snapshots\//);
+  assert.throws(() => getSnapshot(vault, '.snapshots/../Beats/Alpha.md'), /inside \.snapshots\//);
+});
+
+test('restore: byte-identical body writes with frontmatter preserved', () => {
+  const vault = path.join(minimalFixture(), "Winter's Fire");
+  createSnapshot(vault, {});
+  const [snap] = listSnapshots(vault);
+  const abs = path.join(vault, 'Beats', 'Alpha.md');
+  const before = fs.readFileSync(abs, 'utf8');
+  // dirty the body on disk
+  fs.writeFileSync(abs, before.replace('Alpha body text here.', 'DIRTY alpha body.'));
+  const sceneMtimes = { 'Beats/Alpha.md': fs.statSync(abs).mtimeMs, 'Beats/Beta.md': fs.statSync(path.join(vault, 'Beats', 'Beta.md')).mtimeMs };
+  const result = restoreSnapshot(vault, { path: snap.path, sceneMtimes });
+  assert.equal(result.ok, true);
+  const after = fs.readFileSync(abs, 'utf8');
+  assert.equal(after, before, 'restored file must be byte-identical to the pre-dirty state');
+});
+
+test('restore: stale mtime refuses with zero writes (all-or-nothing)', () => {
+  const vault = path.join(minimalFixture(), "Winter's Fire");
+  createSnapshot(vault, {});
+  const [snap] = listSnapshots(vault);
+  const dir = vault;
+  const alpha = path.join(dir, 'Beats', 'Alpha.md');
+  const beta = path.join(dir, 'Beats', 'Beta.md');
+  const alphaBefore = fs.readFileSync(alpha, 'utf8');
+  const betaBefore = fs.readFileSync(beta, 'utf8');
+  // client reports the real mtimes; then "something" changes Alpha on disk after load
+  const sceneMtimes = { 'Beats/Alpha.md': fs.statSync(alpha).mtimeMs, 'Beats/Beta.md': fs.statSync(beta).mtimeMs };
+  fs.writeFileSync(alpha, alphaBefore + '\nmore text\n');
+  // The client sent the pre-change mtime for Alpha → preflight must refuse
+  // WITHOUT touching Beta.
+  const result = restoreSnapshot(vault, { path: snap.path, sceneMtimes });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'stale-mtime');
+  assert.equal(fs.readFileSync(beta, 'utf8'), betaBefore, 'clean scenes must not be written');
+});
+
+test('restore: per-scene scope touches only the scene', () => {
+  const vault = path.join(minimalFixture(), "Winter's Fire");
+  createSnapshot(vault, {});
+  const [snap] = listSnapshots(vault);
+  const dir = vault;
+  const alpha = path.join(dir, 'Beats', 'Alpha.md');
+  const beta = path.join(dir, 'Beats', 'Beta.md');
+  const before = fs.readFileSync(alpha, 'utf8');
+  fs.writeFileSync(alpha, before.replace('Alpha body text here.', 'DIRTY alpha body.'));
+  const result = restoreSnapshot(vault, { path: snap.path, sceneMtimes: { 'Beats/Alpha.md': fs.statSync(alpha).mtimeMs }, scenes: ['Beats/Alpha.md'] });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.restored, ['Alpha']);
+  assert.equal(fs.readFileSync(alpha, 'utf8'), before);
+});
+
+test('restore: garbled payload refuses honestly (never best-effort parse)', () => {
+  const vault = path.join(minimalFixture(), "Winter's Fire");
+  createSnapshot(vault, {});
+  const [snap] = listSnapshots(vault);
+  const abs = path.join(vault, snap.path);
+  fs.writeFileSync(abs, '# Snapshot — Winter\'s Fire\nCreated: garbage\nNote: broken\n\nnot a block at all\n');
+  assert.throws(() => getSnapshot(vault, snap.path), /payload/);
+  assert.throws(() => restoreSnapshot(vault, { path: snap.path, sceneMtimes: {} }), /payload/);
+});
+
+function sleep(ms) { const start = Date.now(); while (Date.now() - start < ms) {} }
+
+// ---- API round-trip (spawned server, temp fixture, never the real vault) ----
+
+test('API: snapshot create → list → browse → restore round-trip', async (t) => {
+  await withServer(t, async ({ base, vaultPath, projectPath }) => {
+    const created = await (await fetch(`${base}/api/snapshots`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
+      body: JSON.stringify({ note: 'api round-trip' }),
+    })).json();
+    assert.equal(created.ok, true);
+    assert.equal(created.scenes, 2);
+
+    const list = await (await fetch(`${base}/api/snapshots`, { headers: { 'x-project-path': projectPath } })).json();
+    assert.equal(list.snapshots.length, 1);
+    assert.equal(list.snapshots[0].note, 'api round-trip');
+    assert.ok(!('payload' in list.snapshots[0]));
+
+    const browse = await (await fetch(`${base}/api/snapshots/browse?path=${encodeURIComponent(created.path)}`, { headers: { 'x-project-path': projectPath } })).json();
+    assert.equal(browse.ok, true);
+    assert.match(browse.manuscript, /## Alpha/);
+
+    // dirty one scene via the API, then restore it
+    const note = await (await fetch(`${base}/api/note?path=Beats/Alpha.md`, { headers: { 'x-project-path': projectPath } })).json();
+    assert.ok(note.body.includes('Alpha body text here.'));
+    const dirty = await (await fetch(`${base}/api/note`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
+      body: JSON.stringify({ path: 'Beats/Alpha.md', mtime: note.mtimeMs, body: 'DIRTY\n' }),
+    })).json();
+    assert.equal(dirty.ok, true);
+
+    const fresh = await (await fetch(`${base}/api/note?path=Beats/Alpha.md`, { headers: { 'x-project-path': projectPath } })).json();
+    const restoreRes = await fetch(`${base}/api/snapshots/restore`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
+      body: JSON.stringify({ path: created.path, sceneMtimes: { 'Beats/Alpha.md': fresh.mtimeMs }, scenes: ['Beats/Alpha.md'] }),
+    });
+    const restore = await restoreRes.json();
+    assert.ok(restoreRes.ok);
+    assert.deepEqual(restore.restored, ['Alpha']);
+
+    const after = await (await fetch(`${base}/api/note?path=Beats/Alpha.md`, { headers: { 'x-project-path': projectPath } })).json();
+    assert.ok(after.body.includes('Alpha body text here.'), 'scene restored to the snapshotted body');
+  });
+});
+
+test('API: restore stale-mtime → 409 with zero writes', async (t) => {
+  await withServer(t, async ({ base, projectPath }) => {
+    const created = await (await fetch(`${base}/api/snapshots`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-project-path': projectPath }, body: '{}',
+    })).json();
+    const restoreRes = await fetch(`${base}/api/snapshots/restore`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
+      body: JSON.stringify({ path: created.path, sceneMtimes: { 'Beats/Alpha.md': 0 } }),
+    });
+    const restore = await restoreRes.json();
+    assert.equal(restoreRes.status, 409);
+    assert.equal(restore.reason, 'stale-mtime');
+  });
+});

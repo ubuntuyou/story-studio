@@ -1,0 +1,261 @@
+/**
+ * snapshots.js — capture, list, browse, and restore last-saved manuscript state.
+ *
+ * One module owns the whole concept. Filesystem access stays in vault.js;
+ * this module resolves and guards every path before touching disk.
+ *
+ * Layout (inside the project dir):
+ *   .snapshots/<timestamp>-<slug>.md
+ *
+ * File format — human-readable header + fenced base64 payload:
+ *   # Snapshot — <project name>
+ *   Created: <ISO createdAt>
+ *   Scenes: <n>
+ *   Words: <n>
+ *   Note: <optional, may be blank>
+ *
+ *   <!-- story-studio:payload -->
+ *   <base64(JSON [{ title, path, body }])>
+ *   <!-- /story-studio:payload -->
+ *
+ * A snapshot is immutable once written: create is exclusive (never overwrite),
+ * restore never rewrites the snapshot itself.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { resolveSafePath, readNote, writeTextAtomic, writeNewFile, splitFrontmatter, joinNote, dominantLineEnding, countWords, compile } from './vault.js';
+import { readManifest, sceneRelPath } from './project.js';
+
+export const SNAPSHOTS_DIR = '.snapshots';
+
+const PAYLOAD_OPEN = '<!-- story-studio:payload -->';
+const PAYLOAD_CLOSE = '<!-- /story-studio:payload -->';
+
+function snapshotDir(dir) {
+  return path.join(dir, SNAPSHOTS_DIR);
+}
+
+function filenameFor(createdAt) {
+  const d = new Date(createdAt);
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  return `${stamp}.md`;
+}
+
+function encodePayload(payload) {
+  return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
+}
+
+function decodePayload(text) {
+  const open = text.indexOf(PAYLOAD_OPEN);
+  const close = text.indexOf(PAYLOAD_CLOSE);
+  if (open === -1 || close === -1 || close < open) {
+    throw new Error('Snapshot payload block not found — refusing to parse a garbled snapshot.');
+  }
+  const b64 = text.slice(open + PAYLOAD_OPEN.length, close).trim();
+  if (!b64) throw new Error('Snapshot payload is empty — refusing to parse a garbled snapshot.');
+  let json;
+  try {
+    json = Buffer.from(b64, 'base64').toString('utf8');
+  } catch (err) {
+    throw new Error(`Snapshot payload is not valid base64 — refusing to parse: ${err.message}`);
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(json);
+  } catch (err) {
+    throw new Error(`Snapshot payload is not valid JSON — refusing to parse: ${err.message}`);
+  }
+  if (!Array.isArray(parsed) || parsed.some((e) => !e || typeof e !== 'object' || typeof e.title !== 'string' || typeof e.path !== 'string' || typeof e.body !== 'string')) {
+    throw new Error('Snapshot payload has an unexpected shape — refusing to parse.');
+  }
+  return parsed;
+}
+
+function parseHeader(text) {
+  const header = { createdAt: null, scenes: 0, words: 0, note: null };
+  // Only the region above the payload block is parsed as a header.
+  const head = text.slice(0, text.indexOf(PAYLOAD_OPEN) === -1 ? text.length : text.indexOf(PAYLOAD_OPEN));
+  for (const line of head.split(/\r?\n/)) {
+    const m = line.match(/^([A-Za-z ]+):\s*(.*)$/);
+    if (!m) continue;
+    const key = m[1].trim().toLowerCase();
+    const value = m[2].trim();
+    if (key === 'created') header.createdAt = value || null;
+    else if (key === 'scenes') header.scenes = Number.isInteger(Number(value)) ? Number(value) : 0;
+    else if (key === 'words') header.words = Number.isInteger(Number(value)) ? Number(value) : 0;
+    else if (key === 'note') header.note = value || null;
+  }
+  return header;
+}
+
+function headerFor(createdAt, scenes, words, note, title) {
+  const lines = [
+    `# Snapshot — ${title}`,
+    `Created: ${createdAt}`,
+    `Scenes: ${scenes}`,
+    `Words: ${words}`,
+    `Note: ${note ?? ''}`,
+  ];
+  return lines.join('\n') + '\n';
+}
+
+/** Write the snapshot file exclusively; never overwrite. Returns { path, createdAt, words, scenes }. */
+export function createSnapshot(dir, { note } = {}) {
+  if (note !== undefined && note !== null && typeof note !== 'string') {
+    return { ok: false, reason: 'bad-note', message: 'note must be a string.' };
+  }
+  const trimmed = note == null ? null : String(note).trim();
+  if (trimmed && trimmed.length > 200) {
+    return { ok: false, reason: 'bad-note', message: 'note must be at most 200 characters.' };
+  }
+
+  const manifest = readManifest(dir);
+  const payload = [];
+  const missing = [];
+  for (const name of manifest.scenes) {
+    const rel = sceneRelPath(manifest, name);
+    const abs = path.join(dir, rel);
+    if (!fs.existsSync(abs)) { missing.push(rel); continue; }
+    const noteRead = readNote(abs);
+    payload.push({ title: name, path: rel, body: noteRead.body });
+  }
+  if (missing.length > 0) {
+    return { ok: false, reason: 'missing-scenes', message: `Cannot snapshot — scene file(s) missing on disk: ${missing.join(', ')}` };
+  }
+
+  const createdAt = new Date().toISOString();
+  const words = payload.reduce((sum, p) => sum + countWords(p.body), 0);
+  const text = headerFor(createdAt, payload.length, words, trimmed, manifest.title) + `\n${PAYLOAD_OPEN}\n${encodePayload(payload)}\n${PAYLOAD_CLOSE}\n`;
+
+  const name = filenameFor(createdAt);
+  const rel = path.join(SNAPSHOTS_DIR, name);
+  const abs = path.join(dir, rel);
+  try {
+    writeNewFile(abs, text);
+  } catch (err) {
+    if (err.code === 'EEXIST') {
+      return { ok: false, reason: 'collision', message: 'A snapshot already exists for this second — try again in a moment.' };
+    }
+    return { ok: false, reason: 'write-failed', message: `Could not write the snapshot: ${err.message}` };
+  }
+  return { ok: true, path: rel, createdAt, words, scenes: payload.length };
+}
+
+/** List snapshots. Never returns payloads. */
+export function listSnapshots(dir) {
+  const snapDir = snapshotDir(dir);
+  if (!fs.existsSync(snapDir)) return [];
+  const out = [];
+  for (const entry of fs.readdirSync(snapDir)) {
+    if (!entry.endsWith('.md')) continue;
+    const rel = path.join(SNAPSHOTS_DIR, entry);
+    const abs = path.join(snapDir, entry);
+    let header = null;
+    try { header = parseHeader(fs.readFileSync(abs, 'utf8')); } catch {}
+    out.push({
+      path: rel,
+      createdAt: header?.createdAt ?? null,
+      words: header?.words ?? null,
+      scenes: header?.scenes ?? null,
+      note: header?.note ?? null,
+      unreadable: header == null,
+    });
+  }
+  out.sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')));
+  return out;
+}
+
+/** Resolve and guard a snapshot rel path. Throws on escape. */
+function resolveSnapshotRel(dir, rel) {
+  if (typeof rel !== 'string' || rel.length === 0) throw new Error('path is required.');
+  const abs = resolveSafePath(dir, rel);
+  // resolveSafePath returns the realpath-resolved absolute path;
+  // compare it against the realpath of the project dir so symlinked temp dirs work.
+  const realProject = fs.realpathSync(dir);
+  const parts = path.relative(realProject, abs).split(path.sep);
+  if (parts.length !== 2 || parts[0] !== SNAPSHOTS_DIR || !parts[1].endsWith('.md') || parts[1].includes('..')) {
+    throw new Error('Snapshot path must be a .md file inside .snapshots/.');
+  }
+  return abs;
+}
+
+function readSnapshot(dir, rel) {
+  const abs = resolveSnapshotRel(dir, rel);
+  if (!fs.existsSync(abs)) throw new Error('Snapshot not found.');
+  const text = fs.readFileSync(abs, 'utf8');
+  const payload = decodePayload(text);
+  const header = parseHeader(text);
+  return { abs, text, payload, header };
+}
+
+/** Browse one snapshot: returns { header, manuscript } where manuscript is the
+ *  re-compiled markdown (same shape as GET /api/manuscript). */
+export function getSnapshot(dir, rel) {
+  const { header, payload } = readSnapshot(dir, rel);
+  const project = { scenes: payload.map((p) => ({ title: p.title, body: p.body })) };
+  return { ok: true, header, manuscript: compile(project), scenes: payload };
+}
+
+/**
+ * Restore a snapshot (all scenes, or the `scenes` subset). All-or-nothing on
+ * preflight: if any in-scope scene's current mtime differs from the
+ * client-sent expected value, nothing is written and the caller gets 409.
+ * Writes are per-file atomic; a per-file failure is reported honestly.
+ */
+export function restoreSnapshot(dir, { path: rel, sceneMtimes = {}, scenes } = {}) {
+  if (typeof rel !== 'string' || rel.length === 0) return { ok: false, reason: 'bad-path', message: 'path is required.' };
+  const { payload } = readSnapshot(dir, rel);
+
+  const inScope = scenes === undefined
+    ? payload
+    : payload.filter((p) => scenes.includes(p.path));
+  if (inScope.length === 0) {
+    return { ok: false, reason: 'bad-scope', message: 'No matching scenes in the snapshot.' };
+  }
+
+  // Preflight — no writes until every in-scope scene checks out.
+  for (const scene of inScope) {
+    const expected = sceneMtimes[scene.path];
+    if (typeof expected !== 'number') {
+      return { ok: false, reason: 'stale-mtime', message: `No expected mtime for "${scene.title}" — refresh the project before restoring.` };
+    }
+    const abs = path.join(dir, scene.path);
+    let stat;
+    try { stat = fs.statSync(abs); } catch (err) {
+      if (err.code === 'ENOENT') {
+        return { ok: false, reason: 'missing-scene', message: `Scene "${scene.title}" is missing on disk — restore refused.` };
+      }
+      throw err;
+    }
+    if (stat.mtimeMs !== expected) {
+      return { ok: false, reason: 'stale-mtime', message: `Scene "${scene.title}" changed since it was loaded. Reload before restoring.` };
+    }
+  }
+
+  const restored = [];
+  const warnings = [];
+  for (const scene of inScope) {
+    const abs = path.join(dir, scene.path);
+    try {
+      const original = fs.readFileSync(abs, 'utf8');
+      const { frontmatterText, body: originalBody } = splitFrontmatter(original);
+      if (originalBody === scene.body) { restored.push(scene.title); continue; } // already identical
+      const newText = joinNote(frontmatterText, scene.body, dominantLineEnding(original));
+      const result = writeTextAtomic(abs, newText, sceneMtimes[scene.path]);
+      if (!result.ok) {
+        warnings.push(`Scene "${scene.title}" changed on disk during the restore — left unchanged.`);
+        continue;
+      }
+      restored.push(scene.title);
+    } catch (err) {
+      warnings.push(`Scene "${scene.title}" could not be written: ${err.message}`);
+    }
+  }
+
+  const ok = warnings.length === 0;
+  return { ok: true, restored, warning: warnings.length ? warnings.join(' ') : undefined, okPartial: !ok };
+}
+
+/** Test hook: expose snapshot paths without filesystem access. */
+export const _internals = { SNAPSHOTS_DIR, encodePayload, decodePayload, parseHeader, filenameFor };

@@ -16,7 +16,6 @@ import {
   resolveLink,
   buildLinkIndex,
   compile,
-  projectDir,
 } from '../server/vault.js';
 import { readManifest, buildProject, sceneRelPath } from '../server/project.js';
 
@@ -26,11 +25,11 @@ const REAL_PROJECT = path.join(REAL_VAULT, "Winter's Fire");
 function tempFixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-test-'));
   fs.cpSync(REAL_PROJECT, path.join(dir, "Winter's Fire"), { recursive: true });
-  return dir;
+  return path.join(dir, "Winter's Fire");
 }
 
-function writeFixtureNote(vaultPath, rel, body, frontmatter = 'synopsis: test note\nstatus: draft\n') {
-  const abs = path.join(projectDir(vaultPath), rel);
+function writeFixtureNote(dir, rel, body, frontmatter = 'synopsis: test note\nstatus: draft\n') {
+  const abs = path.join(dir, rel);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, `---\n${frontmatter}---\n${body}`);
   return abs;
@@ -53,7 +52,7 @@ test('joinNote is byte-identical to the source text', () => {
 test('resolveSafePath rejects absolute and traversal paths', () => {
   const dir = tempFixture();
   assert.throws(() => resolveSafePath(dir, '../outside.md'), /escapes/);
-  assert.throws(() => projectDir(dir) && resolveSafePath(dir, '/tmp/evil.md'), /absolute/);
+  assert.throws(() => resolveSafePath(dir, '/tmp/evil.md'), /absolute/);
   const abs = resolveSafePath(dir, "Beats/Birth of a Flame.md");
   assert.ok(abs.endsWith(path.join("Beats", "Birth of a Flame.md")));
 });
@@ -115,7 +114,7 @@ test('writeNote: no-op save is byte-identical', () => {
   const result = writeNote(abs, { body: 'The body text here.\n' }, mtime);
   assert.equal(result.ok, true);
   assert.equal(fs.readFileSync(abs).toString(), before.toString(), 'file must be byte-identical');
-  assert.deepEqual(result, { ok: true, changed: false, wordCount: 4 });
+  assert.deepEqual(result, { ok: true, changed: false, wordCount: 4, wordsAdded: 0 });
 });
 
 test('writeNote: body change writes only the body', () => {

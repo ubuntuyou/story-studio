@@ -133,17 +133,18 @@ async function withProject(t, fn) {
   });
   t.after(() => { child.kill('SIGTERM'); fs.rmSync(vaultPath, { recursive: true, force: true }); });
   const base = `http://127.0.0.1:${port}`;
+  const projectPath = path.join(vaultPath, "Winter's Fire");
   const deadline = Date.now() + 8000;
   for (;;) {
     try {
-      const res = await fetch(`${base}/api/project`);
+      const res = await fetch(`${base}/api/config`, { headers: { 'x-project-path': projectPath } });
       if (res.ok) break;
     } catch {}
     if (Date.now() > deadline) throw new Error('server did not start');
     await new Promise(r => setTimeout(r, 100));
   }
-  const proj = await (await fetch(`${base}/api/project`)).json();
-  await fn({ base, vaultPath, proj });
+  const proj = await (await fetch(`${base}/api/project`, { headers: { 'x-project-path': projectPath } })).json();
+  await fn({ base, vaultPath, projectPath, proj });
 }
 
 function manifestText(vaultPath) {
@@ -157,7 +158,7 @@ function splitManifest(text) {
 }
 
 test('API: GET /api/project carries totalWords and wordTarget (null when unset)', async (t) => {
-  await withProject(t, async ({ proj }) => {
+  await withProject(t, async ({ proj, projectPath }) => {
     assert.equal(typeof proj.totalWords, 'number');
     assert.ok(proj.totalWords >= 0);
     const expected = proj.scenes.reduce((sum, s) => sum + (s.wordCount ?? 0), 0);
@@ -167,11 +168,11 @@ test('API: GET /api/project carries totalWords and wordTarget (null when unset)'
 });
 
 test('API: set target → 200 changed:true; only the wordTarget line changes', async (t) => {
-  await withProject(t, async ({ base, vaultPath, proj }) => {
+  await withProject(t, async ({ base, vaultPath, projectPath, proj }) => {
     const before = manifestText(vaultPath);
     const res = await fetch(`${base}/api/project/word-target`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ target: 50_000, expectedMtimeMs: proj.manifestMtimeMs }),
     });
     const data = await res.json();
@@ -193,20 +194,20 @@ test('API: set target → 200 changed:true; only the wordTarget line changes', a
 });
 
 test('API: unchanged target → 200 changed:false, file untouched', async (t) => {
-  await withProject(t, async ({ base, vaultPath, proj }) => {
+  await withProject(t, async ({ base, vaultPath, projectPath, proj }) => {
     // first set it
     const setRes = await fetch(`${base}/api/project/word-target`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ target: 42_000, expectedMtimeMs: proj.manifestMtimeMs }),
     });
     assert.equal(setRes.status, 200);
     assert.equal((await setRes.json()).changed, true);
-    const fresh = await (await fetch(`${base}/api/project`)).json();
+    const fresh = await (await fetch(`${base}/api/project`, { headers: { 'x-project-path': projectPath } })).json();
     const before = manifestText(vaultPath);
     const res = await fetch(`${base}/api/project/word-target`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ target: 42_000, expectedMtimeMs: fresh.manifestMtimeMs }),
     });
     const data = await res.json();
@@ -217,12 +218,12 @@ test('API: unchanged target → 200 changed:false, file untouched', async (t) =>
 });
 
 test('API: invalid targets → 400 and no file change', async (t) => {
-  await withProject(t, async ({ base, vaultPath, proj }) => {
+  await withProject(t, async ({ base, vaultPath, projectPath, proj }) => {
     const before = manifestText(vaultPath);
     for (const bad of [0, -1, 1_000_001, 12.5, 'nope']) {
       const res = await fetch(`${base}/api/project/word-target`, {
         method: 'PUT',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
         body: JSON.stringify({ target: bad, expectedMtimeMs: proj.manifestMtimeMs }),
       });
       assert.equal(res.status, 400, `target ${bad}`);
@@ -235,11 +236,11 @@ test('API: invalid targets → 400 and no file change', async (t) => {
 });
 
 test('API: missing expectedMtimeMs → 400, no file change', async (t) => {
-  await withProject(t, async ({ base, vaultPath, proj }) => {
+  await withProject(t, async ({ base, vaultPath, projectPath, proj }) => {
     const before = manifestText(vaultPath);
     const res = await fetch(`${base}/api/project/word-target`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ target: 10_000 }),
     });
     assert.equal(res.status, 400);
@@ -250,11 +251,11 @@ test('API: missing expectedMtimeMs → 400, no file change', async (t) => {
 });
 
 test('API: stale-mtime → 409, no file change; target never lands', async (t) => {
-  await withProject(t, async ({ base, vaultPath, proj }) => {
+  await withProject(t, async ({ base, vaultPath, projectPath, proj }) => {
     const before = manifestText(vaultPath);
     const res = await fetch(`${base}/api/project/word-target`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ target: 60_000, expectedMtimeMs: proj.manifestMtimeMs - 1 }),
     });
     assert.equal(res.status, 409);
@@ -265,20 +266,20 @@ test('API: stale-mtime → 409, no file change; target never lands', async (t) =
 });
 
 test('API: clearing the target removes the key; other bytes identical', async (t) => {
-  await withProject(t, async ({ base, vaultPath, proj }) => {
+  await withProject(t, async ({ base, vaultPath, projectPath, proj }) => {
     // set then clear
     const setRes = await fetch(`${base}/api/project/word-target`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ target: 70_000, expectedMtimeMs: proj.manifestMtimeMs }),
     });
     assert.equal((await setRes.json()).changed, true);
 
-    const fresh = await (await fetch(`${base}/api/project`)).json();
+    const fresh = await (await fetch(`${base}/api/project`, { headers: { 'x-project-path': projectPath } })).json();
     const setBefore = manifestText(vaultPath);
     const res = await fetch(`${base}/api/project/word-target`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ target: null, expectedMtimeMs: fresh.manifestMtimeMs }),
     });
     const data = await res.json();
@@ -297,11 +298,11 @@ test('API: clearing the target removes the key; other bytes identical', async (t
 });
 
 test('API: clearing when no target is set → 200 changed:false, no write', async (t) => {
-  await withProject(t, async ({ base, vaultPath, proj }) => {
+  await withProject(t, async ({ base, vaultPath, projectPath, proj }) => {
     const before = manifestText(vaultPath);
     const res = await fetch(`${base}/api/project/word-target`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ target: null, expectedMtimeMs: proj.manifestMtimeMs }),
     });
     assert.equal(res.status, 200);

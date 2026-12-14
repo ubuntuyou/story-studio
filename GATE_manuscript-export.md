@@ -10,10 +10,10 @@ dependency added, no server changes, no vault writes, no API routes.
 
 ## Behavior acceptance tests
 
-- [ ] `.export-bar` renders above the manuscript in the compile view only,
+- [x] `.export-bar` renders above the manuscript in the compile view only,
       with "Print / PDF" and "Download Markdown" buttons using the existing
       button idiom. (Browser geometry/DOM check.)
-- [ ] Print / PDF: clicking the button calls `window.print()` (spy/interceptor
+- [x] Print / PDF: clicking the button calls `window.print()` (spy/interceptor
       shows the call). Print media shows only the manuscript content — topbar,
       binder, panel, statusbar, export bar, and interactive chrome all hidden —
       with manuscript typography preserved, and each scene starts on a fresh
@@ -21,14 +21,14 @@ dependency added, no server changes, no vault writes, no API routes.
       first). (Browser pass with print media emulation; `page.pdf()` output
       visually verified — no chrome, clean pages, break per scene, comfortable
       measure.)
-- [ ] Download Markdown: the downloaded file's bytes equal the response of
+- [x] Download Markdown: the downloaded file's bytes equal the response of
       `GET /api/manuscript` (captured blob compared byte-wise in the browser);
       the file is valid UTF-8 Markdown and renders correctly if re-opened.
-- [ ] Both actions work against a temp QA fixture (never the real vault).
-- [ ] No dependency added; editor, binder, corkboard, panel, compile views
+- [x] Both actions work against a temp QA fixture (never the real vault).
+- [x] No dependency added; editor, binder, corkboard, panel, compile views
       otherwise unchanged. (`package.json` diff carries only metadata if any;
       browser pass confirms the other views still work.)
-- [ ] Light + dark verified for the export bar in the browser.
+- [x] Light + dark verified for the export bar in the browser.
 
 ## Owner review gates
 

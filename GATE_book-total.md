@@ -56,6 +56,17 @@ dependency added.
 - [x] Progress bar: thin track under the pill, only when a target is set
       (owner 2026-12-13, added same session as the single-affordance change).
 
+## Amendments
+
+- 2026-12-14 — pill moved from the topbar into the right panel, above the daily
+  goal (presentation only; the API, persistence and structure are untouched).
+  The book section now renders through the same shared `renderGoalSection()` as
+  the daily goal (line 1 label + target or inline input; line 2 count + bar);
+  topbar keeps brand + views nav. Browser QA on a throwaway fixture: set target,
+  Escape cancel (pill keeps committed value), live preview unaffected on the
+  daily goal through the shared renderer. **Owner review signed off 2026-12-14** —
+  owner confirmed the moved right-panel placement along with the daily-goal gate.
+
 ## Out of scope (verified NOT touched)
 
 - Daily/session word counts, session stats, or any progress chart beyond the

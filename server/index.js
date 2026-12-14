@@ -1,14 +1,20 @@
 /**
  * index.js — the Story Studio HTTP server.
  *
- * Serves the static frontend from web/ and a small JSON API scoped to
- * Winter's Fire/. Only vault.js touches the filesystem.
+ * Serves the static frontend from web/ and a small JSON API. Only vault.js
+ * touches the filesystem directly. The server is stateless about which
+ * project is open: every project route requires an `X-Project-Path` header
+ * naming the absolute project directory (validated per request in
+ * projects.js); the configured vault root supplies only the default create
+ * location exposed via GET /api/config.
  */
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildProject, compileManuscript, reorderScenes, setWordTarget, createItem, deleteItem, manifestMtimeMs } from './project.js';
+import { buildProject, compileManuscript, reorderScenes, setWordTarget, setDailyTarget, recordDailyGoalWrite, createItem, deleteItem, manifestMtimeMs } from './project.js';
+import { createSnapshot, listSnapshots, getSnapshot, restoreSnapshot } from './snapshots.js';
+import { resolveProject, createProject, browseDir } from './projects.js';
 import { resolveSafePath, readNote, writeNote } from './vault.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -16,6 +22,19 @@ const ROOT = path.resolve(__dirname, '..');
 const WEB = path.join(ROOT, 'web');
 const VAULT = process.env.VAULT || path.join(process.env.HOME, 'Obsidian', 'My Vault');
 const PORT = Number(process.env.PORT || 4599);
+
+/** Resolve the request's project dir from the X-Project-Path header. Sends a
+ *  400 response and returns null when missing or invalid. Every project route
+ *  calls this first — no fallback to a hardcoded project. */
+function projectDirFromRequest(req, res) {
+  const raw = req.headers['x-project-path'];
+  const result = resolveProject(typeof raw === 'string' ? raw : null);
+  if (!result.ok) {
+    sendJson(res, 400, { error: result.error });
+    return null;
+  }
+  return result.dir;
+}
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -73,16 +92,20 @@ function validateCharactersPayload(characters) {
 
 async function handleApi(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/project') {
+    const dir = projectDirFromRequest(req, res);
+    if (!dir) return;
     try {
-      return sendJson(res, 200, { ...buildProject(VAULT), manifestMtimeMs: manifestMtimeMs(VAULT) });
+      return sendJson(res, 200, { ...buildProject(dir), manifestMtimeMs: manifestMtimeMs(dir) });
     } catch (err) {
       return sendJson(res, 500, { error: String(err) });
     }
   }
   if (req.method === 'GET' && url.pathname === '/api/note') {
     try {
+      const dir = projectDirFromRequest(req, res);
+      if (!dir) return;
       const rel = projectRelFromQuery(url.searchParams.get('path'));
-      const abs = resolveSafePath(VAULT, rel);
+      const abs = resolveSafePath(dir, rel);
       if (!fs.existsSync(abs)) return sendJson(res, 404, { error: 'Note not found.' });
       const note = readNote(abs);
       return sendJson(res, 200, {
@@ -100,8 +123,10 @@ async function handleApi(req, res, url) {
   if (req.method === 'PUT' && url.pathname === '/api/note') {
     try {
       const payload = JSON.parse(await readBody(req) || '{}');
+      const dir = projectDirFromRequest(req, res);
+      if (!dir) return;
       const rel = projectRelFromQuery(payload.path);
-      const abs = resolveSafePath(VAULT, rel);
+      const abs = resolveSafePath(dir, rel);
       if (!fs.existsSync(abs)) return sendJson(res, 404, { error: 'Note not found.' });
       const { body, synopsis, status, mtime, characters } = payload;
       if (typeof mtime !== 'number') return sendJson(res, 400, { error: 'mtime (number) is required.' });
@@ -114,7 +139,7 @@ async function handleApi(req, res, url) {
         // The picker only offers existing character notes; a server-side
         // add must match one of them. No free-text adds through the API.
         if (characters.add !== undefined) {
-          const project = buildProject(VAULT);
+          const project = buildProject(dir);
           const addName = String(characters.add).trim().toLowerCase().replace(/\.md$/i, '');
           const exists = project.characters.some((c) => c.title.toLowerCase() === addName);
           if (!exists) {
@@ -124,6 +149,9 @@ async function handleApi(req, res, url) {
       }
       const result = writeNote(abs, { body, synopsis, status, characters }, mtime);
       if (!result.ok) return sendJson(res, 409, { error: 'stale-mtime', message: 'The file changed since it was read. Reload before saving.' });
+      // Record the positive word delta against today's daily goal. Never
+      // fails the save — recordDailyGoalWrite swallows its own errors.
+      recordDailyGoalWrite(dir, result.wordsAdded ?? 0);
       return sendJson(res, 200, { path: rel, ok: true, changed: result.changed, wordCount: result.wordCount, mtimeMs: result.mtimeMs });
     } catch (err) {
       return sendJson(res, 400, { error: String(err) });
@@ -137,7 +165,9 @@ async function handleApi(req, res, url) {
         if (typeof kind !== 'string') {
           return sendJson(res, 400, { ok: false, reason: 'bad-kind', message: 'kind is required.' });
         }
-        const result = createItem(VAULT, { kind, title });
+        const dir = projectDirFromRequest(req, res);
+        if (!dir) return;
+        const result = createItem(dir, { kind, title });
         if (result.ok) return sendJson(res, 200, result);
         const status = result.reason === 'conflict' ? 409 : result.reason === 'invalid-title' || result.reason === 'bad-kind' ? 400 : 500;
         return sendJson(res, status, result);
@@ -147,14 +177,16 @@ async function handleApi(req, res, url) {
     }
     if (req.method === 'DELETE') {
       try {
+        const dir = projectDirFromRequest(req, res);
+        if (!dir) return;
         const rel = projectRelFromQuery(url.searchParams.get('path'));
-        resolveSafePath(VAULT, rel); // 400 on escape
+        resolveSafePath(dir, rel); // 400 on escape
         const payload = JSON.parse(await readBody(req) || '{}');
         const { expectedMtimeMs } = payload;
         if (expectedMtimeMs !== undefined && typeof expectedMtimeMs !== 'number') {
           return sendJson(res, 400, { ok: false, reason: 'bad-request', message: 'expectedMtimeMs must be a number.' });
         }
-        const result = deleteItem(VAULT, rel, { expectedMtimeMs });
+        const result = deleteItem(dir, rel, { expectedMtimeMs });
         if (result.ok) return sendJson(res, 200, result);
         const status = result.reason === 'not-found' ? 404
           : result.reason === 'stale-mtime' ? 409
@@ -171,7 +203,9 @@ async function handleApi(req, res, url) {
     try {
       const payload = JSON.parse(await readBody(req) || '{}');
       const { order, expectedMtimeMs } = payload;
-      const result = reorderScenes(VAULT, { order, expectedMtimeMs });
+      const dir = projectDirFromRequest(req, res);
+      if (!dir) return;
+      const result = reorderScenes(dir, { order, expectedMtimeMs });
       if (result.ok) return sendJson(res, 200, result);
       const status = result.reason === 'stale-mtime' ? 409
         : result.reason === 'bad-order' || result.reason === 'expected-mtime-required' ? 400
@@ -185,7 +219,9 @@ async function handleApi(req, res, url) {
     try {
       const payload = JSON.parse(await readBody(req) || '{}');
       const { target, expectedMtimeMs } = payload;
-      const result = setWordTarget(VAULT, { target, expectedMtimeMs });
+      const dir = projectDirFromRequest(req, res);
+      if (!dir) return;
+      const result = setWordTarget(dir, { target, expectedMtimeMs });
       if (result.ok) return sendJson(res, 200, result);
       const status = result.reason === 'stale-mtime' ? 409
         : result.reason === 'bad-target' || result.reason === 'expected-mtime-required' ? 400
@@ -195,12 +231,105 @@ async function handleApi(req, res, url) {
       return sendJson(res , 400, { ok: false, reason: 'bad-request', message: String(err) });
     }
   }
+  if (req.method === 'PUT' && url.pathname === '/api/project/daily-target') {
+    try {
+      const payload = JSON.parse(await readBody(req) || '{}');
+      const { target, expectedMtimeMs } = payload;
+      const dir = projectDirFromRequest(req, res);
+      if (!dir) return;
+      const result = setDailyTarget(dir, { target, expectedMtimeMs });
+      if (result.ok) return sendJson(res, 200, result);
+      const status = result.reason === 'stale-mtime' ? 409
+        : result.reason === 'bad-target' || result.reason === 'expected-mtime-required' ? 400
+        : 500;
+      return sendJson(res, status, { ok: false, reason: result.reason, message: result.message });
+    } catch (err) {
+      return sendJson(res , 400, { ok: false, reason: 'bad-request', message: String(err) });
+    }
+  }
+  if (req.method === 'POST' && url.pathname === '/api/snapshots') {
+    try {
+      const payload = JSON.parse(await readBody(req) || '{}');
+      const dir = projectDirFromRequest(req, res);
+      if (!dir) return;
+      const result = createSnapshot(dir, { note: payload.note });
+      if (result.ok) return sendJson(res, 200, result);
+      const status = result.reason === 'collision' ? 409 : result.reason === 'bad-note' ? 400 : 500;
+      return sendJson(res, status, { ok: false, reason: result.reason, message: result.message });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, reason: 'bad-request', message: String(err) });
+    }
+  }
+  if (req.method === 'GET' && url.pathname === '/api/snapshots') {
+    try {
+      const dir = projectDirFromRequest(req, res);
+      if (!dir) return;
+      return sendJson(res, 200, { snapshots: listSnapshots(dir) });
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, reason: 'error', message: String(err) });
+    }
+  }
+  if (req.method === 'GET' && url.pathname === '/api/snapshots/browse') {
+    try {
+      const rel = url.searchParams.get('path');
+      const dir = projectDirFromRequest(req, res);
+      if (!dir) return;
+      const result = getSnapshot(dir, rel);
+      return sendJson(res, 200, result);
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, reason: 'bad-path', message: String(err) });
+    }
+  }
+  if (req.method === 'POST' && url.pathname === '/api/snapshots/restore') {
+    try {
+      const payload = JSON.parse(await readBody(req) || '{}');
+      const dir = projectDirFromRequest(req, res);
+      if (!dir) return;
+      const result = restoreSnapshot(dir, { path: payload.path, sceneMtimes: payload.sceneMtimes ?? {}, scenes: payload.scenes });
+      if (result.ok) return sendJson(res, 200, result);
+      const status = result.reason === 'stale-mtime' || result.reason === 'missing-scene' ? 409
+        : result.reason === 'bad-path' || result.reason === 'bad-scope' ? 400
+        : 500;
+      return sendJson(res, status, { ok: false, reason: result.reason, message: result.message });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, reason: 'bad-request', message: String(err) });
+    }
+  }
   if (req.method === 'GET' && url.pathname === '/api/manuscript') {
     try {
-      const markdown = compileManuscript(VAULT);
+      const dir = projectDirFromRequest(req, res);
+      if (!dir) return;
+      const markdown = compileManuscript(dir);
       return sendJson(res, 200, { markdown });
     } catch (err) {
       return sendJson(res, 500, { error: String(err) });
+    }
+  }
+  if (req.method === 'GET' && url.pathname === '/api/config') {
+    return sendJson(res, 200, { defaultLocation: VAULT });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/projects/browse') {
+    const result = browseDir(url.searchParams.get('path'));
+    if (!result.ok) return sendJson(res, 400, { error: result.error });
+    return sendJson(res, 200, { current: result.current, parent: result.parent, entries: result.entries });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/projects/open') {
+    const result = resolveProject(url.searchParams.get('path'));
+    if (!result.ok) return sendJson(res, 400, { ok: false, error: result.error });
+    return sendJson(res, 200, { ok: true, dir: result.dir, title: result.title });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/projects') {
+    try {
+      const payload = JSON.parse(await readBody(req) || '{}');
+      const { title, location } = payload;
+      const result = createProject({ title, location, defaultLocation: VAULT });
+      if (result.ok) return sendJson(res, 201, result);
+      const status = result.reason === 'collision' ? 409
+        : result.reason === 'invalid-title' || result.reason === 'invalid-location' ? 400
+        : 500;
+      return sendJson(res, status, result);
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, reason: 'bad-request', message: String(err) });
     }
   }
   return sendJson(res, 404, { error: 'Not found.' });
@@ -250,5 +379,5 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, '127.0.0.1', () => {
   const actual = server.address();
   console.log(`Story Studio listening on http://127.0.0.1:${actual.port}`);
-  console.log(`Vault: ${VAULT}`);
+  console.log(`Default project location: ${VAULT}`);
 });

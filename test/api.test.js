@@ -34,22 +34,23 @@ async function withServer(t, fn) {
   t.after(() => { child.kill('SIGTERM'); fs.rmSync(vaultPath, { recursive: true, force: true }); });
   // wait for the server to be ready (free-port race is negligible)
   const base = `http://127.0.0.1:${port}`;
+  const projectPath = path.join(vaultPath, "Winter's Fire");
   const deadline = Date.now() + 8000;
   for (;;) {
     try {
-      const res = await fetch(`${base}/api/project`);
+      const res = await fetch(`${base}/api/config`, { headers: { 'x-project-path': projectPath } });
       if (res.ok) break;
     } catch {}
     if (Date.now() > deadline) throw new Error('server did not start');
     await new Promise(r => setTimeout(r, 100));
   }
-  await fn({ base, vaultPath });
+  await fn({ base, vaultPath, projectPath });
 }
 
 test('API: project, note, save round-trip, stale-mtime rejection', async (t) => {
-  await withServer(t, async ({ base, vaultPath }) => {
+  await withServer(t, async ({ base, vaultPath, projectPath }) => {
     // Project
-    const proj = await (await fetch(`${base}/api/project`)).json();
+    const proj = await (await fetch(`${base}/api/project`, { headers: { 'x-project-path': projectPath } })).json();
     assert.equal(proj.name, "Winter's Fire");
     const scenePaths = proj.scenes.map(s => s.path);
     const manifestRaw = fs.readFileSync(path.join(vaultPath, "Winter's Fire", "Winter's Fire Manuscript.md"), 'utf8');
@@ -61,7 +62,7 @@ test('API: project, note, save round-trip, stale-mtime rejection', async (t) => 
     assert.deepEqual(scenePaths, manifestScenes);
 
     // Note fetch
-    const note = await (await fetch(`${base}/api/note?path=Beats/Birth%20of%20a%20Flame.md`)).json();
+    const note = await (await fetch(`${base}/api/note?path=Beats/Birth%20of%20a%20Flame.md`, { headers: { 'x-project-path': projectPath } })).json();
     assert.equal(note.title, 'Birth of a Flame');
     assert.ok(note.frontmatter.synopsis);
     const mtime = note.mtimeMs;
@@ -70,7 +71,7 @@ test('API: project, note, save round-trip, stale-mtime rejection', async (t) => 
     const before = fs.readFileSync(path.join(vaultPath, "Winter's Fire", 'Beats', 'Birth of a Flame.md'), 'utf8');
     const noop = await (await fetch(`${base}/api/note`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ path: 'Beats/Birth of a Flame.md', mtime, body: note.body, synopsis: note.frontmatter.synopsis, status: null }),
     })).json();
     assert.equal(noop.changed, false);
@@ -80,31 +81,31 @@ test('API: project, note, save round-trip, stale-mtime rejection', async (t) => 
     // Stale mtime → 409
     const stale = await fetch(`${base}/api/note`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ path: 'Beats/Birth of a Flame.md', mtime: mtime + 1, body: 'x', synopsis: null, status: null }),
     });
     assert.equal(stale.status, 409);
 
     // Path escape → 400
-    const esc = await fetch(`${base}/api/note?path=../secret.md`);
+    const esc = await fetch(`${base}/api/note?path=../secret.md`, { headers: { 'x-project-path': projectPath } });
     assert.equal(esc.status, 400);
 
     // Manuscript
-    const manuscript = await (await fetch(`${base}/api/manuscript`)).json();
+    const manuscript = await (await fetch(`${base}/api/manuscript`, { headers: { 'x-project-path': projectPath } })).json();
     assert.ok(manuscript.markdown.includes('## Birth of a Flame'));
   });
 });
 
 test('API: edit frontmatter via PUT saves only the frontmatter lines', async (t) => {
-  await withServer(t, async ({ base, vaultPath }) => {
+  await withServer(t, async ({ base, vaultPath, projectPath }) => {
     const filePath = path.join(vaultPath, "Winter's Fire", 'Beats', 'Birth of a Flame.md');
     const before = fs.readFileSync(filePath, 'utf8');
 
-    const note = await (await fetch(`${base}/api/note?path=Beats/Birth%20of%20a%20Flame.md`)).json();
+    const note = await (await fetch(`${base}/api/note?path=Beats/Birth%20of%20a%20Flame.md`, { headers: { 'x-project-path': projectPath } })).json();
 
     const put = await fetch(`${base}/api/note`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ path: 'Beats/Birth of a Flame.md', mtime: note.mtimeMs, synopsis: 'A fresh synopsis.', status: 'wip' }),
     });
     assert.equal(put.status, 200);
@@ -134,18 +135,18 @@ test('API: edit frontmatter via PUT saves only the frontmatter lines', async (t)
 });
 
 test('API: characters-only PUT — add, no-op, remove, stale-mtime', async (t) => {
-  await withServer(t, async ({ base, vaultPath }) => {
+  await withServer(t, async ({ base, vaultPath, projectPath }) => {
     const rel = 'Beats/Portent.md';
     const filePath = path.join(vaultPath, "Winter's Fire", 'Beats', 'Portent.md');
     const before = fs.readFileSync(filePath, 'utf8');
 
-    const note = await (await fetch(`${base}/api/note?path=${encodeURIComponent(rel)}`)).json();
+    const note = await (await fetch(`${base}/api/note?path=${encodeURIComponent(rel)}`, { headers: { 'x-project-path': projectPath } })).json();
     assert.equal(note.title, 'Portent');
 
     // Add via PUT — characters block created surgically, other bytes unchanged
     const addRes = await fetch(`${base}/api/note`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ path: rel, mtime: note.mtimeMs, characters: { add: 'Ulf' } }),
     });
     assert.equal(addRes.status, 200);
@@ -169,17 +170,17 @@ test('API: characters-only PUT — add, no-op, remove, stale-mtime', async (t) =
     // Idempotent re-add → no-op (changed: false)
     const addAgain = await (await fetch(`${base}/api/note`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ path: rel, mtime: addJson.mtimeMs, characters: { add: 'Ulf' } }),
     })).json();
     assert.equal(addAgain.changed, false);
 
     // Remove via PUT — the block shrinks, body untouched
-    const noteAfter = await (await fetch(`${base}/api/note?path=${encodeURIComponent(rel)}`)).json();
+    const noteAfter = await (await fetch(`${base}/api/note?path=${encodeURIComponent(rel)}`, { headers: { 'x-project-path': projectPath } })).json();
 
     const rm = await fetch(`${base}/api/note`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ path: rel, mtime: noteAfter.mtimeMs, characters: { remove: 'Ulf' } }),
     });
     assert.equal(rm.status, 200);
@@ -189,7 +190,7 @@ test('API: characters-only PUT — add, no-op, remove, stale-mtime', async (t) =
     // Stale mtime → 409
     const stale = await fetch(`${base}/api/note`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ path: rel, mtime: 1, characters: { add: 'Ulf' } }),
     });
     assert.equal(stale.status, 409);
@@ -197,7 +198,7 @@ test('API: characters-only PUT — add, no-op, remove, stale-mtime', async (t) =
     // A non-existing character cannot be added — 400
     const ghost = await fetch(`${base}/api/note`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ path: rel, mtime: noteAfter.mtimeMs, characters: { add: 'Nosuchcharacter' } }),
     });
     assert.equal(ghost.status, 400);

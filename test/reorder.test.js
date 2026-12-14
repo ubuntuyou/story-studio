@@ -133,16 +133,17 @@ async function withServer(t, fn) {
   });
   t.after(() => { child.kill('SIGTERM'); fs.rmSync(vaultPath, { recursive: true, force: true }); });
   const base = `http://127.0.0.1:${port}`;
+  const projectPath = path.join(vaultPath, "Winter's Fire");
   const deadline = Date.now() + 8000;
   for (;;) {
     try {
-      const res = await fetch(`${base}/api/project`);
+      const res = await fetch(`${base}/api/config`, { headers: { 'x-project-path': projectPath } });
       if (res.ok) break;
     } catch {}
     if (Date.now() > deadline) throw new Error('server did not start');
     await new Promise(r => setTimeout(r, 100));
   }
-  await fn({ base, vaultPath });
+  await fn({ base, vaultPath, projectPath });
 }
 
 function manifestText(vaultPath) {
@@ -160,21 +161,21 @@ function apiBody(text) {
 }
 
 async function withProject(t, fn) {
-  await withServer(t, async ({ base, vaultPath }) => {
-    const proj = await (await fetch(`${base}/api/project`)).json();
-    await fn({ base, vaultPath, proj });
+  await withServer(t, async ({ base, vaultPath, projectPath }) => {
+    const proj = await (await fetch(`${base}/api/project`, { headers: { 'x-project-path': projectPath } })).json();
+    await fn({ base, vaultPath, projectPath, proj });
   });
 }
 
 test('API: reorder round-trip — reverse the scene list', async (t) => {
-  await withProject(t, async ({ base, vaultPath, proj }) => {
+  await withProject(t, async ({ base, vaultPath, projectPath, proj }) => {
     const titles = proj.scenes.map(s => s.title);
     const order = [...titles].reverse();
     const before = manifestText(vaultPath);
 
     const res = await fetch(`${base}/api/scenes/order`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ order, expectedMtimeMs: proj.manifestMtimeMs }),
     });
     const data = await res.json();
@@ -192,11 +193,11 @@ test('API: reorder round-trip — reverse the scene list', async (t) => {
 });
 
 test('API: no-op reorder returns changed:false and leaves the file byte-identical', async (t) => {
-  await withProject(t, async ({ base, vaultPath, proj }) => {
+  await withProject(t, async ({ base, vaultPath, projectPath, proj }) => {
     const before = manifestText(vaultPath);
     const res = await fetch(`${base}/api/scenes/order`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ order: proj.scenes.map(s => s.title), expectedMtimeMs: proj.manifestMtimeMs }),
     });
     const data = await res.json();
@@ -207,11 +208,11 @@ test('API: no-op reorder returns changed:false and leaves the file byte-identica
 });
 
 test('API: stale-mtime → 409, no file change', async (t) => {
-  await withProject(t, async ({ base, vaultPath, proj }) => {
+  await withProject(t, async ({ base, vaultPath, projectPath, proj }) => {
     const before = manifestText(vaultPath);
     const res = await fetch(`${base}/api/scenes/order`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({
         order: [...proj.scenes.map(s => s.title)].reverse(),
         expectedMtimeMs: proj.manifestMtimeMs - 1,
@@ -226,13 +227,13 @@ test('API: stale-mtime → 409, no file change', async (t) => {
 });
 
 test('API: unknown scene in the order → 400, no file change', async (t) => {
-  await withProject(t, async ({ base, vaultPath, proj }) => {
+  await withProject(t, async ({ base, vaultPath, projectPath, proj }) => {
     const before = manifestText(vaultPath);
     const order = [...proj.scenes.map(s => s.title)];
     order[0] = 'Ghost Scene';
     const res = await fetch(`${base}/api/scenes/order`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ order, expectedMtimeMs: proj.manifestMtimeMs }),
     });
     assert.equal(res.status, 400);
@@ -243,14 +244,14 @@ test('API: unknown scene in the order → 400, no file change', async (t) => {
 });
 
 test('API: duplicate entry in the order → 400, no file change', async (t) => {
-  await withProject(t, async ({ base, vaultPath, proj }) => {
+  await withProject(t, async ({ base, vaultPath, projectPath, proj }) => {
     const before = manifestText(vaultPath);
     const order = [...proj.scenes.map(s => s.title)];
     order[0] = order[0]; // unchanged shape
     order.splice(1, 0, order[0]); // duplicate a title
     const res = await fetch(`${base}/api/scenes/order`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ order, expectedMtimeMs: proj.manifestMtimeMs }),
     });
     assert.equal(res.status, 400);
@@ -259,10 +260,10 @@ test('API: duplicate entry in the order → 400, no file change', async (t) => {
 });
 
 test('API: missing expectedMtimeMs → 400', async (t) => {
-  await withProject(t, async ({ base, vaultPath, proj }) => {
+  await withProject(t, async ({ base, vaultPath, projectPath, proj }) => {
     const res = await fetch(`${base}/api/scenes/order`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ order: proj.scenes.map(s => s.title) }),
     });
     assert.equal(res.status, 400);
@@ -272,10 +273,10 @@ test('API: missing expectedMtimeMs → 400', async (t) => {
 });
 
 test('API: non-array order → 400', async (t) => {
-  await withProject(t, async ({ base, vaultPath, proj }) => {
+  await withProject(t, async ({ base, vaultPath, projectPath, proj }) => {
     const res = await fetch(`${base}/api/scenes/order`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ order: 'not-an-array', expectedMtimeMs: proj.manifestMtimeMs }),
     });
     assert.equal(res.status, 400);
@@ -285,12 +286,12 @@ test('API: non-array order → 400', async (t) => {
 });
 
 test('API: order missing a scene → 400', async (t) => {
-  await withProject(t, async ({ base, vaultPath, proj }) => {
+  await withProject(t, async ({ base, vaultPath, projectPath, proj }) => {
     const before = manifestText(vaultPath);
     const order = proj.scenes.map(s => s.title).slice(1);
     const res = await fetch(`${base}/api/scenes/order`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ order, expectedMtimeMs: proj.manifestMtimeMs }),
     });
     assert.equal(res.status, 400);

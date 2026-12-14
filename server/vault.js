@@ -8,25 +8,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const PROJECT_REL = "Winter's Fire";
-
-export function projectDir(vaultPath) {
-  return path.join(vaultPath, PROJECT_REL);
-}
-
 /**
  * Resolve `rel` against the project dir. Rejects anything that escapes the
  * project folder: absolute paths, "..", symlink escapes.
  * Returns the absolute path (lexically resolved). Throws on escape.
  */
-export function resolveSafePath(vaultPath, rel) {
+export function resolveSafePath(dir, rel) {
   if (typeof rel !== 'string' || rel.length === 0) {
     throw new Error('Path must be a non-empty string.');
   }
   if (path.isAbsolute(rel) || rel.includes('\0')) {
     throw new Error(`Refusing absolute or invalid path: ${rel}`);
   }
-  const dir = projectDir(vaultPath);
   const realDir = fs.realpathSync(dir);
   const abs = path.resolve(realDir, rel);
   if (abs !== realDir && !abs.startsWith(realDir + path.sep)) {
@@ -304,18 +297,25 @@ function frontmatterHasKey(fmText, key) {
  * the file.
  */
 export function writeTextAtomic(absPath, newContent, expectedMtimeMs) {
-  const stat = fs.statSync(absPath);
-  if (typeof expectedMtimeMs === 'number' && stat.mtimeMs !== expectedMtimeMs) {
+  // Missing file = fresh start: no mtime check, no no-op compare, no mode
+  // preservation needed — it is a new file, not an in-place rewrite.
+  let stat = null;
+  try { stat = fs.statSync(absPath); } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+  if (stat && typeof expectedMtimeMs === 'number' && stat.mtimeMs !== expectedMtimeMs) {
     return { ok: false, reason: 'stale-mtime' };
   }
-  const original = fs.readFileSync(absPath, 'utf8');
-  if (original === newContent) {
-    return { ok: true, changed: false };
+  if (stat) {
+    const original = fs.readFileSync(absPath, 'utf8');
+    if (original === newContent) {
+      return { ok: true, changed: false };
+    }
   }
 
   const dir = path.dirname(absPath);
   const tmp = path.join(dir, `.tmp-${path.basename(absPath)}.${process.pid}`);
-  fs.writeFileSync(tmp, newContent, { encoding: 'utf8', mode: stat.mode });
+  fs.writeFileSync(tmp, newContent, { encoding: 'utf8', ...(stat ? { mode: stat.mode } : {}) });
   const fd = fs.openSync(tmp, 'r');
   try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   fs.renameSync(tmp, absPath);
@@ -392,18 +392,22 @@ export function writeNote(absPath, { body, synopsis, status, characters }, expec
   const newBody = body !== undefined ? String(body) : originalBody;
   const newText = joinNote(newFm, newBody, dominantLineEnding(original));
 
+  // Positive word delta over the pre-write body — the honest signal for
+  // daily-goal tracking. Only counts when the body actually changed;
+  // deletions never subtract (net-new growth is the metric).
+  const wordsAdded = body === undefined ? 0 : Math.max(0, countWords(newBody) - countWords(originalBody));
+
   const result = writeTextAtomic(absPath, newText, expectedMtimeMs);
   if (!result.ok) return result;
-  return { ...result, wordCount: countWords(newBody) };
+  return { ...result, wordCount: countWords(newBody), wordsAdded };
 }
 
 /**
  * Build a basename index (lowercased, sans ".md") → project-relative path.
  * First match wins; ambiguous names are flagged. Snapshots and hidden dirs
- * are skipped.
+ * are skipped. `dir` is the absolute project directory.
  */
-export function buildLinkIndex(vaultPath, projectRel = "Winter's Fire") {
-  const dir = path.join(vaultPath, projectRel);
+export function buildLinkIndex(dir) {
   const index = new Map();
   const ambiguous = [];
   const walk = (cur) => {

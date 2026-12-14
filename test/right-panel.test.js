@@ -29,7 +29,7 @@ function tempVault({ scenes = [], characters = [] } = {}) {
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, '---\ntags: [Characters]\n---\n\nA body.\n');
   }
-  return dir;
+  return project;
 }
 
 // ---------- parseCharactersList (pure) ----------
@@ -123,7 +123,7 @@ test('buildProject: scene with empty characters list → []', () => {
 
 test('buildProject: missing scene file → characters: []', () => {
   const dir = tempVault({ scenes: [{ name: 'Portent' }] });
-  fs.unlinkSync(path.join(dir, NAME, 'Beats', 'Portent.md'));
+  fs.unlinkSync(path.join(dir, 'Beats', 'Portent.md'));
   const rebuilt = buildProject(dir);
   assert.equal(rebuilt.scenes[0].missing, true);
   assert.deepEqual(rebuilt.scenes[0], {
@@ -233,7 +233,7 @@ test('charactersBlock: ok / absent / garbled / missing', () => {
     ],
     characters: ['Áine Ó Faoláin.md'],
   });
-  fs.writeFileSync(path.join(dir, NAME, 'Beats', 'Garbled.md'), '---\ncharacters: Ulf\n---\n\nbody\n');
+  fs.writeFileSync(path.join(dir, 'Beats', 'Garbled.md'), '---\ncharacters: Ulf\n---\n\nbody\n');
   const proj = buildProject(dir);
   const find = (t) => proj.scenes.find(s => s.title === t);
   assert.equal(find('Ok')?.charactersBlock, 'ok');
@@ -245,7 +245,7 @@ test('charactersBlock: ok / absent / garbled / missing', () => {
 
 test('charactersBlock: missing scene file → null', () => {
   const dir = tempVault({ scenes: [{ name: 'Gone' }] });
-  fs.unlinkSync(path.join(dir, NAME, 'Beats', 'Gone.md'));
+  fs.unlinkSync(path.join(dir, 'Beats', 'Gone.md'));
   const proj = buildProject(dir);
   assert.equal(proj.scenes[0].charactersBlock, null);
 });
