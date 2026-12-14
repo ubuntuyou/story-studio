@@ -8,7 +8,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildProject, compileManuscript, createItem, deleteItem, manifestMtimeMs } from './project.js'
+import { buildProject, compileManuscript, reorderScenes, setWordTarget, createItem, deleteItem, manifestMtimeMs } from './project.js';
 import { resolveSafePath, readNote, writeNote } from './vault.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -51,6 +51,26 @@ function projectRelFromQuery(value) {
   return rel;
 }
 
+function validateCharactersPayload(characters) {
+  if (typeof characters !== 'object' || characters === null || Array.isArray(characters)) {
+    return 'characters must be an object with add and/or remove (a single entry each).';
+  }
+  const keys = Object.keys(characters).filter((k) => k !== 'add' && k !== 'remove');
+  if (keys.length > 0) return `characters: unknown keys: ${keys.join(', ')}.`;
+  if (characters.add === undefined && characters.remove === undefined) {
+    return 'characters: provide add or remove.';
+  }
+  if (characters.add !== undefined && characters.remove !== undefined) {
+    return 'characters: provide only one of add or remove per write.';
+  }
+  for (const [k, v] of [['add', characters.add], ['remove', characters.remove]]) {
+    if (v === undefined) continue;
+    if (typeof v !== 'string') return `characters: ${k} must be a string.`;
+    if (v.trim() === '') return `characters: ${k} must not be empty.`;
+  }
+  return null;
+}
+
 async function handleApi(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/project') {
     try {
@@ -83,14 +103,26 @@ async function handleApi(req, res, url) {
       const rel = projectRelFromQuery(payload.path);
       const abs = resolveSafePath(VAULT, rel);
       if (!fs.existsSync(abs)) return sendJson(res, 404, { error: 'Note not found.' });
-      const { body, synopsis, status, mtime } = payload;
+      const { body, synopsis, status, mtime, characters } = payload;
       if (typeof mtime !== 'number') return sendJson(res, 400, { error: 'mtime (number) is required.' });
-      if (body === undefined && synopsis === undefined && status === undefined) {
-        return sendJson(res, 400, {
-          error: 'Nothing to save: provide body, synopsis, or status.',
-        });
+      if (body === undefined && synopsis === undefined && status === undefined && characters === undefined) {
+        return sendJson(res, 400, { error: 'Nothing to save: provide body, synopsis, status, or the characters block (add or remove).' });
       }
-      const result = writeNote(abs, { body, synopsis, status }, mtime);
+      if (characters !== undefined) {
+        const err = validateCharactersPayload(characters);
+        if (err) return sendJson(res, 400, { error: err });
+        // The picker only offers existing character notes; a server-side
+        // add must match one of them. No free-text adds through the API.
+        if (characters.add !== undefined) {
+          const project = buildProject(VAULT);
+          const addName = String(characters.add).trim().toLowerCase().replace(/\.md$/i, '');
+          const exists = project.characters.some((c) => c.title.toLowerCase() === addName);
+          if (!exists) {
+            return sendJson(res, 400, { error: `No character note named "${String(characters.add).trim()}" — create it on the Characters rail first.` });
+          }
+        }
+      }
+      const result = writeNote(abs, { body, synopsis, status, characters }, mtime);
       if (!result.ok) return sendJson(res, 409, { error: 'stale-mtime', message: 'The file changed since it was read. Reload before saving.' });
       return sendJson(res, 200, { path: rel, ok: true, changed: result.changed, wordCount: result.wordCount, mtimeMs: result.mtimeMs });
     } catch (err) {
@@ -134,6 +166,34 @@ async function handleApi(req, res, url) {
       }
     }
     return sendJson(res, 405, { ok: false, reason: 'method-not-allowed', message: 'Unsupported method.' });
+  }
+  if (req.method === 'PUT' && url.pathname === '/api/scenes/order') {
+    try {
+      const payload = JSON.parse(await readBody(req) || '{}');
+      const { order, expectedMtimeMs } = payload;
+      const result = reorderScenes(VAULT, { order, expectedMtimeMs });
+      if (result.ok) return sendJson(res, 200, result);
+      const status = result.reason === 'stale-mtime' ? 409
+        : result.reason === 'bad-order' || result.reason === 'expected-mtime-required' ? 400
+        : 500;
+      return sendJson(res, status, { ok: false, reason: result.reason, message: result.message });
+    } catch (err) {
+      return sendJson(res , 400, { ok: false, reason: 'bad-request', message: String(err) });
+    }
+  }
+  if (req.method === 'PUT' && url.pathname === '/api/project/word-target') {
+    try {
+      const payload = JSON.parse(await readBody(req) || '{}');
+      const { target, expectedMtimeMs } = payload;
+      const result = setWordTarget(VAULT, { target, expectedMtimeMs });
+      if (result.ok) return sendJson(res, 200, result);
+      const status = result.reason === 'stale-mtime' ? 409
+        : result.reason === 'bad-target' || result.reason === 'expected-mtime-required' ? 400
+        : 500;
+      return sendJson(res, status, { ok: false, reason: result.reason, message: result.message });
+    } catch (err) {
+      return sendJson(res , 400, { ok: false, reason: 'bad-request', message: String(err) });
+    }
   }
   if (req.method === 'GET' && url.pathname === '/api/manuscript') {
     try {

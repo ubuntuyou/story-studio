@@ -63,22 +63,170 @@ export function splitFrontmatter(text) {
   return { frontmatterText: m[1], body: m[3], hasFrontmatter: true };
 }
 
-/** Reassemble a note from frontmatter text + body. Byte-identical when unchanged. */
-export function joinNote(frontmatterText, body) {
+/**
+  * Reassemble a note from frontmatter text + body. Byte-identical when unchanged.
+  * `ending` is the line ending used for the delimiters — the raw frontmatter
+  * text keeps its own bytes. Defaults to '\n' (existing callers pass nothing).
+  */
+export function joinNote(frontmatterText, body, ending = '\n') {
   if (frontmatterText === null || frontmatterText === undefined) return body;
-  return `---\n${frontmatterText}\n---\n${body}`;
+  return `---${ending}${frontmatterText}${ending}---${ending}${body}`;
 }
 
 /**
- * Read a note: { frontmatter, body, mtimeMs, wordCount }.
+  * The line ending a raw text most uses: '\r\n' when CRLF lines outnumber
+  * lone LFs, else '\n'. Used to write new file content with the file's own
+  * ending instead of forcing LF.
+  */
+export function dominantLineEnding(text) {
+  const s = String(text ?? '');
+  const crlf = (s.match(/\r\n/g) ?? []).length;
+  const totalLf = (s.match(/\n/g) ?? []).length - crlf;
+  return crlf > totalLf ? '\r\n' : '\n';
+}
+
+/**
+  * Surgically read the `characters:` block list from a raw frontmatter text.
+  * Returns one of:
+  *  - { mode: 'absent' }                  — no `characters:` line
+  *  - { mode: 'garbled', reason }         — line carries a value, duplicates,
+  *                                           or has indented non-entry lines
+  *  - { mode: 'ok', lines, idx, entries } — empty `characters:` line with
+  *                                           only `- <name>` entries in between.
+  * `lines` is `fmText` split on LF/CRLF (0-based indices into the caller's
+  * own array shape; the caller re-joins with the detected ending). `entries`
+  * are the raw list items: { index, indent, text }. This is the ONLY reader of
+  * the block — the read path and the write path share it so the panel and the
+  * writer can never drift.
+  */
+export function readCharactersBlock(fmText) {
+  const lines = String(fmText ?? '').split(/\r?\n/);
+  const idx = lines.findIndex((l) => /^\s*characters:/.test(l));
+  if (idx === -1) return { mode: 'absent', lines, entries: [], indent: '', idx: -1, blockEnd: -1 };
+  const colon = lines[idx].indexOf(':');
+  const after = lines[idx].slice(colon + 1).trim();
+  if (after !== '') {
+    return { mode: 'garbled', lines, entries: [], indent: '', idx, blockEnd: -1, reason: `characters: line carries a value ("${after}"); only an empty characters: line is writable` };
+  }
+  const duplicate = lines.findIndex((l, i) => i > idx && /^\s*characters:/.test(l));
+  if (duplicate !== -1) {
+    return { mode: 'garbled', lines, entries: [], indent: '', idx, blockEnd: -1, reason: 'multiple characters: lines present' };
+  }
+  const indent = (lines[idx].match(/^(\s*)/) || ['', ''])[1];
+  const entries = [];
+  let blockEnd = -1;
+  for (let j = idx + 1; j < lines.length; j++) {
+    const line = lines[j];
+    if (line.trim() === '') continue;
+    const m = line.match(/^(\s+)-\s+(.+?)\s*$/);
+    if (m) {
+      entries.push({ index: j, indent: m[1], text: m[2] });
+      continue;
+    }
+    if (/^\s/.test(line)) {
+      return { mode: 'garbled', lines, entries, indent, idx, blockEnd: -1, reason: 'indented lines that are not list entries are present' };
+    }
+    blockEnd = j; // first top-level line ends the block
+    break;
+  }
+  return { mode: 'ok', lines, entries, indent, idx, blockEnd };
+}
+
+const ENTRY_QUOTE = /^["']|["']$/g;
+
+function normalizeEntry(name) {
+  return String(name).trim().replace(/\.md$/i, '').replace(ENTRY_QUOTE, '').toLowerCase();
+}
+
+/**
+  * Validate a character name written raw into a block list. Rejects names the
+  * rail forbids (same shape): no / \ : * ? " < > | or control characters, no
+  * newlines, max 80 chars. Returns the trimmed name.
+  */
+function validateCharacterName(name, kind) {
+  if (typeof name !== 'string') throw new Error(`characters: ${kind} must be a string.`);
+  const trimmed = name.trim();
+  if (!trimmed) throw new Error(`characters: ${kind} must not be empty.`);
+  if (trimmed.length > 80) throw new Error('characters: name too long (80 max).');
+  if (/[\r\n]/.test(trimmed)) throw new Error(`characters: ${kind} must not contain newlines.`);
+  if (/^-/.test(trimmed)) {
+    throw new Error(`characters: name must not start with "-": ${trimmed}`);
+  }
+  if (/[\/\\:*?"<>|]/.test(trimmed) || /[\x00-\x1f\x7f]/.test(trimmed)) {
+    throw new Error('characters: name contains a character the rail forbids (/ \\ : * ? " < > | or control characters).');
+  }
+  return trimmed;
+}
+
+/**
+  * Surgically edit the `characters:` block of a raw frontmatter text.
+  *  - add:    inserts a new entry at the end of the block (or creates the
+  *            block at the end of the frontmatter when absent)
+  *  - remove: removes the first entry whose normalized form matches
+  *
+  * Returns the new frontmatter text, preserving every other byte (other keys,
+  * blank lines, ordering) and the detected line ending. Throws on a garbled
+  * block or an unmatchable remove. Adding a name already present is a no-op:
+  * returns the text unchanged.
+  */
+export function editCharactersList(fmText, { add, remove } = {}) {
+  if (add === undefined && remove === undefined) throw new Error('characters: provide add or remove.');
+  if (add !== undefined && remove !== undefined) throw new Error('characters: provide only one of add or remove per write.');
+
+  const addName = add === undefined ? undefined : validateCharacterName(add, 'add');
+  const removeName = remove === undefined ? undefined : validateCharacterName(remove, 'remove');
+
+  // The block, if written, owns the whole frontmatter when nothing else is there.
+  const ending = dominantLineEnding(fmText);
+  const block = readCharactersBlock(fmText);
+
+  if (addName !== undefined) {
+    if (block.mode === 'garbled') throw new Error(`The characters: block cannot be edited safely: ${block.reason}. Fix it in Obsidian.`);
+    if (block.entries.some((e) => normalizeEntry(e.text) === normalizeEntry(addName))) {
+      return fmText; // already present — no-op
+    }
+    const indent = block.entries.length > 0
+      ? block.entries[block.entries.length - 1].indent
+      : (block.mode === 'ok' ? `${block.indent}  ` : '  ');
+    const newLine = `${indent}- ${addName}`;
+    if (block.mode === 'absent') {
+      // Append the block at the end of the frontmatter (before the delimiter).
+      // Split into lines and push the block there; a trailing newline in the
+      // base is a trailing empty line, which is preserved as a blank line.
+      const lines2 = String(fmText ?? '').split(/\r?\n/);
+      if (lines2.length > 0 && lines2[lines2.length - 1] === '') lines2.pop();
+      lines2.push('characters:', newLine);
+      return lines2.join(ending);
+    }
+    const lines = [...block.lines];
+    const insertAt = block.entries.length > 0 ? block.entries[block.entries.length - 1].index + 1 : block.idx + 1;
+    lines.splice(insertAt, 0, newLine);
+    return lines.join(ending);
+  }
+
+  // remove
+  if (block.mode === 'garbled') throw new Error(`The characters: block cannot be edited safely: ${block.reason}. Fix it in Obsidian.`);
+  const target = normalizeEntry(removeName);
+  const match = block.entries.find((e) => normalizeEntry(e.text) === target);
+  if (!match) throw new Error(`characters: "${removeName}" is not in the characters: block.`);
+  const lines = [...block.lines];
+  lines.splice(match.index, 1);
+  return lines.join(ending);
+}
+
+/**
+ * Read a note: { frontmatter, frontmatterText, body, mtimeMs, wordCount }.
  * `frontmatter` maps top-level keys to single-line scalar values (null when
- * absent or non-scalar). Only the frontmatter's own bytes are ever trusted.
+ * absent or non-scalar). `frontmatterText` is the raw YAML block (the bytes
+ * between the `---` delimiters), never re-serialized — surgical list readers
+ * work off it. Only the frontmatter's own bytes are ever trusted.
  */
 export function readNote(absPath) {
   const text = fs.readFileSync(absPath, 'utf8');
   const { frontmatterText, body } = splitFrontmatter(text);
   return {
     frontmatter: parseFrontmatterScalars(frontmatterText || ''),
+    frontmatterText: frontmatterText ?? '',
     body,
     mtimeMs: fs.statSync(absPath).mtimeMs,
     wordCount: countWords(body),
@@ -212,13 +360,22 @@ export function removeFile(absPath) {
  * Refuses when the file's mtime does not match `expectedMtimeMs`. No-op
  * writes (identical content) return { ok: true, changed: false }.
  */
-export function writeNote(absPath, { body, synopsis, status }, expectedMtimeMs) {
+export function writeNote(absPath, { body, synopsis, status, characters }, expectedMtimeMs) {
   if (typeof expectedMtimeMs !== 'number') {
     throw new Error('expectedMtimeMs is required.');
   }
 
   const original = fs.readFileSync(absPath, 'utf8');
   const { frontmatterText, body: originalBody } = splitFrontmatter(original);
+
+  // The characters block is edited first — the raw-frontmatter surgery is
+  // applied to the original text so a characters-only write never touches
+  // other bytes. Scalar edits (synopsis/status) follow the same pattern as
+  // before.
+  let newFm = frontmatterText;
+  if (characters !== undefined) {
+    newFm = editCharactersList(frontmatterText ?? '', characters);
+  }
 
   // Skip null-valued keys that don't exist yet — "leave unset" is a valid
   // client intent (an empty status field), not a request to add an empty key.
@@ -228,13 +385,12 @@ export function writeNote(absPath, { body, synopsis, status }, expectedMtimeMs) 
     if (v === null && !frontmatterHasKey(frontmatterText, k)) continue;
     fmEdits[k] = v;
   }
-  let newFm = frontmatterText;
   if (Object.keys(fmEdits).length > 0) {
-    newFm = editFrontmatter(frontmatterText ?? '', fmEdits);
+    newFm = editFrontmatter(newFm ?? '', fmEdits);
   }
 
   const newBody = body !== undefined ? String(body) : originalBody;
-  const newText = joinNote(newFm, newBody);
+  const newText = joinNote(newFm, newBody, dominantLineEnding(original));
 
   const result = writeTextAtomic(absPath, newText, expectedMtimeMs);
   if (!result.ok) return result;

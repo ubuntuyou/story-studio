@@ -1,0 +1,9 @@
+{
+  "description": "right-panel fixture — Compass declares characters: [Édna Ó Marlówe, Kit, Nobody]; Lupine stays the source vault's no-field scene",
+  "files": [
+    {
+      "path": "Beats/Compass.md",
+      "content": "---\ncssclasses:\n  - indent\ntags:\n  - Beats\ncharacters:\n  - Édna Ó Marlówe\n  - Kit\n  - Nobody\n---\n[[Harbor's Edge]]\n\nFixture body. [[Édna Ó Marlówe]] and [[Kit]] appear.\n"
+    }
+  ]
+}

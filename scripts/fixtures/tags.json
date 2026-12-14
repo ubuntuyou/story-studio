@@ -1,0 +1,13 @@
+{
+  "description": "v0.5 tag fixture — Compass with #tag-bearing bodies + a Tags Fixture scene (tags rendering QA)",
+  "files": [
+    {
+      "path": "Beats/Compass.md",
+      "content": "---\ncssclasses:\n  - indent\ntags:\n  - Beats\n---\n[[Harbor's Edge]]\n\nMeeting notes: #meeting #inbox/to-read #snake_case #kebab-case #y1984 #日本語\n\nBoundary tests: #tag. #bob's #1984 abc#def #Bob#Alice\n\n#notheading stays a paragraph tag, not a heading.\n\n## Scene with #tagged in a heading\n\n- item with #todo\n- item with #deferred\n\n> quoted #inside-quote\n\n~~#striketag~~ **#boldtag** *#italictag* <u>#underlinetag</u>\n\n```\n#codetag stays literal in a fenced code block\n```\n\nSee [[Tags Fixture]] for the fixture note.\n"
+    },
+    {
+      "path": "Beats/Tags Fixture.md",
+      "content": "---\ncssclasses:\n  - indent\ntags:\n  - Beats\n---\n[[Harbor's Edge]]\n\nNote view fixture: #notefixture with hierarchy #inbox/to-read and emoji #🦊.\n\n#notheading at line start stays a paragraph tag.\n\n~~#striketag~~ **#boldtag** *#italictag* <u>#underlinetag</u>\n\nSee [[Harbor's Edge]] for the project marker.\n"
+    }
+  ]
+}

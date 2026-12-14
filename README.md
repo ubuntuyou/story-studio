@@ -67,7 +67,9 @@ real vault.** The web/bundle.js and node_modules/ are gitignored.
 
 ## Spec and gates
 
-See `SPEC_story-studio.md` for the product spec, `GATE.md` for the acceptance
-checklist, and `HANDOFF.md` for current state. The owner signs off on the
+See `ARCHITECTURE.md` for the durable decisions and module seams,
+`GATE.md` for the v0.1 acceptance checklist, and `HANDOFF.md` for current
+state. The archived original specs live in `archive/specs/` (historical
+record). The owner signs off on the
 non-destructive write proof (A5–A7) and the UX before the studio writes to
 the real vault.
