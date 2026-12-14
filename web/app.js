@@ -346,6 +346,14 @@ function renderWordTarget() {
     return;
   }
 
+  const total = proj.totalWords ?? 0;
+  const target = proj.wordTarget ?? null;
+  const hasTarget = target !== null && target !== undefined && target > 0;
+
+  // One column: the pill (or its input) on top, the progress bar under it.
+  const col = document.createElement('div');
+  col.className = 'pill-col';
+
   if (state.targetEditing) {
     const input = document.createElement('input');
     input.type = 'number';
@@ -362,39 +370,46 @@ function renderWordTarget() {
       if (e.key === 'Enter') { e.preventDefault(); commitWordTarget(input.value); }
       else if (e.key === 'Escape') { e.stopPropagation(); cancelWordTarget(); }
     });
-    zone.append(input);
+    col.append(input);
     requestAnimationFrame(() => { input.focus(); input.select(); });
-
-    if (state.targetError) {
-      const err = document.createElement('div');
-      err.className = 'pill-error';
-      err.setAttribute('role', 'alert');
-      err.textContent = state.targetError;
-      zone.append(err);
-    }
-    return;
+  } else {
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'word-pill' + (hasTarget ? '' : ' is-unset');
+    pill.textContent = fmtTargetPill(total, target);
+    pill.title = hasTarget ? 'Edit the book word target' : 'Set the book word target';
+    pill.setAttribute('aria-label', pill.title);
+    pill.disabled = state.targetBusy;
+    pill.addEventListener('click', openWordTargetEditor);
+    col.append(pill);
   }
 
-  const total = proj.totalWords ?? 0;
-  const target = proj.wordTarget ?? null;
+  if (hasTarget) {
+    const pct = Math.min(100, Math.round((total / target) * 100));
+    const bar = document.createElement('div');
+    bar.className = 'progress';
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-label', 'Book word target progress');
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', String(target));
+    bar.setAttribute('aria-valuenow', String(Math.min(total, target)));
+    bar.setAttribute('aria-valuetext', `${pct}% — ${total.toLocaleString('en-US')} of ${target.toLocaleString('en-US')} words`);
+    bar.title = `${pct}% of the ${target.toLocaleString('en-US')}-word target`;
+    const fill = document.createElement('div');
+    fill.className = 'progress-fill';
+    fill.style.width = `${pct}%`;
+    bar.append(fill);
+    col.append(bar);
+  }
 
-  const pill = document.createElement('button');
-  pill.type = 'button';
-  pill.className = 'word-pill';
-  pill.textContent = fmtTargetPill(total, target);
-  pill.title = 'Edit word target';
-  pill.disabled = state.targetBusy;
-  pill.addEventListener('click', openWordTargetEditor);
-  zone.append(pill);
+  zone.append(col);
 
-  if (target === null) {
-    const setBtn = document.createElement('button');
-    setBtn.type = 'button';
-    setBtn.className = 'pill-set';
-    setBtn.textContent = 'Set target';
-    setBtn.disabled = state.targetBusy;
-    setBtn.addEventListener('click', openWordTargetEditor);
-    zone.append(setBtn);
+  if (state.targetError) {
+    const err = document.createElement('div');
+    err.className = 'pill-error';
+    err.setAttribute('role', 'alert');
+    err.textContent = state.targetError;
+    zone.append(err);
   }
 }
 
