@@ -1,0 +1,9 @@
+{
+  "description": "right-panel fixture — Portent declares characters: [Áine Ó Faoláin, Ulf, Nobody]; Imbolc stays the source vault's no-field scene",
+  "files": [
+    {
+      "path": "Beats/Portent.md",
+      "content": "---\ncssclasses:\n  - indent\ntags:\n  - Beats\ncharacters:\n  - Áine Ó Faoláin\n  - Ulf\n  - Nobody\n---\n[[Winter's Fire]]\n\nFixture body. [[Áine Ó Faoláin]] and [[Ulf]] appear.\n"
+    }
+  ]
+}

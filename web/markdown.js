@@ -2,10 +2,79 @@
  * markdown.js — a small, dependency-free renderer for this project's prose.
  *
  * It escapes HTML first, supports fenced code blocks, headings (h1-h3),
- * paragraphs, blockquotes, unordered/ordered lists, bold, italic, and wiki
- * links ([[name]] or [[name|alias]]). Not a full CommonMark engine — anything
- * exotic is left as plain text rather than misrendered.
+ * paragraphs, blockquotes, unordered/ordered lists, bold, italic, strikethrough
+ * (~~text~~ → <del>), wiki links ([[name]] or [[name|alias]]), Obsidian-style
+ * `#tag` chips (archive/specs/SPEC_tags.md), and the one sanctioned inline HTML tag:
+ * <u>…</u> (source-typed, rendered as <u>).
+ * Not a full CommonMark engine — anything exotic is left as plain text rather
+ * than misrendered. Every other HTML tag stays escaped.
  */
+
+
+// ── Tags (archive/specs/SPEC_tags.md, OFM §7.6) ──────────────────────────────────────
+// A tag is `#` followed by one or more tag characters, with at least one
+// that is not a decimal digit. Tag characters: Unicode letters, marks, and
+// numbers; `_`; `-`; `/`; and non-ASCII emoji/symbols. ASCII punctuation and
+// spaces never qualify. The tag ends at the first non-tag character.
+function isTagChar(ch) {
+  if (/[\p{L}\p{M}\p{N}_\-\/]/u.test(ch)) return true;
+  return /\p{S}/u.test(ch) && /[^\x00-\x7F]/u.test(ch);
+}
+
+// Manual left-to-right scanner — not a regex — because "preceded by a
+// just-emitted tag" (#Bob#Alice) is state, not a pattern. Runs last in
+// inline(), after every construct that emits `>` markup (bold/italic/
+// strikethrough/<u> and the restore), so a `#` inside an emitted wrapper
+// (<del>, <strong>, <em>, <u>) is a boundary and tags compose with emphasis.
+// Anchor markup is masked inside the function, so the scanner never sees
+// `data-link="x #tag"` (D4). Emitted spans contain no `*`, `~`, `[`, `]`,
+// `"`, `'`, `&`, or placeholder sequences, so nothing downstream can
+// misparse them.
+function tagPass(s) {
+  const anchors = [];
+  const masked = s.replace(/<a href="#" class="wikilink" data-link="[^"]*">[\s\S]*?<\/a>/g, (m) => {
+    anchors.push(m);
+    return `\u0001${anchors.length - 1}\u0002`;
+  });
+  const chars = [...masked];
+  let out = '';
+  let i = 0;
+  let lastWasTag = false;
+  while (i < chars.length) {
+    const ch = chars[i];
+    if (ch !== '#') {
+      out += ch;
+      lastWasTag = false;
+      i++;
+      continue;
+    }
+    const prev = i > 0 ? chars[i - 1] : '';
+    // Start of content, whitespace, a just-emitted tag, or `>` of an
+    // unescaped inline element (the sanctioned <u>…</u>, and the emitted
+    // <del>/<strong>/<em> wrappers) — the one deliberate extension beyond
+    // OFM §7.6 (SPEC D6), which is what lets tags compose with emphasis and
+    // strikethrough.
+    const boundary = i === 0 || /\s/.test(prev) || prev === '>' || lastWasTag;
+    if (boundary) {
+      let j = i + 1;
+      while (j < chars.length && isTagChar(chars[j])) j++;
+      const name = chars.slice(i + 1, j).join('');
+      // At least one non-digit — all-digit content is never a tag.
+      if (name.length > 0 && /[^0-9]/.test(name)) {
+        const escaped = escapeHtml(name);
+        out += `<span class="tag" data-tag="${escaped}">#${escaped}</span>`;
+        i = j;
+        lastWasTag = true;
+        continue;
+      }
+    }
+    // Not a boundary or no valid tag — the `#` is literal text.
+    out += ch;
+    lastWasTag = false;
+    i++;
+  }
+  return out.replace(/\u0001(\d+)\u0002/g, (_m, idx) => anchors[Number(idx)]);
+}
 
 function escapeHtml(s) {
   return s
@@ -93,8 +162,25 @@ function inline(s) {
   });
   // Inline links: [text](url) — plain text only (no external navigation).
   out = out.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+  // The ONE HTML unescape: source-typed <u>…</u> (SPEC D11). Everything else
+  // stays escaped — the renderer never renders untrusted HTML.
+  out = out.replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/g, '<u>$1</u>');
+  // Strikethrough — the one marker that must NOT fire inside a created
+  // wiki-link (attribute or alias): hide the links behind placeholders,
+  // apply the marker only to the plain parts, restore.
+  const links = [];
+  out = out.replace(/<a href="#" class="wikilink" data-link="[^"]*">[\s\S]*?<\/a>/g, (m) => {
+    links.push(m);
+    return `\u0001${links.length - 1}\u0002`;
+  });
+  out = out.replaceAll(/~~([^~]+)~~/g, '<del>$1</del>');
+  out = out.replace(/\u0001(\d+)\u0002/g, (_m, i) => links[Number(i)]);
   // Bold then italic.
   out = out.replaceAll(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   out = out.replace(/(?<!\w)\*([^*\n]+)\*(?!\w)/g, '<em>$1</em>');
+  // Tags — archive/specs/SPEC_tags.md. Last pass, after every construct that emits `>`
+  // markup, so `#` inside an emitted <del>/<strong>/<em>/<u> wrapper is a
+  // boundary and tags compose. Anchor markup is masked inside tagPass.
+  out = tagPass(out);
   return out;
 }

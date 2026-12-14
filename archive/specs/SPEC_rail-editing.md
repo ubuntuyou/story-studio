@@ -1,3 +1,7 @@
+> **Archived historical spec (2026-12-13).** The durable decisions and
+> behavior from this spec live in `ARCHITECTURE.md` (product decisions +
+> per-version sections). Treat this file as history, not current state.
+
 # SPEC: Rail editing and item management (v0.2)
 
 Status: APPROVED 2026-12-10 (owner). Built in a fresh session.

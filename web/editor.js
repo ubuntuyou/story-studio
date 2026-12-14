@@ -2,26 +2,81 @@
  * editor.js — the editor bundle entry.
  *
  * Bundled by esbuild into web/bundle.js (npm run build). Plain ES module.
- * Exposes initEditor(container, { initialBody, onChange }) → editor control.
+ * Exposes initEditor(container, { initialBody, onChange, getDictionary, isEnabled }) → editor control.
+ *
+ * The editor is a thin shell: it never owns dictionary state. The rail (app.js)
+ * owns the entries and owns the toggle; both are live getters, re-read on every
+ * boundary key — no editor rebuild on change; no owner of the right-click
+ * menu — app.js exposes selection info and wraps actions. The actual matching
+ * lives in dictionary.js (pure); the formatting/token logic lives in
+ * format.js (pure). See archive/specs/SPEC_dictionary.md T2 and archive/specs/SPEC_right-click-menu.md T1.
  */
 import { EditorView, keymap } from '@codemirror/view';
-import { EditorState } from '@codemirror/state';
+import { EditorState, Prec } from '@codemirror/state';
 import { history, defaultKeymap, historyKeymap } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
+import { createDictionary, matchAt } from './dictionary.js';
+import { tokenAt, toggleWrap } from './format.js';
 
-export function initEditor(container, { initialBody = '', onChange } = {}) {
+/** A boundary character is any single char that is not a Unicode letter or number. */
+const IS_TOKEN_CHAR = /[\p{L}\p{N}]/u;
+
+export function initEditor(container, { initialBody = '', onChange, getDictionary, isEnabled } = {}) {
+  const readEntries = typeof getDictionary === 'function' ? getDictionary : () => [];
+  const enabled = typeof isEnabled === 'function' ? isEnabled : () => true;
+
   const updateListener = EditorView.updateListener.of((update) => {
     if (update.docChanged && onChange) onChange(update.state.doc.toString());
   });
 
-  const doc = initialBody;
+  /**
+   * Boundary-character firing (SPEC D6). On Space/Enter/any other boundary
+   * character, when the toolbar toggle is on, replace [start, caret) with the
+   * canonical spelling and insert the boundary character — one transaction,
+   * one undo step, cursor after the inserted text. Modifier-key, arrow,
+   * composition and non-text keys return `false` (default behavior).
+   *
+   * Prec.highest so the keymap's own Enter binding (and everything else)
+   * never steals the event away from the firing logic.
+   */
+  const autocorrectHandler = Prec.highest(EditorView.domEventHandlers({
+    keydown: (event, view) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return false;
+      if (event.isComposing || event.keyCode === 229) return false;
+      return enabled() ? tryAutocorrect(view, event) : false;
+    },
+  }));
+
+  function tryAutocorrect(view, event) {
+    const key = event.key;
+    const isEnter = key === 'Enter';
+    if (!isEnter && (typeof key !== 'string' || key.length !== 1 || IS_TOKEN_CHAR.test(key))) {
+      return false;
+    }
+
+    const caret = view.state.selection.main.head;
+    const line = view.state.doc.lineAt(caret);
+    const { index } = createDictionary(readEntries());
+    const match = matchAt(index, line.text, caret - line.from);
+    if (!match) return false;
+
+    const insert = isEnter ? match.spelling + '\n' : match.spelling + key;
+    const from = line.from + match.start;
+    view.dispatch({
+      changes: { from, to: caret, insert },
+      selection: { anchor: from + insert.length },
+    });
+    return true; // handled — the boundary character is already inserted
+  }
+
   const state = EditorState.create({
-    doc,
+    doc: initialBody,
     extensions: [
       markdown(),
       history(),
       keymap.of([...defaultKeymap, ...historyKeymap]),
       EditorView.lineWrapping,
+      autocorrectHandler,
       updateListener,
       EditorView.theme({
         '&': { height: '100%', outline: 'none' },
@@ -34,6 +89,50 @@ export function initEditor(container, { initialBody = '', onChange } = {}) {
   const view = new EditorView({ state, parent: container });
   view.focus();
 
+  /**
+   * Selection info for the right-click menu (archive/specs/SPEC_right-click-menu.md D6):
+   * the selection state plus the target word — the selected text (trimmed,
+   * whitespace collapsed) when there is one, else the token under/left of
+   * the caret.
+   */
+  function getSelectionInfo() {
+    const sel = view.state.selection.main;
+    const collapsed = sel.empty;
+    const from = Math.min(sel.from, sel.to);
+    const to = Math.max(sel.from, sel.to); // selection is never reversed in CodeMirror
+    const text = view.state.doc.sliceString(from, to);
+    const trimmed = text.trim().replace(/\s+/g, ' ');
+    let word = null;
+    if (trimmed) {
+      word = trimmed;
+    } else {
+      const caret = sel.head;
+      const line = view.state.doc.lineAt(caret);
+      word = tokenAt(line.text, caret - line.from);
+    }
+    return { collapsed, text, word };
+  }
+
+  /**
+   * Wrap the current selection in the exact marker pair — one dispatch,
+   * one undo step. No-op when the selection is collapsed; the markers are
+   * inserted/removed per format.js#toggleWrap. The inner text is
+   * re-selected after the wrap. No key event is dispatched (D5), so the
+   * autocorrect handler never fires.
+   */
+  function wrapSelection(open, close) {
+    const sel = view.state.selection.main;
+    if (sel.empty) return;
+    const from = sel.from;
+    const to = sel.to;
+    const text = view.state.doc.sliceString(from, to);
+    const result = toggleWrap(text, open, close);
+    view.dispatch({
+      changes: { from, to, insert: result.text },
+      selection: { anchor: from + result.innerStart, head: from + result.innerEnd },
+    });
+  }
+
   return {
     getValue: () => view.state.doc.toString(),
     setValue: (v) => {
@@ -43,5 +142,7 @@ export function initEditor(container, { initialBody = '', onChange } = {}) {
     destroy: () => {
       view.destroy();
     },
+    getSelectionInfo,
+    wrapSelection,
   };
 }

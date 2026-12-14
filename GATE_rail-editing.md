@@ -1,6 +1,6 @@
 # Gate: Rail editing and item management (v0.2)
 
-Companion to `SPEC_rail-editing.md`. The build is done when every box is
+Companion to `archive/specs/SPEC_rail-editing.md`. The build is done when every box is
 checked. The owner marks the experience gates; the agent verifies behavior
 with tests and a browser pass against a temp fixture (never the real vault).
 

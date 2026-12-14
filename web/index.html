@@ -11,6 +11,7 @@
   <header class="topbar">
     <div class="brand">Story Studio</div>
     <h1 class="project-title">Winter's Fire</h1>
+    <div class="pill-zone" id="word-target"></div>
     <nav class="views" aria-label="Views">
       <button data-view="corkboard" class="view-btn is-active">Corkboard</button>
       <button data-view="editor" class="view-btn">Editor</button>
@@ -31,6 +32,10 @@
         <ul id="binder-characters" class="binder-list"></ul>
         <div id="add-character" class="binder-add-slot"></div>
       </details>
+      <div class="binder-heading">Dictionary</div>
+      <ul id="binder-dictionary" class="binder-list"></ul>
+      <div id="add-dictionary" class="binder-add-slot"></div>
+      <button id="import-dictionary" class="add-btn dict-import" type="button">Import from vault</button>
     </aside>
 
     <section class="stage" id="stage">
@@ -39,6 +44,10 @@
       <article id="view-compile" class="view manuscript" hidden></article>
       <article id="view-note" class="view manuscript" hidden></article>
     </section>
+
+    <aside class="panel" aria-label="Right panel" id="panel">
+      <div id="panel-sections"></div>
+    </aside>
   </main>
 
   <footer class="statusbar" id="status-bar">Loading project…</footer>

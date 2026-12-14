@@ -4,7 +4,7 @@ Project-specific instructions and living memory for agents working in this repo.
 
 ## What this is
 
-Local, Mac-only web app for the Winter's Fire novel (see `SPEC_story-studio.md`).
+Local, Mac-only web app for the Winter's Fire novel (see `archive/specs/SPEC_story-studio.md`).
 Node server on localhost + vanilla ES-module frontend. Reads and writes the
 Obsidian vault at `~/Obsidian/My Vault` — never copies it.
 
@@ -25,15 +25,55 @@ Obsidian vault at `~/Obsidian/My Vault` — never copies it.
   check those boxes, and do not declare the studio done without them.
 - **Only rebuild `web/bundle.js` when `web/editor.js` changes** — it is
   gitignored and buildable with `npm run build`.
+- **The default server is restartable — never hand-managed.** After finishing
+  changes in a session (and when it is owner-gate time), restart the default
+  :4599 server with `node scripts/restart-server.js`, never by hand. Never
+  kill/start it manually, never leave a stale server running for the owner.
 
 ## Commands
 
 ```sh
 npm install
 npm run build   # esbuild bundle of web/editor.js → web/bundle.js
-npm start       # node server/index.js (env: VAULT, PORT)
+npm start       # node server/index.js — manual start; restart via the script below
+node scripts/restart-server.js   # restart the default :4599 server (auto-run at session end / owner-gate time)
 npm test        # node --test "test/*.test.js"
+npm run check   # npm test + node --check web/markdown.js
 ```
+
+## Browser QA
+
+- Load and follow the `browser-qa` skill before any playwright work. Describe
+  the tool with `mcp describe <tool_name>` before the first call of a session.
+- `take_screenshot` requires `scale`; `console_messages` requires `level`;
+  `wait_for` takes `time`.
+- Snapshot before every ref-based click; re-snapshot after any DOM change
+  (navigation, click, animation). Never re-send a failed ref-based call.
+- Keep `browser_evaluate` payloads under ~200 chars and valid — no multi-line
+  bodies with nested quotes. Prefer a fresh snapshot over a fragile payload.
+- Save large results (snapshots, screenshots, evaluate output) to files via
+  the `filename` parameter instead of dumping them into context; read one at a
+  time.
+- The QA server is a throwaway fixture, started and stopped through the
+  script — never by hand:
+  `node scripts/qa-server.js start [--fixture NAME] [--rm]` (fresh copy of
+  the vault in /tmp, default port 4612) · `status` · `stop`. `--fixture NAME`
+  is a small declaration in `scripts/fixtures/<name>.json`
+  (`{ description?, files: [{ path, content }] }` — overwrite/create inside
+  the fixture). `stop` removes the meta file and always stops only the PID
+  recorded there; the fixture is kept unless `--rm` was passed to `start`.
+  Never a broad `pkill`; never hand-manage the default `:4599` server —
+  restart it via `scripts/restart-server.js`. Never QA against the real
+  vault.
+- Verifying everything: `npm run check` (unit tests + `web/markdown.js`
+  syntax check).
+- Verify the app actually works (real state reads), not just pixels.
+
+## Read scope
+
+Do not re-read large files (`HANDOFF.md`, `ARCHITECTURE.md`, specs, tests)
+after a compaction or when context is pressured — the harness injects the
+handoff; read targeted sections instead.
 
 ## v0.2 rail editing
 
@@ -53,6 +93,78 @@ npm test        # node --test "test/*.test.js"
 - `GET /api/project` carries `manifestMtimeMs`; DELETE sends it back.
 - Tests live in `test/items.test.js` (title rules, scenes-list surgery,
   create/delete incl. honest-missing + stale-mtime refusal, API round-trip).
+
+## v0.3 dictionary autocorrect
+
+- Engine is pure (`web/dictionary.js`): `fold`, `normalizeEntry`,
+  `createDictionary`, `matchAt` (longest folded-suffix match at the caret,
+  D8 canonical no-op), `seedEntries` (persons per-part, places full-title).
+  See `DISCOVERY_dictionary.md` for the invariants and gotchas.
+- Editor firing lives in `web/editor.js` (thin shell over CodeMirror):
+  `Prec.highest` keydown on any boundary character (non-letter/number) plus
+  Enter; reads the dictionary via an injected getter; one transaction.
+  Toggle is session-scoped (`state.autocorrectEnabled`, default true, never
+  persisted) and never re-inits the editor.
+- Persistence is studio-side only: one localStorage key
+  (`story-studio.dictionary`, `{ typed, spelling }`). Rail UI lives in
+  `web/app.js` + `web/index.html` (`#binder-dictionary`, inline add prompt,
+  remove × with exact-consequence confirm, vault-scan import). Entries
+  are NEVER written to the vault.
+- Paste never triggers autocorrect (v0.3 boundary, not a bug). Tracked as
+  `TICKET-dictionary-paste.md` — do not "fix" it outside that ticket.
+
+## v0.4 right-click text menu
+
+- Right-click in the editor → transient menu: four formatting toggles
+  (Bold `**`, Italic `*`, Underline `<u>`, Strikethrough `~~`) plus
+  Add/Remove to dictionary. No keyboard shortcuts, no arrow-key
+  navigation, no rail re-home.
+- `web/format.js` is the pure logic for the menu (`toggleWrap`, `isWrapped`,
+  `tokenAt`) — no DOM. Raw-edge semantics: a selection wrapped in a *different*
+  marker is not parsed; toggling another marker removes the outer pair as
+  it appears and inserts the new one. See `DISCOVERY_format.md`.
+- `web/editor.js` adds `getSelectionInfo()` (selection state + target word)
+  and `wrapSelection(open, close)` (one dispatch, one undo step, no key
+  event — the autocorrect handler never fires).
+- `web/app.js` owns the popover (shell chrome): `role="menu"`, built per
+  open, destroyed on close; ✓ at open time via `isWrapped`; disabled-not-
+  hidden items; add-spelling prompt with inline validation; duplicate →
+  "Already in dictionary."; exact-consequence remove confirm. Dictionary
+  entries reuse the same `story-studio.dictionary` key as the rail — the
+  menu is a second entry point, not a second store.
+- `web/markdown.js` — the only renderer change: `<u>` unescape (one `<u>`
+  before the wiki-link placeholder pass) + `~~` strikethrough with wiki-link
+  placeholder protection.
+- `<u>` is the sanctioned underline spelling (no `++`). Strikethrough is
+  `~~`.
+- Owner-review boxes in GATE_right-click-menu.md stay unchecked.
+
+## v0.5 tags (render-only)
+
+- Obsidian-style `#tag` chips render in the note view and compile view via
+  one pass in `web/markdown.js` (`tagPass`) — no new files, no view/server/
+  editor/vault changes. OFM §7.6 rules (manual scanner, not regex): tag =
+  `#` + ≥1 tag char (Unicode letters/marks/numbers, `_`, `-`, `/`, non-ASCII
+  symbols) with ≥1 non-digit; runs to the first non-tag char; opens only
+  at inline start, after whitespace, after a just-emitted tag, or after `>`
+  of an emitted wrapper (`<u>`/`<del>`/`<strong>`/`<em>` — the one deliberate
+  extension beyond OFM, kept so underline/emphasis composition works).
+  `abc#def` and `#1984` are literals; `#Bob#Alice` is two chips; `#notheading`
+  stays a paragraph; `/` is a hierarchy separator (one chip); case preserved.
+- `<span class="tag" data-tag="<name>">#<name></span>` — no href, no
+  pointer, no click handler. `data-tag` (no `#`) is inert metadata for the
+  deferred interaction/index ticket. NOT under `.manuscript a` styles.
+- Placement deviation (documented): the spec's original D4 (tag pass before
+  strikethrough) was rejected — composition requires the tag pass AFTER the
+  emphasis passes. Internal anchor masking replaces it (the scanner still
+  never sees `data-link="x #tag"`).
+- CSS: one rule, `.manuscript .tag` — pill on `--surface-2` with hairline
+  `--line` border, `--accent` text, radius, 0.82em, both light/dark schemes
+  via the existing vars. No editor changes — the editor stays raw text.
+- Tags are never frontmatter; frontmatter is stripped before the body
+  reaches the renderer. Fenced code blocks never reach `inline()`.
+- Tag interaction (click → navigation) and index/collection are deferred
+  to `TICKET-tag-interaction.md` — do not build them.
 
 ## Cautions
 
@@ -74,3 +186,13 @@ npm test        # node --test "test/*.test.js"
 Update `ARCHITECTURE.md` when a seam or decision changes. Update `HANDOFF.md`
 after every change. Update `CHANGELOG.md` per the Keep a Changelog convention.
 Update `DISCOVERY_vault.md` when a gotcha appears.
+
+HANDOFF.md stays lean (~60 lines): current state only. Session history,
+QA evidence, and acceptance boxes live in `CHANGELOG.md`, `GATE_*.md`, and
+`archive/specs/SPEC_*.md` (archived history) — update those instead of
+restating them in HANDOFF.md. The rule is also in the file's header; follow it.
+
+The archived specs are frozen history. Durable decisions live in
+`ARCHITECTURE.md` (product decisions + per-version sections) — update that
+instead of an archived spec, and never edit the archived files except to
+fix a reference.

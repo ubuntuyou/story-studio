@@ -1,7 +1,7 @@
 {
   "name": "story-studio",
   "version": "0.1.0",
-  "description": "Local web studio for the Winter's Fire novel — binder, corkboard, editor, compile. Reads and writes the Obsidian vault.",
+  "description": "Local web studio for the Winter's Fire novel \u2014 binder, corkboard, editor, compile. Reads and writes the Obsidian vault.",
   "type": "module",
   "private": true,
   "engines": {
@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node server/index.js",
     "build": "esbuild web/editor.js --bundle --format=esm --outfile=web/bundle.js",
-    "test": "node --test \"test/*.test.js\""
+    "test": "node --test \"test/*.test.js\"",
+    "check": "npm test && node --check web/markdown.js"
   },
   "dependencies": {
     "@codemirror/lang-markdown": "^6.3.2",

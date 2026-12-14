@@ -54,13 +54,28 @@ and `removeFile` deletes a file the item logic has already verified.
   manifest-mtime preflight refusal BEFORE any deletion, then file first
   then manifest-entry removal (owner-confirmed order); manifest-removal
   failure surfaces as a partial success with an honest warning
+- scene reorder (`editScenesListOrder` + `reorderScenes`): pure byte-surgery
+  on the scenes-list item lines only — the original item bytes are emitted in
+  their new positions, blank lines keep their place, every other byte
+  (other keys, the block end, the body) is untouched; validates the order is a
+  permutation of the manifest's scene titles (case-insensitive, same length,
+  no duplicates, no unknowns, no missing); mtime preflight before any write,
+  atomic temp+fsync+rename via `writeTextAtomic`, no-op → `changed: false`
+- book word target (`editWordTarget` + `setWordTarget`): pure byte-surgery on
+  the manifest's `wordTarget` key — insert a missing key at the end of the
+  `longform:` block (sibling indent, same line ending), replace an existing
+  value in place, or remove the line when the target is cleared (`null`);
+  every other byte (other keys, the scenes list, the body) is untouched; >1
+  `wordTarget` key → refuse; mtime preflight before any write, atomic
+  temp+fsync+rename via `writeTextAtomic`, no-op → `changed: false`
 
 ## Server: `index.js`
 
 `index.js` is deliberately thin. It serves static files from `web/` and the
 JSON API:
 
-- `GET /api/project` — binder metadata, scene list, `manifestMtimeMs`
+- `GET /api/project` — binder metadata, scene list, `totalWords`,
+  `wordTarget`, `manifestMtimeMs`
 - `GET /api/note?path=<rel>` — frontmatter, body, mtime, word count
 - `PUT /api/note` — atomic save; 409 on stale mtime
 - `GET /api/manuscript` — compiled manuscript string
@@ -69,6 +84,12 @@ JSON API:
 - `DELETE /api/item?path=<rel>` with `{ expectedMtimeMs? }` — 200 (including
   partial-success warnings) / 400 expected-mtime-required, unknown-item,
   bad-kind / 404 not-found / 409 stale-mtime
+- `PUT /api/scenes/order` with `{ order, expectedMtimeMs }` — 200
+  (`{ ok, changed }`) / 409 stale-mtime / 400 bad-order,
+  expected-mtime-required, bad-request
+- `PUT /api/project/word-target` with `{ target, expectedMtimeMs }` — 200
+  (`{ ok, changed, wordTarget }`) / 409 stale-mtime / 400 bad-target,
+  expected-mtime-required, bad-request
 
 It is the only module that parses HTTP. It never touches the filesystem
 directly; it calls `project.js` and `vault.js`. It enforces the path guard by
@@ -86,14 +107,19 @@ state) and wires API → DOM. Nothing outside `api.js` talks to the filesystem.
 - `web/app.js` — renders the rail for any section (scene / plot / character),
   opens the editor for any section (kind-aware: scenes get Synopsis + Status
   fields; plot/characters get body only), inline add prompts (no modals),
-  per-section remove buttons with exact-consequence confirmation, and
-  view switching (Alt+1/2/3, Escape — ignored in editable content).
+  per-section right-click remove menu (one item, exact-consequence
+  confirmation), and view switching (Alt+1/2/3, Escape — ignored in editable content).
 - `web/api.js` — fetch client: GET project, GET/PUT note, GET manuscript,
-  POST/DELETE item, all returning `{ ok, status, data }`.
+  POST/DELETE item, `reorderScenes`, `setWordTarget`, all returning
+  `{ ok, status, data }`.
 - `web/editor.js` — CodeMirror 6 setup, manuscript typography, live word
   count. Bundled by esbuild → `web/bundle.js` (gitignored; rebuild on change).
 - `web/markdown.js` — small dependency-free Markdown renderer (headings,
-  paragraphs, bold/italic, inline code, wiki links → clickable).
+  paragraphs, bold/italic, inline code, wiki links → clickable; v0.4 adds
+  the `<u>` unescape and `~~` strikethrough with wiki-link placeholder
+  protection; v0.5 adds the Obsidian-style `#tag` pass — see below).
+- `web/format.js` — pure text logic for the right-click menu (see
+  "Right-click text menu (v0.4)" below).
 - Corkboard "Open in editor" unchanged — always opens scenes.
 - Wikilink clicks still open the read-only note view (unchanged).
 
@@ -114,13 +140,368 @@ state) and wires API → DOM. Nothing outside `api.js` talks to the filesystem.
   note opens the plot body editor, a character opens the character body —
   never a read-only render.
 
+## Dictionary autocorrect (v0.3)
+
+The autocorrect feature is client-side only — no server change, no vault
+write. It is deliberately narrow and stateless past one key:
+
+- `web/dictionary.js` — pure engine, no DOM. `fold` (case-fold + strip
+  diacritics + whitespace collapse), `normalizeEntry` (valid entries only),
+  `createDictionary` (dedupe + skip ambiguous/empty triggers), `matchAt`
+  (longest folded-suffix match anchored at the caret, raw boundary rule,
+  D8 canonical no-op), `seedEntries` (title → part entries: persons split at
+  ` mac ` / ` Ó ` / single space keeping the diacritic; places full-title).
+  See `DISCOVERY_dictionary.md` for the invariants.
+- `web/editor.js` — thin shell over CodeMirror. A `Prec.highest` keydown
+  handler fires on any non-letter/number boundary character plus Enter (and
+  only while the session-scoped toggle is on), reads the dictionary via an
+  injected getter, matches the word run before the caret, and dispatches one
+  transaction replacing the matched range with `spelling + boundary` (or
+  `spelling + '\n'` for Enter). One transaction = one undo step.
+- `web/app.js` — owns `state.dictionary` (localStorage-backed via one key,
+  `story-studio.dictionary`, `{ typed, spelling }` entries; corrupt/unreadable
+  reads → `[]`; writes are try/catch so private mode keeps entries in memory
+  only) and the rail section (`#binder-dictionary`, inline add prompt,
+  exact-consequence remove confirm, vault-scan import button). Entries are
+  studio-side only — never written to the vault.
+- Session-scoped toggle: `state.autocorrectEnabled` (default true, never
+  persisted). The editor is never re-inited on toggle.
+
+Known boundary: paste never triggers the autocorrect (no keydown on insert).
+Tracked as the future ticket `TICKET-dictionary-paste.md`.
+
+## Right-click text menu (v0.4)
+
+A right-click menu in the CodeMirror editor applies Markdown formatting to
+the selection and manages the dictionary. It is deliberately additive — the
+left-rail Dictionary section, the autocorrect toggle, and the save/guard flow
+are all untouched.
+
+- `web/format.js` — pure module, no DOM. `toggleWrap` (wrap/unwrap the exact
+  marker pair; returns the new text plus inner start/end offsets for the
+  editor to re-select), `isWrapped` (the raw-edge unwrap rule, shared with
+  the menu's ✓ marker), `tokenAt` (the token used for the dictionary target
+  word — boundary caret → token to the left). See `DISCOVERY_format.md`.
+- `web/editor.js` — thin shell. `getSelectionInfo()` returns the selection
+  state plus the target word (selected text trimmed/whitespace-collapsed,
+  else `tokenAt` on the caret's line). `wrapSelection(open, close)` wraps
+  the selection in one dispatch (one undo step), re-selects the inner text,
+  and dispatches NO key event (so the autocorrect handler never fires).
+- `web/app.js` — owns the popover (`role="menu"`, built per open), the
+  four formatting items (Bold `**`, Italic `*`, Underline `<u>`,
+  Strikethrough `~~`), Add/Remove to dictionary, the add-spelling prompt,
+  and the contextmenu/scroll/outside-click/Escape listeners. The popover is
+  shell chrome, not editor content. The menu opens only on right-click on the
+  editor surface (SPEC D1) — elsewhere the browser menu is untouched; the
+  whole menu is destroyed on close.
+- Underline is `<u>…</u>` (HTML) and strikethrough is `~~…~~` (Markdown);
+  no `++` underline syntax. The only renderer change is `<u>` unescape
+  (one `<u>` before the wiki-link placeholder pass) plus the strikethrough
+  pass with placeholder protection.
+- Dictionary add/remove reuse the same `story-studio.dictionary` key and
+  the same `loadDictionary`/`saveDictionary`/`renderDictionary`/
+  `renderDictAddSlot` path as the rail — the menu is a second entry point,
+  not a second store. Add mirrors the rail prompt (typed label, spelling
+  input, inline validation, Enter=Add, Escape=Cancel); duplicate adds show
+  "Already in dictionary." and close; remove reuses the exact-consequence
+  `window.confirm`.
+- Raw-edge toggle (D3): the menu reads the selection raw — a selection
+  wrapped in a *different* marker is not parsed; toggling another marker
+  removes the outer pair exactly as it appears and inserts the new one.
+  One transaction per toggle; no key event, so the autocorrect handler is
+  never tripped by the menu.
+
+Known boundary: paste never triggers autocorrect (no keydown on insert).
+Tracked as the future ticket `TICKET-dictionary-paste.md`. The left-rail
+Dictionary section is intentionally unchanged — the rail re-home (menu +
+right-hand rail) is a separate later ticket.
+
+## Tags (v0.5)
+
+`web/markdown.js` renders Obsidian-style `#tag` chips in the read-only views
+(note view + compile view — both come through `renderMarkdown`). One renderer
+feature, no new files, no view/server/editor changes.
+
+- `isTagChar(ch)` — Unicode letters/marks/numbers, `_`, `-`, `/`, and
+  non-ASCII symbols (emoji covered by `/\p{S}/u`); ASCII punctuation and
+  spaces excluded.
+- `tagPass(s)` — a manual left-to-right scanner (not a regex) inside
+  `inline()`, running last — after every construct that emits `>` markup
+  (wiki-link restore, `<u>` unescape, strikethrough, bold, italic) and
+  before the function returns. Emits `<span class="tag" data-tag="<escaped
+  name>">#<escaped name></span>` — the text keeps the `#` prefix; `data-tag`
+  holds the name without it (the future index key). Tracks `lastWasTag` so
+  `#Bob#Alice` parses as two chips. Fenced code blocks never reach
+  `inline()` (unchanged). Tags compose with emphasis (`~~#tag~~` →
+  `<del><span class="tag">#tag</span></del>`); the `>` of any emitted
+  wrapper (`<u>`, `<del>`, `<strong>`, `<em>`) counts as a whitespace-
+  equivalent boundary — the one deliberate extension beyond OFM §7.6
+  (kept so underline composition is honest without a parser).
+  Anchor markup is masked inside the scanner, so `data-link="x #tag"` can
+  never false-trigger.
+- Placement note: the spec's original D4 (tag pass between the mask step
+  and strikethrough) was rejected at build time — it makes the composition
+  boxes unsatisfiable (`#` preceded by `~`/`*` is not a boundary). The tag
+  pass runs last, after the emphasis passes, with internal anchor masking
+  instead. The composition behavior is what the gate checks.
+- CSS: one rule, `.manuscript .tag` — small accent-colored pill on a
+  surface background with a hairline border, both light and dark schemes via
+  the existing vars. The element is a `<span>` (no href, no pointer, no
+  underline, no click handler) — NOT under `.manuscript a` styles.
+- No tag interaction, no index/collection, no storage. `data-tag` is inert
+  metadata for the deferred ticket.
+
+## Right-hand panel (v0.6)
+
+A persistent **third column** in `.layout` (right of the stage) holding
+scene-level context. It is the home for the first section — **characters in
+scene** — and for later sections (the deferred tag index/collection).
+Design decisions (owner-approved 2026-12-13):
+
+- **Panel shell**: third grid column, `280–300px`, `border-left`,
+  `overflow-y: auto`, same surface/line vars. Renders in **all four views**
+  (corkboard, editor, note, compile). Below 900px it stacks under the stage
+  like the binder. A persistent shell with an honest empty state beats hiding
+  the panel when no scene is open (rejected alternative).
+- **Active scene drives the panel.** The panel shows the characters of the
+  active scene — editor current path → binder active scene → note view's
+  scene → corkboard active scene. Compile view and corkboard-with-no-active
+  scene show an empty state: "Open a scene to see who is in it." The panel
+  never invents a scene.
+- **Row behavior**: character rows open the **read-only note view** for that
+  character (the quick-read path, same as wikilink clicks) — never the
+  editor. The panel is context, not the edit path. Each row is the
+  character's **title only** (the name as it appears in the note), plus a
+  "missing" marker when the listed character has no matching note. No
+  synopsis/role line in v1 — duplicating it would rot.
+- **Server contract — scene model gains `characters:`** (`GET /api/project`):
+  each scene carries `characters: [{ path, title, missing?: true }]`,
+  resolved by basename (case-insensitive, first match, `Snapshots/` and
+  hidden files skipped) exactly like the existing `links` index.
+  Unresolvable names carry `missing: true` with the name as `title`. No other
+  API shape changes; no new endpoints.
+- **`characters:` parse is a new pure reader** in `project.js` (same surgical
+  line pattern as `scenes`), never through the scalar frontmatter parser
+  (which refuses block lists by design). Absent/scalar/unsupported shapes →
+  `characters: []` with the raw content untouched. `buildProject` resolves
+  the list before scenes; a scene with a missing file gets `characters: []`.
+- **No editing affordance in v1** — the owner maintains the list in Obsidian;
+  inline add/remove is a later, spec'd ticket (`TICKET-panel-characters.md`). No name-scan heuristic (a future
+  "hint" affordance at most, never the list's content).
+- **Frontend**: `renderPanel()` renders the shell + per-section content,
+  called from the same places `renderCorkboard()` is called (refreshProject,
+  view switch, item open). Empty states are honest; rows are focusable.
+
+## Left-panel delete menu (v0.7)
+
+The binder rows carry no delete control of their own. Right-clicking a row
+(scene / plot / character / dictionary) opens a one-item menu —
+"Remove <kind> — <title>" — that runs the identical destructive flow as the
+old per-row × (native confirm with the exact consequence → `deleteItem` →
+`refreshProject()` → status line). This is the left panel only: the
+right-hand panel's per-row × (`panel-remove`) is a different surface and is
+unchanged.
+
+- **Sibling popover, not a shared path.** Own open/close lifecycle
+  (`openItemMenu` / `closeItemMenu`), own Escape handler (capture, so it beats
+  the editor's Escape routing), but reuses the v0.4 `.menu` / `.menu-item`
+  idiom. One popover at a time: opening another closes the other; closing
+  happens on outside pointer-down, Escape, scroll, resize — no focus trap.
+- **Pointer-only.** The menu has no keyboard open path ( owner decision,
+  2026-12-13): rows themselves stay keyboard-focusable and Enter-activatable.
+- **No new state, no changes to the delete API.** `state.removing === path`
+  disables the Remove item while one is in flight; cancel leaves state
+  untouched; a refused delete shows the same status-bar error and keeps the
+  row. Known boundary: the dictionary menu is `disabled === undefined`
+  (no in-flight guard — same as the × it replaces).
+
+## Corkboard — full-width cards + drag-to-reorder (v0.8)
+
+The corkboard renders one scene per line, full width of the middle panel
+(`.corkboard-grid` is `1fr`; cards keep `min-height: 190px` and every other
+rule). Each card carries an explicit drag grip (44px tall, ≥24px wide, on the
+leading edge) — the card body and its buttons are unchanged and never the drag
+target. Native HTML5 DnD only (no library).
+
+- **Drop semantics (owner-decided 2026-12-13).** A dragged scene takes the
+  position of the dropped-on card: before when the pointer is in the target's
+  top half, after in the bottom half (insert-before/after bar indicator via
+  `drop-before` / `drop-after`). Corkboard-only — the rail already renders
+  manifest order, so it reflects any committed change for free; no rail
+  dragging (owner decision; a follow-up ticket if wanted).
+- **One commit path.** The drop recomputes the order, refuses the no-op,
+  disables the grips while in flight (`state.reordering`), and commits via
+  `PUT /api/scenes/order` → `editScenesListOrder` + `reorderScenes` — the same
+  surgical byte-surgery class as the append/remove path, never a
+  re-serialization. mtime is preflighted before any write; a 409 shows a
+  status-bar notice + a "Reload from disk" button above the corkboard and
+  keeps the pre-write order (no silent overwrite, no partial render). On
+  success `refreshProject()` re-renders corkboard + rail from manifest order
+  (no client-side order cache). Missing scenes stay in the order and are
+  draggable like any other card.
+- **No keyboard reorder, no undo.** Consistent with v0.2's explicit no-undo
+  boundary.
+
+## Book word total pill (v0.9)
+
+The topbar gains a target zone between the project title and the views nav:
+the total word count (plain `total words`, or `total / target words` when a
+target is set), an inline number input on click, and — when no target is set
+— a small "Set target" affordance beside the total (owner-decided 2026-12-13,
+Q3 option B). Missing scenes count 0 in the total and stay visible as missing
+on the corkboard — the pill never silently renders an empty book.
+
+- **The pill is read-only display + one inline editor.** No popover library,
+  no modal; Enter commits, Escape cancels (draft kept on inline validation
+  errors), blank/0 clears the target. In-flight writes disable the pill and
+  keep the draft in `state.targetDraft` so a re-render can't sweat it.
+- **One commit path, one surgical write.** `PUT /api/project/word-target` →
+  `editWordTarget` (pure byte-surgery: insert missing key at the block end
+  with the sibling indent and the file's line ending, replace in place, or
+  remove the line on clear; >1 key refuses) + `setWordTarget` (mtime
+  preflight → atomic temp+fsync+rename → no-op `changed: false`).
+  `readManifest` parses `wordTarget` (first match, absent/invalid → null);
+  `buildProject` returns `totalWords` (sum of scene counts, missing = 0) and
+  `wordTarget`. On success `refreshProject()` re-renders the pill from the
+  fresh model — no client-side cache. On 409 the status bar shows a notice
+  with a "Reload from disk" button that clears the notice and re-reads the
+  model; the pill keeps its pre-write values meanwhile (no partial update).
+- **Everything about the edit is inline and the input never lies.** Invalid
+  (fractional, out-of-range, non-numeric) values are rejected with an inline
+  error before any write; bad requests never reach the server.
+- **Deliberately out of scope:** per-scene targets, daily/session counts, a
+  progress chart, and any auto-save of the target.
+
+## Product decisions (spec-derived)
+
+Decisions from the archived specs (see `archive/specs/`), in condensed form.
+Behavior details live in the per-version sections above; this list is the
+decision log the per-version sections explain — the when-and-why behind
+the shape.
+
+### v0.1 — Story Studio (`archive/specs/SPEC_story-studio.md`)
+
+- Mac-only, local-only. Server binds 127.0.0.1; no cloud service, no runtime
+  network call.
+- The vault is the source of truth; the studio keeps no database and never
+  copies or moves the vault.
+- Writes are non-destructive: surgical region edits only, atomic temp +
+  rename, no re-serialization.
+- Scene order comes from `longform.scenes` in the manifest, never from
+  filenames or the plot note's `related:` list.
+- Scope is `Winter's Fire/` only; nothing outside it is read or written;
+  paths that escape the project folder are rejected (400).
+- No AI coach, no plugin system, no multiplayer, no multi-project. No
+  DOCX/EPUB/PDF export, no snapshots/undo, no image embedding, no keyboard
+  reorder (all deferred). Drag-and-drop reordering landed in v0.8 — the
+  v0.1 constraint is superseded.
+- Wiki links resolve by basename, case-insensitive; ambiguous → first match.
+- Minimal dependencies; one bundler step serves the editor only.
+
+### v0.2 — Rail editing (`archive/specs/SPEC_rail-editing.md`)
+
+- **Rail click is the edit path** (all sections, kind-aware); **wikilink
+  clicks stay the read-only quick-read path**; corkboard "Open in editor"
+  stays scene-only.
+- Add/remove per section with inline prompts (no modals). Scenes and
+  characters prompt for a title; the plot note has a fixed name (one note,
+  `Plot/Winter's Fire.md`).
+- **Scene create: manifest append first, then file** (file-creation failure
+  leaves the binder honestly "missing"). **Scene remove: file first, then
+  manifest entry** (owner-confirmed) — manifest-removal failure surfaces as
+  a partial success with an honest warning. Scene deletion refuses a
+  stale-manifest mtime BEFORE any deletion.
+- Duplicate titles rejected per section before anything is touched.
+  Titles: 1–80 chars, no `/\:*?"<>|` or control chars, no trailing dot,
+  whitespace collapsed.
+- No reordering — new scenes appended to the end of `longform.scenes`.
+  (Superseded in v0.8: the corkboard can reorder scene order via the
+  surgical manifest write; the append path is unchanged.)
+
+### v0.3 — Dictionary autocorrect (`archive/specs/SPEC_dictionary.md`)
+
+- **Storage is studio-side only** — localStorage, one key
+  (`story-studio.dictionary`), never the vault (the dictionary is not novel
+  content). Loss on browser data clear is accepted.
+- **Hand-maintained, never derived at read time** — vault is used only for an
+  explicit one-click import; removal must work unconditionally.
+- **Exact folded match, longest wins** — fold (case-fold + strip diacritics +
+  quote/dash normalize + whitespace collapse), exact suffix match at the
+  boundary; typos/plurals/case-preservation out of scope.
+- **Never case-preserves the typed text** — the replacement is always the
+  canonical spelling; matches equal to the spelling are a no-op.
+- **Firing on any boundary character + Enter** in the editor body only
+  (never synopsis/status/note/compile). Possessives and emphasis are
+  automatic (no special rules). Paste never triggers (future ticket).
+- **Entry removal confirms the exact consequence**; the toggle is
+  session-scoped (default on, never persisted).
+
+### v0.4 — Right-click text menu (`archive/specs/SPEC_right-click-menu.md`)
+
+- **Menu lives on the editor surface only** — right-click elsewhere keeps the
+  browser menu. The popover is app.js shell chrome, not editor content; the
+  editor exposes only `getSelectionInfo()` and `wrapSelection()`.
+- **Raw-edge toggle**, never nested unwrapping: a selection wrapped in a
+  *different* marker is not parsed; toggling removes the outer pair exactly
+  as it appears and inserts the new one. One transaction per toggle, no key
+  event (autocorrect never fires).
+- **Underline is `<u>…</u>`, strikethrough is `~~…~~`**, bold `**…**`,
+  italic `*…*`. `<u>` is the one and only HTML unescape in the renderer (and
+  only as source-typed). No `++` underline.
+- **Target word**: selected text (whitespace collapsed) or the token under
+  the caret (boundary caret → the token to its left; none → the right).
+- **Add captures the target word as the `typed` part** (spelling supplied by
+  the owner); duplicates report "Already in dictionary". **Remove** matches
+  on the folded trigger + exact-consequence confirm. Menu items with no
+  applicable target are **disabled, not hidden**. Popover is transient
+  (outside click / Escape / scroll / resize / action); **no keyboard
+  shortcuts** in v0.4.
+
+### v0.5 — Tags (`archive/specs/SPEC_tags.md`)
+
+- **Render-only** — chips in the note view and compile view (both via
+  `renderMarkdown`); no interaction, no index, no handlers, no storage.
+- **OFM §7.6 rules exactly**, manual left-to-right scanner (not regex):
+  tag = `#` + ≥1 tag char (letters/marks/numbers, `_`, `-`, `/`, non-ASCII
+  symbols) with ≥1 non-digit; runs to the first non-tag char; opens only at
+  inline start, after whitespace, or after a just-emitted tag; all-digit is
+  not a tag; case preserved exactly; `/` is a hierarchy separator (one chip).
+- **Placement (amended at build): the tag pass runs LAST** — after every
+  construct that emits `>` markup — with internal anchor masking instead of
+  the original between-mask-and-strikethrough placement (rejected: makes
+  the composition boxes unsatisfiable).
+- **One deliberate extension beyond OFM**: the `>` of an emitted inline-HTML
+  wrapper counts as a whitespace-equivalent boundary, so `<u>#tag</u>`
+  renders. Nothing else is invented.
+- **Chips are inert spans** — `<span class="tag" data-tag="<name>">#<name></span>`
+  — no href, no pointer, no click handler; `data-tag` (no `#`) is the future
+  index key, not a live behavior. No frontmatter tags; fenced code blocks
+  never reach the renderer.
+
+### v0.6 — Right-hand panel (`archive/specs/SPEC_right-panel.md`)
+
+- Panel is driven by the **active scene**, never invented; concrete
+  decisions in the section above. `characters:` is a studio-read-only list —
+  the owner maintains it in Obsidian; studio-side editing is a later ticket.
+  The parked tag-interaction/index ticket (`TICKET-tag-interaction.md`)
+  inherits this panel as its home.
+
+### v0.7 — Left-panel delete menu (`TICKET-left-panel-delete-menu.md`)
+
+- The × affordance is gone; delete is a right-click menu on the row, running
+  the byte-identical confirm + delete flow. Pointer-only (no keyboard path);
+  dictionary entries included. The right-hand panel's × is out of scope and
+  unchanged. See the per-version section above.
+
 ## Known boundaries
 
 - **Structured data is not normalized.** `synopsis` and `status` are single
   line frontmatter values; multi-line values are refused, never re-serialized.
 - **One item at a time.** The editor never opens two items concurrently.
-- **No reordering.** Rail and corkboard render the manifest order; the
-  studio never rewrites the manifest except for surgical add/remove.
+- **Order changes are surgical and manifest-only.** The rail and corkboard
+  render the manifest order; the studio rewrites the manifest only through
+  surgical add/remove/order edits (never a full re-serialization), always
+  mtime-guarded.
 - **Static bind.** 127.0.0.1 only. No remote access, no auth.
 - **No undo/snapshots.** Removals are confirmed with the exact consequence
   before they happen, not reversible after.

@@ -132,3 +132,74 @@ test('API: edit frontmatter via PUT saves only the frontmatter lines', async (t)
     assert.ok(removed[0].startsWith('synopsis:'), `removed: ${removed}`);
   });
 });
+
+test('API: characters-only PUT — add, no-op, remove, stale-mtime', async (t) => {
+  await withServer(t, async ({ base, vaultPath }) => {
+    const rel = 'Beats/Portent.md';
+    const filePath = path.join(vaultPath, "Winter's Fire", 'Beats', 'Portent.md');
+    const before = fs.readFileSync(filePath, 'utf8');
+
+    const note = await (await fetch(`${base}/api/note?path=${encodeURIComponent(rel)}`)).json();
+    assert.equal(note.title, 'Portent');
+
+    // Add via PUT — characters block created surgically, other bytes unchanged
+    const addRes = await fetch(`${base}/api/note`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: rel, mtime: note.mtimeMs, characters: { add: 'Ulf' } }),
+    });
+    assert.equal(addRes.status, 200);
+    const addJson = await addRes.json();
+    assert.equal(addJson.ok, true);
+    assert.equal(addJson.changed, true);
+    const afterAdd = fs.readFileSync(filePath, 'utf8');
+    assert.ok(afterAdd.includes('characters:'), `expected block created, got: ${afterAdd}`);
+    assert.ok(/  - Ulf\r?\n/.test(afterAdd), `expected Ulf entry, got: ${afterAdd}`);
+
+    // Every byte of the ORIGINAL fm (other keys, ordering, blank lines) survives
+    const beforeParts = before.split(/^---\r?\n/m);
+
+    // other top-level lines unchanged
+    for (const line of beforeParts[1].trim().split(/\r?\n/)) {
+      if (/^(cssclasses|tags):/.test(line) || /^\s- /.test(line)) {
+        assert.ok(afterAdd.includes(line), `lost line: ${line}`);
+      }
+    }
+
+    // Idempotent re-add → no-op (changed: false)
+    const addAgain = await (await fetch(`${base}/api/note`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: rel, mtime: addJson.mtimeMs, characters: { add: 'Ulf' } }),
+    })).json();
+    assert.equal(addAgain.changed, false);
+
+    // Remove via PUT — the block shrinks, body untouched
+    const noteAfter = await (await fetch(`${base}/api/note?path=${encodeURIComponent(rel)}`)).json();
+
+    const rm = await fetch(`${base}/api/note`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: rel, mtime: noteAfter.mtimeMs, characters: { remove: 'Ulf' } }),
+    });
+    assert.equal(rm.status, 200);
+    const afterRemove = fs.readFileSync(filePath, 'utf8');
+    assert.ok(!/  - Ulf/.test(afterRemove), `expected Ulf gone, got: ${afterRemove}`);
+
+    // Stale mtime → 409
+    const stale = await fetch(`${base}/api/note`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: rel, mtime: 1, characters: { add: 'Ulf' } }),
+    });
+    assert.equal(stale.status, 409);
+
+    // A non-existing character cannot be added — 400
+    const ghost = await fetch(`${base}/api/note`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: rel, mtime: noteAfter.mtimeMs, characters: { add: 'Nosuchcharacter' } }),
+    });
+    assert.equal(ghost.status, 400);
+  });
+});

@@ -3,11 +3,13 @@
  *
  * Views: corkboard (default), editor (kind-aware per section), compile, note
  * (read-only, opened from wikilinks). The binder sidebar is always visible:
- * per-section add affordances, remove buttons, empty states.
+ * per-section add affordances, right-click remove menu, empty states.
  * Nothing here talks to the filesystem; everything goes through api.js.
  */
-import { getProject, getNote, saveNote, getManuscript, createItem, deleteItem } from './api.js';
+import { getProject, getNote, saveNote, getManuscript, createItem, deleteItem, setSceneCharacters, reorderScenes, setWordTarget } from './api.js';
+import { normalizeEntry, seedEntries, fold } from './dictionary.js';
 import { renderMarkdown } from './markdown.js';
+import { isWrapped } from './format.js';
 
 const state = {
   project: null,
@@ -18,8 +20,24 @@ const state = {
   dirty: false,
   addPrompt: null,   // 'scene' | 'character' — the section with the inline prompt open
   addError: null,    // { section, message }
-  removing: null,    // path of the item whose delete is in flight
+  removing: null,    // path of the item whose remove is in flight
+  reordering: false,  // true while a scene-order commit is in flight
+  reorderNotice: null, // { text } — the stale-mtime notice shown above the corkboard
+  autocorrectEnabled: true,  // session-scoped toolbar toggle (D10) — not persisted
+  dictionary: [],    // entries [{ typed, spelling }] — persisted to localStorage (T3)
+  dictAddOpen: false,        // is the + Add prompt open?
+  dictError: null,           // inline error message in the dictionary section
+  panelPickerOpen: false,    // is the panel's inline picker open?
+  panelBusy: false,          // true while an add/remove write is in flight
+  panelStatus: null,         // { kind: 'info' | 'error', text, reload? }
+  targetEditing: false,      // is the word-target inline input open?
+  targetDraft: null,         // draft value of the word-target input
+  targetBusy: false,         // true while a word-target write is in flight
+  targetNotice: null,        // { text } — stale-mtime notice under the pill
+  targetError: null,         // inline error message under the pill input
 };
+
+const DICT_STORAGE_KEY = 'story-studio.dictionary';
 
 const SECTION_LABEL = { scene: 'Scene', plot: 'Plot', character: 'Character' };
 const ADD_STATIC_LABEL = { scene: '+ Add scene', plot: '+ Add plot note', character: '+ Add character' };
@@ -37,6 +55,8 @@ async function refreshProject() {
   state.project = await getProject();
   renderBinder();
   renderCorkboard();
+  renderPanel();
+  renderWordTarget();
 }
 
 function kindFromPath(path) {
@@ -50,6 +70,400 @@ function kindFromPath(path) {
   return 'scene';
 }
 
+
+// ---------- Right panel rendering ----------
+
+/** The scene whose characters show in the panel: the editor's scene path,
+ *  else the note view's scene path (corkboard tracks the binder's active
+ *  path). Compile view never shows a scene. */
+function activeScene() {
+  if (state.view === 'compile') return null;
+  const path = state.view === 'note' ? state.notePath : state.scenePath;
+  if (!path || !state.project) return null;
+  return state.project.scenes.find((sc) => sc.path === path) ?? null;
+}
+
+function renderPanel() {
+  const root = document.getElementById('panel-sections');
+  if (!root) return;
+  root.innerHTML = '';
+
+  const section = document.createElement('section');
+  section.className = 'panel-section';
+  const heading = document.createElement('h2');
+  heading.className = 'panel-heading';
+  heading.textContent = 'Characters in scene';
+  section.append(heading);
+
+  const scene = activeScene();
+  if (!scene) {
+    const empty = document.createElement('p');
+    empty.className = 'panel-empty';
+    empty.textContent = 'Open a scene to see who is in it.';
+    section.append(empty);
+    root.append(section);
+    return;
+  }
+
+  const title = document.createElement('h3');
+  title.className = 'panel-scene-title';
+  title.textContent = scene.title;
+  section.append(title);
+
+  // Missing scene: the file is gone — both add and remove are unavailable.
+  if (scene.missing) {
+    const missing = document.createElement('p');
+    missing.className = 'panel-empty';
+    missing.textContent = 'This scene is missing on disk. Its characters are not reachable.';
+    section.append(missing);
+    root.append(section);
+    return;
+  }
+
+  const garbled = scene.charactersBlock === 'garbled';
+
+  // Garbled block: rows still render (read-only) but no affordance exists.
+  const entries = garbled ? [] : (scene.characters ?? []);
+  const list = document.createElement('div');
+  list.className = 'panel-list';
+  if (garbled) {
+    const note = document.createElement('p');
+    note.className = 'panel-empty';
+    note.textContent = 'The characters: block in this scene cannot be edited as-is. Fix it in Obsidian to add or remove characters.';
+    section.append(note);
+  } else if (entries.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'panel-empty';
+    empty.textContent = 'No characters recorded for this scene yet.';
+    section.append(empty);
+  } else {
+    for (const ch of entries) {
+      const row = document.createElement('div');
+      row.className = 'panel-row';
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'panel-row-title';
+      if (ch.missing) {
+        btn.disabled = true;
+        btn.append(document.createTextNode(ch.title));
+        const tag = document.createElement('span');
+        tag.className = 'panel-missing-tag';
+        tag.textContent = 'missing';
+        btn.append(tag);
+      } else {
+        btn.textContent = ch.title;
+        btn.addEventListener('click', () => openNote(ch.path));
+      }
+
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'panel-remove';
+      remove.textContent = '×';
+      remove.title = `Remove ${ch.title} from this scene`;
+      remove.setAttribute('aria-label', remove.title);
+      remove.disabled = state.panelBusy;
+      remove.addEventListener('click', (e) => {
+        e.stopPropagation();
+        removeCharacterFromScene(scene, ch);
+      });
+
+      row.append(btn, remove);
+      list.append(row);
+    }
+  }
+  if (entries.length > 0) section.append(list);
+
+  // Footer: add affordance / inline picker, then the status notice.
+  if (!garbled) {
+    const footer = document.createElement('div');
+    footer.className = 'panel-footer';
+
+    if (state.panelPickerOpen && !state.panelBusy) {
+      footer.append(buildPanelPicker(scene, entries));
+    } else {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'add-btn';
+      add.textContent = '+ Add character';
+      add.disabled = state.panelBusy;
+      add.addEventListener('click', () => {
+        state.panelPickerOpen = true;
+        state.panelStatus = null;
+        renderPanel();
+        requestAnimationFrame(() => {
+          document.querySelector('.panel-picker-item')?.focus();
+        });
+      });
+      footer.append(add);
+    }
+
+    if (state.panelStatus) {
+      const notice = document.createElement('div');
+      notice.className = `panel-notice ${state.panelStatus.kind}`;
+      notice.setAttribute('role', 'status');
+      notice.append(document.createTextNode(state.panelStatus.text));
+      if (state.panelStatus.reload) {
+        const reload = document.createElement('button');
+        reload.type = 'button';
+        reload.className = 'btn small';
+        reload.textContent = 'Reload from disk';
+        reload.addEventListener('click', async () => {
+          state.panelStatus = null;
+          await refreshProject();
+        });
+        notice.append(reload);
+      }
+      footer.append(notice);
+    }
+
+    section.append(footer);
+  }
+
+  root.append(section);
+}
+
+/** The inline picker: existing character notes not yet in the scene, wired
+ *  to an add write. Never creates a note. */
+function buildPanelPicker(scene, entries) {
+  const picker = document.createElement('div');
+  picker.className = 'panel-picker';
+
+  const inScene = new Set((entries ?? []).map((e) => e.title.trim().toLowerCase().replace(/\.md$/i, '')));
+  const candidates = (state.project?.characters ?? []).filter(
+    (c) => !inScene.has(c.title.trim().toLowerCase()),
+  );
+
+  const hint = document.createElement('p');
+  hint.className = 'panel-picker-hint';
+  hint.textContent = 'Add a character to this scene:';
+  picker.append(hint);
+
+  if (candidates.length === 0) {
+    const nothing = document.createElement('p');
+    nothing.className = 'panel-empty';
+    nothing.textContent = (entries ?? []).length > 0
+      ? 'Every character in the vault is already in this scene.'
+      : 'No character notes exist yet — create them on the Characters rail first.';
+    picker.append(nothing);
+  } else {
+    for (const c of candidates) {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'panel-picker-item';
+      item.textContent = c.title;
+      item.addEventListener('click', () => addCharacterToScene(scene, c.title));
+      picker.append(item);
+    }
+  }
+
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'panel-picker-cancel';
+  cancel.textContent = 'Cancel';
+  cancel.addEventListener('click', () => {
+    state.panelPickerOpen = false;
+    renderPanel();
+  });
+  picker.append(cancel);
+
+  return picker;
+}
+
+async function addCharacterToScene(scene, name) {
+  if (state.panelBusy) return;
+  state.panelBusy = true;
+  state.panelStatus = null;
+  renderPanel();
+  const result = await setSceneCharacters(scene.path, { add: name }, scene.mtimeMs);
+  state.panelBusy = false;
+  state.panelPickerOpen = false;
+  if (!result.ok) {
+    state.panelStatus = result.reason === 'stale-mtime'
+      ? { kind: 'error', text: 'This scene changed on disk since it was read.', reload: true }
+      : { kind: 'error', text: result.message || 'Could not add the character.' };
+    renderPanel();
+    return;
+  }
+  state.panelStatus = { kind: 'info', text: `Added ${name} to ${scene.title}.` };
+  await refreshProject();
+}
+
+async function removeCharacterFromScene(scene, entry) {
+  if (state.panelBusy) return;
+  const name = entry.title;
+  state.panelBusy = true;
+  state.panelStatus = null;
+  renderPanel();
+  const result = await setSceneCharacters(scene.path, { remove: name }, scene.mtimeMs);
+  state.panelBusy = false;
+  if (!result.ok) {
+    state.panelStatus = result.reason === 'stale-mtime'
+      ? { kind: 'error', text: 'This scene changed on disk since it was read.', reload: true }
+      : { kind: 'error', text: result.message || 'Could not remove the character.' };
+    renderPanel();
+    return;
+  }
+  state.panelStatus = { kind: 'info', text: `Removed ${name} from ${scene.title}.` };
+  await refreshProject();
+}
+
+// ---------- Word target pill (topbar) ----------
+
+function fmtTargetPill(total, target) {
+  if (target === null || target === undefined) return fmtWords(total);
+  return `${total.toLocaleString('en-US')} / ${target.toLocaleString('en-US')} words`;
+}
+
+function renderWordTarget() {
+  const zone = document.getElementById('word-target');
+  if (!zone) return;
+  zone.innerHTML = '';
+
+  if (state.targetNotice) {
+    const notice = document.createElement('div');
+    notice.className = 'pill-notice';
+    notice.setAttribute('role', 'status');
+    notice.append(document.createTextNode(state.targetNotice.text));
+    const reload = document.createElement('button');
+    reload.type = 'button';
+    reload.className = 'btn small';
+    reload.textContent = 'Reload from disk';
+    reload.addEventListener('click', async () => {
+      state.targetNotice = null;
+      await refreshProject();
+    });
+    notice.append(reload);
+    zone.append(notice);
+  }
+
+  const proj = state.project;
+  if (!proj) {
+    const loading = document.createElement('span');
+    loading.className = 'word-pill is-loading';
+    loading.textContent = '…';
+    zone.append(loading);
+    return;
+  }
+
+  if (state.targetEditing) {
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '1';
+    input.max = '1000000';
+    input.step = '1';
+    input.className = 'word-pill-input';
+    input.setAttribute('aria-label', 'Book word target');
+    input.placeholder = 'Target';
+    input.value = state.targetDraft ?? '';
+    input.disabled = state.targetBusy;
+    input.addEventListener('input', () => { state.targetDraft = input.value; });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); commitWordTarget(input.value); }
+      else if (e.key === 'Escape') { e.stopPropagation(); cancelWordTarget(); }
+    });
+    zone.append(input);
+    requestAnimationFrame(() => { input.focus(); input.select(); });
+
+    if (state.targetError) {
+      const err = document.createElement('div');
+      err.className = 'pill-error';
+      err.setAttribute('role', 'alert');
+      err.textContent = state.targetError;
+      zone.append(err);
+    }
+    return;
+  }
+
+  const total = proj.totalWords ?? 0;
+  const target = proj.wordTarget ?? null;
+
+  const pill = document.createElement('button');
+  pill.type = 'button';
+  pill.className = 'word-pill';
+  pill.textContent = fmtTargetPill(total, target);
+  pill.title = 'Edit word target';
+  pill.disabled = state.targetBusy;
+  pill.addEventListener('click', openWordTargetEditor);
+  zone.append(pill);
+
+  if (target === null) {
+    const setBtn = document.createElement('button');
+    setBtn.type = 'button';
+    setBtn.className = 'pill-set';
+    setBtn.textContent = 'Set target';
+    setBtn.disabled = state.targetBusy;
+    setBtn.addEventListener('click', openWordTargetEditor);
+    zone.append(setBtn);
+  }
+}
+
+function openWordTargetEditor() {
+  if (state.targetBusy) return;
+  state.targetEditing = true;
+  state.targetDraft = state.project?.wordTarget != null ? String(state.project.wordTarget) : '';
+  state.targetError = null;
+  state.targetNotice = null;
+  renderWordTarget();
+}
+
+function cancelWordTarget() {
+  state.targetEditing = false;
+  state.targetDraft = null;
+  state.targetError = null;
+  renderWordTarget();
+}
+
+async function commitWordTarget(rawValue) {
+  if (state.targetBusy) return;
+  const trimmed = String(rawValue ?? '').trim();
+  let target;
+  if (trimmed === '' || trimmed === '0') {
+    target = null;
+  } else if (!/^\d+$/.test(trimmed)) {
+    state.targetError = 'Enter a whole number of words.';
+    renderWordTarget();
+    return;
+  } else {
+    const n = Number(trimmed);
+    if (n < 1 || n > 1_000_000) {
+      state.targetError = 'Enter a whole number between 1 and 1,000,000.';
+      renderWordTarget();
+      return;
+    }
+    target = n;
+  }
+
+  state.targetBusy = true;
+  state.targetNotice = null;
+  state.targetError = null;
+  renderWordTarget();
+  try {
+    const result = await setWordTarget(target, state.project?.manifestMtimeMs);
+    if (!result.ok) {
+      if (result.reason === 'stale-mtime') {
+        // Pre-write pill content is kept; the notice offers a reload.
+        state.targetEditing = false;
+        state.targetDraft = null;
+        state.targetNotice = { text: result.message || 'The manifest changed on disk since it was read.' };
+        setStatus(state.targetNotice.text);
+      } else {
+        state.targetError = result.message || 'Could not update the word target.';
+      }
+      return;
+    }
+    state.targetEditing = false;
+    state.targetDraft = null;
+    await refreshProject();
+    if (result.changed === false) setStatus('Word target unchanged.');
+    else setStatus(target === null ? 'Word target cleared.' : `Word target set — ${fmtWords(target)}.`);
+  } catch (err) {
+    state.targetError = err.message || 'Could not update the word target.';
+  } finally {
+    state.targetBusy = false;
+    renderWordTarget();
+  }
+}
 
 // ---------- Binder rendering ----------
 
@@ -73,16 +487,18 @@ function railRow({ path, title, kind, missing, active }) {
   if (missing) btn.style.opacity = '0.55';
   btn.addEventListener('click', () => openItem(path));
 
-  const remove = document.createElement('button');
-  remove.type = 'button';
-  remove.className = 'remove-btn';
-  remove.title = `Remove ${title}`;
-  remove.setAttribute('aria-label', `Remove ${title}`);
-  remove.textContent = '×';
-  remove.disabled = state.removing === path;
-  remove.addEventListener('click', () => confirmRemove(kind, path, title));
+  // Delete is a right-click action on the row (no × in the rail) — the menu
+  // opens the same confirmRemove flow the × did, byte-for-byte.
+  li.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    openItemMenu(e, {
+      label: `Remove ${SECTION_LABEL[kind]} — ${title}`,
+      disabled: state.removing === path,
+      onRemove: () => confirmRemove(kind, path, title),
+    });
+  });
 
-  li.append(btn, remove);
+  li.append(btn);
   return li;
 }
 
@@ -156,14 +572,63 @@ function renderBinder() {
 
   renderAddSlot('scene');
   renderAddSlot('plot');
-  renderAddSlot('character');
+  renderAddSlot('character')
+  renderDictionary()
 }
 
 // ---------- Corkboard ----------
 
+
+// One dragged card at a time; the title is the identity (the manifest list
+// is titles, and the order list the server validates is titles).
+let dragTitle = null;
+
+function clearDragState() {
+  dragTitle = null;
+  for (const c of document.querySelectorAll('.card.is-dragging, .card.drop-before, .card.drop-after')) {
+    c.classList.remove('is-dragging', 'drop-before', 'drop-after');
+  }
+}
+
+function setDropIndicator(card, half) {
+  for (const c of document.querySelectorAll('.card.drop-before, .card.drop-after')) {
+    c.classList.remove('drop-before', 'drop-after');
+  }
+  card.classList.add(half === 'before' ? 'drop-before' : 'drop-after');
+}
+
+function halfOf(e, card) {
+  const rect = card.getBoundingClientRect();
+  return (e.clientY - rect.top) < rect.height / 2 ? 'before' : 'after';
+}
+
+function setGripsDisabled(disabled) {
+  for (const g of document.querySelectorAll('.card-grip')) {
+    g.draggable = !disabled;
+    g.classList.toggle('is-disabled', disabled);
+  }
+}
+
 function renderCorkboard() {
   const el = $('#view-corkboard');
   el.innerHTML = '';
+
+  if (state.reorderNotice) {
+    const notice = document.createElement('div');
+    notice.className = 'notice error corkboard-notice';
+    notice.setAttribute('role', 'status');
+    notice.append(document.createTextNode(state.reorderNotice.text));
+    const reload = document.createElement('button');
+    reload.type = 'button';
+    reload.className = 'btn small';
+    reload.textContent = 'Reload from disk';
+    reload.addEventListener('click', async () => {
+      state.reorderNotice = null;
+      await refreshProject();
+    });
+    notice.append(reload);
+    el.append(notice);
+  }
 
   if (!state.project || state.project.scenes.length === 0) {
     const empty = document.createElement('div');
@@ -179,6 +644,41 @@ function renderCorkboard() {
   for (const scene of state.project.scenes) {
     const card = document.createElement('article');
     card.className = 'card';
+
+    const grip = document.createElement('button');
+    grip.type = 'button';
+    grip.className = 'card-grip';
+    grip.textContent = '\u283F';
+    grip.draggable = !state.reordering;
+    grip.setAttribute('aria-label', `Drag to reorder ${scene.title}`);
+    grip.title = `Drag to reorder "${scene.title}"`;
+    grip.addEventListener('dragstart', (e) => {
+      if (state.reordering) { e.preventDefault(); return; }
+      dragTitle = scene.title;
+      e.dataTransfer.setData('text/plain', scene.title);
+      e.dataTransfer.effectAllowed = 'move';
+      card.classList.add('is-dragging');
+    });
+    grip.addEventListener('dragend', clearDragState);
+    card.addEventListener('dragover', (e) => {
+      if (!dragTitle) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      setDropIndicator(card, halfOf(e, card));
+    });
+    card.addEventListener('dragleave', (e) => {
+      if (!card.contains(e.relatedTarget)) {
+        card.classList.remove('drop-before', 'drop-after');
+      }
+    });
+    card.addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (!dragTitle || dragTitle === scene.title) { clearDragState(); return; }
+      const draggedTitle = dragTitle;
+      const half = halfOf(e, card);
+      clearDragState();
+      commitReorder(draggedTitle, scene.title, half);
+    });
 
     const title = document.createElement('h2');
     title.textContent = scene.title;
@@ -211,11 +711,51 @@ function renderCorkboard() {
     open.textContent = 'Open in editor';
     open.addEventListener('click', () => openItem(scene.path));
 
-    card.append(title, status, body, meta, open);
+    card.append(grip, title, status, body, meta, open);
+
     grid.append(card);
   }
 
   el.append(grid);
+}
+
+async function commitReorder(draggedTitle, targetTitle, half) {
+  if (state.reordering) return;
+  const current = (state.project?.scenes ?? []).map((s) => s.title);
+  const from = current.indexOf(draggedTitle);
+  if (from === -1) return;
+  const rest = current.filter((_, i) => i !== from);
+  const to = rest.indexOf(targetTitle);
+  if (to === -1) return;
+  // before = lands before the target; after = lands after it.
+  const insertAt = half === 'before' ? to : to + 1;
+  const newOrder = [...rest.slice(0, insertAt), draggedTitle, ...rest.slice(insertAt)];
+  if (newOrder.length === current.length && newOrder.every((t, i) => t === current[i])) return;
+
+  state.reordering = true;
+  setGripsDisabled(true);
+  setStatus('Updating scene order…');
+  try {
+    const result = await reorderScenes(newOrder, state.project.manifestMtimeMs);
+    if (!result.ok) {
+      if (result.reason === 'stale-mtime') {
+        state.reorderNotice = { text: result.message || 'The manifest changed on disk since it was read.' };
+        setStatus(state.reorderNotice.text);
+        renderCorkboard(); // keep the pre-write order on screen; show the notice
+      } else {
+        setStatus(result.message || 'Could not update the scene order.');
+      }
+      return;
+    }
+    state.reorderNotice = null;
+    await refreshProject();
+    setStatus('Scene order updated.');
+  } catch (err) {
+    setStatus(`Could not update the scene order: ${err.message}`);
+  } finally {
+    state.reordering = false;
+    setGripsDisabled(false);
+  }
 }
 
 // ---------- Views ----------
@@ -225,7 +765,9 @@ function showView(view) {
   // highlight must sync with the path now open.
   state.addPrompt = null;
   state.addError = null;
-  renderBinder();
+  state.panelPickerOpen = false;
+  state.panelStatus = null;
+  closeMenu();
   state.view = view;
   for (const btn of document.querySelectorAll('[data-view]')) {
     btn.classList.toggle('is-active', btn.dataset.view === view);
@@ -235,7 +777,9 @@ function showView(view) {
   $('#view-compile').hidden = view !== 'compile';
   document.getElementById('view-note').hidden = view !== 'note';
   if (view !== 'editor') destroyEditor();
+  renderBinder(); // keep the rail highlight in sync (the editor is untouched)
   if (view === 'compile') renderCompile();
+  renderPanel();
 }
 
 let editorRenderToken = 0;
@@ -349,10 +893,22 @@ async function renderEditor(path) {
   staleBtn.textContent = 'Reload from disk';
   staleBtn.hidden = true;
 
+  const toggleLabel = document.createElement('label');
+  toggleLabel.className = 'autocorrect-toggle';
+  const toggleInput = document.createElement('input');
+  toggleInput.type = 'checkbox';
+  toggleInput.checked = state.autocorrectEnabled;
+  toggleInput.addEventListener('change', () => {
+    state.autocorrectEnabled = toggleInput.checked;
+    setStatus(`Autocorrect ${toggleInput.checked ? 'on' : 'off'}.`);
+  });
+  toggleLabel.append(toggleInput, document.createTextNode(' Autocorrect'));
+  toggleLabel.title = 'Autocorrect typed names → proper spelling';
+
   const wc = document.createElement('span');
   wc.className = 'wordcount';
 
-  toolbarEl.append(saveBtn, staleBtn, wc);
+  toolbarEl.append(saveBtn, toggleLabel, staleBtn, wc);
   shell.append(frame, toolbarEl);
   el.append(shell);
 
@@ -369,8 +925,16 @@ async function renderEditor(path) {
         updateWordCount(text);
         setStatus(`${label}: ${note.title} — ${fmtWords(countWords(text))} — unsaved changes`);
       },
+      getDictionary: () => state.dictionary,
+      isEnabled: () => state.autocorrectEnabled,
     });
-    state.editor = editorControls;
+    state.editor = editorControls; // after the editor is up
+    // The right-click menu lives on the editor surface only (SPEC D1):
+    // anywhere else keeps the browser menu.
+    frame.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      openMenu(e, editorControls);
+    });
     updateWordCount(note.body);
   } catch (err) {
     frame.innerHTML = `<div class="empty-state">Editor failed to load: ${escapeHtml(String(err))}. Run <code>npm run build</code>.</div>`;
@@ -648,6 +1212,501 @@ async function confirmRemove(kind, path, title) {
   }
 }
 
+// ---------- Dictionary rail (T3) ----------
+
+function loadDictionary() {
+  try {
+    const raw = localStorage.getItem(DICT_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const rawEntry of parsed) {
+      const r = normalizeEntry(rawEntry);
+      if (!r.ok) continue;
+      const trigger = fold(r.entry.typed);
+      if (seen.has(trigger)) continue;
+      seen.add(trigger);
+      out.push(r.entry);
+    }
+    return out;
+  } catch {
+    return []; // unreadable/corrupt storage — start from an empty list
+  }
+}
+
+function saveDictionary() {
+  try {
+    localStorage.setItem(DICT_STORAGE_KEY, JSON.stringify(state.dictionary));
+  } catch {
+    // private mode / storage full — entries live in memory for this session
+  }
+}
+
+function dictRow(entry) {
+  const li = document.createElement('li');
+  li.className = 'binder-item dict-row';
+
+  const text = document.createElement('span');
+  text.className = 'dict-entry';
+  const typed = document.createElement('span'); typed.className = 'dict-typed';
+  typed.textContent = entry.typed;
+  const arrow = document.createElement('em'); arrow.className = 'dict-arrow';
+  arrow.textContent = '→';
+  const spelling = document.createElement('span');
+  spelling.className = 'dict-spelling';
+  spelling.textContent = entry.spelling;
+  text.append(typed, arrow, spelling);
+
+  li.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    openItemMenu(e, {
+      label: `Remove entry — ${entry.typed} → ${entry.spelling}`,
+      onRemove: () => confirmRemoveEntry(entry),
+    });
+  });
+
+  li.append(text);
+  return li;
+}
+
+function renderDictionary() {
+  const ul = $('#binder-dictionary');
+  if (!ul) return;
+  ul.innerHTML = '';
+  if (state.dictionary.length === 0) {
+    ul.append(emptyLi('No dictionary entries.'));
+  } else {
+    for (const entry of state.dictionary) ul.append(dictRow(entry));
+  }
+  renderDictAddSlot();
+}
+
+function renderDictAddSlot() {
+  const slot = $('#add-dictionary');
+  if (!slot) return;
+  slot.innerHTML = '';
+
+  if (state.dictAddOpen) {
+    slot.append(buildDictAddPrompt());
+  } else {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'add-btn';
+    btn.textContent = '+ Add entry';
+    btn.addEventListener('click', () => {
+      state.dictAddOpen = true;
+      state.dictError = null;
+      renderDictAddSlot();
+    });
+    slot.append(btn);
+  }
+
+  if (state.dictError) {
+    const notice = document.createElement('div');
+    notice.className = 'binder-error';
+    notice.textContent = state.dictError;
+    slot.append(notice);
+  }
+}
+
+function buildDictAddPrompt() {
+  const wrap = document.createElement('div');
+  wrap.className = 'dict-prompt';
+  const typed = document.createElement('input');
+  typed.type = 'text';
+  typed.className = 'add-input dict-input';
+  typed.placeholder = 'Typed (e.g. aine)';
+  typed.maxLength = 80;
+  typed.setAttribute('aria-label', 'Typed text');
+  const spelling = document.createElement('input');
+  spelling.type = 'text';
+  spelling.className = 'add-input dict-input';
+  spelling.placeholder = 'Spelling (e.g. Áine)';
+  spelling.maxLength = 80;
+  spelling.setAttribute('aria-label', 'Spelling');
+
+  const actions = document.createElement('div');
+  actions.className = 'dict-prompt-actions';
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.className = 'btn small';
+  addBtn.textContent = 'Add';
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'btn clean small';
+  cancelBtn.textContent = 'Cancel';
+
+  const submit = () => submitDictAdd(typed.value, spelling.value);
+  addBtn.addEventListener('click', submit);
+  cancelBtn.addEventListener('click', cancelDictAdd);
+  for (const input of [typed, spelling]) {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); submit(); }
+      else if (e.key === 'Escape') { e.stopPropagation(); cancelDictAdd(); }
+    });
+  }
+
+  actions.append(addBtn, cancelBtn);
+  wrap.append(typed, spelling, actions);
+  requestAnimationFrame(() => typed.focus());
+  return wrap;
+}
+
+function cancelDictAdd() {
+  state.dictAddOpen = false;
+  state.dictError = null;
+  renderDictAddSlot();
+}
+
+function submitDictAdd(rawTyped, rawSpelling) {
+  const text = (rawTyped ?? '').trim();
+  const spellingText = (rawSpelling ?? '').trim();
+
+  // Blank + Escape = cancel (same pattern as the v0.2 add prompt).
+  if (!text && !spellingText) return cancelDictAdd();
+
+  const r = normalizeEntry({ typed: rawTyped, spelling: rawSpelling });
+  if (!r.ok) {
+    state.dictError = r.detail;
+    state.dictAddOpen = true;
+    renderDictAddSlot();
+    return;
+  }
+
+  const trigger = fold(r.entry.typed);
+  const duplicate = state.dictionary.find((e) => fold(e.typed) === trigger);
+  if (duplicate) {
+    state.dictError = `An entry for "${duplicate.typed}" already exists (→ ${duplicate.spelling}).`;
+    state.dictAddOpen = true;
+    renderDictAddSlot();
+    return;
+  }
+
+  state.dictionary = [...state.dictionary, r.entry];
+  saveDictionary();
+  state.dictAddOpen = false;
+  state.dictError = null;
+  renderDictionary();
+  setStatus(`Entry added — ${r.entry.typed} → ${r.entry.spelling}.`);
+}
+
+function confirmRemoveEntry(entry) {
+  const ok = window.confirm(
+    `Remove entry "${entry.typed}" (→ ${entry.spelling})?\n\nTyping "${entry.typed}" will no longer be autocorrected.`,
+  );
+  if (!ok) return;
+  const i = state.dictionary.indexOf(entry);
+  if (i === -1) return;
+  state.dictionary = state.dictionary.filter((_, idx) => idx !== i);
+  saveDictionary();
+  state.dictAddOpen = false;
+  state.dictError = null;
+  renderDictionary();
+  setStatus(`Entry removed — ${entry.typed}.`);
+}
+
+function importFromVault() {
+  const titles = [];
+  if (state.project) {
+    for (const c of state.project.characters) titles.push(c.title);
+    for (const s of state.project.scenes) titles.push(s.title);
+    if (state.project.plot) titles.push(state.project.plot.title);
+  }
+  const { entries, added, skipped } = seedEntries(titles, state.dictionary);
+  if (added > 0) {
+    state.dictionary = [...state.dictionary, ...entries];
+    saveDictionary();
+  }
+  state.dictAddOpen = false;
+  state.dictError = null;
+  renderDictionary();
+  setStatus(`Dictionary imported — ${added} added, ${skipped} titles ignored.`);
+}
+
+
+// ---------- Right-click text menu (v0.4) ----------
+// Shell chrome, not editor logic: the menu lives in app.js (SPEC D2) and
+// operates on the editor's selection through getSelectionInfo() /
+// wrapSelection(). Pure semantics live in format.js; the popover lives here.
+
+const FORMAT_ITEMS = [
+  { id: 'bold', label: 'Bold', open: '**', close: '**' },
+  { id: 'italic', label: 'Italic', open: '*', close: '*' },
+  { id: 'underline', label: 'Underline', open: '<u>', close: '</u>' },
+  { id: 'strikethrough', label: 'Strikethrough', open: '~~', close: '~~' },
+];
+
+let menuEl = null;  // the open popover element, or null
+
+function positionMenu(menu, x, y) {
+  document.body.append(menu); // in the DOM so geometry is measurable
+  const r = menu.getBoundingClientRect();
+  const pad = 8;
+  let left = x;
+  let top = y;
+  if (left + r.width > window.innerWidth - pad) left = window.innerWidth - r.width - pad;
+  if (top + r.height > window.innerHeight - pad) top = window.innerHeight - r.height - pad;
+  menu.style.left = `${Math.max(pad, left)}px`;
+  menu.style.top = `${Math.max(pad, top)}px`;
+}
+
+function closeMenu() {
+  if (!menuEl) return;
+  window.removeEventListener('keydown', onMenuEscape, true);
+  menuEl.remove();
+  menuEl = null;
+}
+
+// Anything the menu did focuses the editor back (spec: both actions refocus
+// the editor after the popover closes). Outside-click / scroll / resize and
+// Escape do not force focus — Escape returns to the editor as the cancel.
+function refocusEditor() {
+  if (state.editor) state.editor.focus();
+}
+
+function onMenuEscape(e) {
+  if (!menuEl || e.key !== 'Escape') return;
+  e.stopImmediatePropagation();
+  closeMenu();
+  refocusEditor();
+}
+
+function findEntry(word) {
+  const trigger = fold(word);
+  return state.dictionary.find((e) => fold(e.typed) === trigger) ?? null;
+}
+
+function openMenu(event, editorControls) {
+  closeMenu(); // one popover at a time
+  const info = editorControls.getSelectionInfo();
+  const hasSelection = info.text.trim().length > 0;
+  const word = info.word;
+
+  const menu = document.createElement('div');
+  menu.className = 'menu';
+  menu.setAttribute('role', 'menu');
+
+  for (const item of FORMAT_ITEMS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'menu-item';
+    btn.setAttribute('role', 'menuitem');
+    const alreadyApplied = hasSelection && isWrapped(info.text, item.open, item.close);
+    btn.textContent = `${alreadyApplied ? '\u2713 ' : ''}${item.label}`;
+    btn.disabled = !hasSelection;
+    btn.addEventListener('click', () => {
+      closeMenu();
+      editorControls.wrapSelection(item.open, item.close);
+      refocusEditor();
+    });
+    menu.append(btn);
+  }
+
+  const divider = document.createElement('div');
+  divider.className = 'menu-divider';
+  menu.append(divider);
+
+  const duplicate = word ? findEntry(word) : null;
+
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.className = 'menu-item';
+  addBtn.setAttribute('role', 'menuitem');
+  addBtn.textContent = 'Add to dictionary';
+  addBtn.disabled = !word;
+  addBtn.addEventListener('click', () => onAddClick(word, editorControls, menu));
+  menu.append(addBtn);
+
+  const removeBtn = document.createElement('button');
+  removeBtn.type = 'button';
+  removeBtn.className = 'menu-item';
+  removeBtn.setAttribute('role', 'menuitem');
+  removeBtn.textContent = 'Remove from dictionary';
+  removeBtn.disabled = !word || !duplicate;
+  removeBtn.addEventListener('click', () => onRemoveClick(word, editorControls));
+  menu.append(removeBtn);
+
+  positionMenu(menu, event.clientX, event.clientY);
+  window.addEventListener('keydown', onMenuEscape, true);
+  refocusEditor();
+  menuEl = menu;
+}
+
+function onAddClick(word, editorControls, menu) {
+  // Duplicates: no popover prompt, just a status line (SPEC D7).
+  const duplicate = findEntry(word);
+  if (duplicate) {
+    closeMenu();
+    setStatus('Already in dictionary.');
+    refocusEditor();
+    return;
+  }
+  openAddPrompt(menu, word, editorControls);
+}
+
+// The Add item transforms the popover into an inline prompt: the target
+// word is a read-only label (never editable — the owner cannot change the
+// folded trigger), the spelling is required, Enter = Add, Cancel / blank
+// spelling = close without adding (SPEC D7).
+function openAddPrompt(menu, word, editorControls) {
+  menu.innerHTML = '';
+  menu.className = 'menu menu-prompt';
+
+  const typed = document.createElement('div');
+  typed.className = 'menu-typed';
+  typed.textContent = word;
+  typed.title = 'Target word (auto-detected)';
+
+  const spelling = document.createElement('input');
+  spelling.type = 'text';
+  spelling.className = 'menu-input';
+  spelling.placeholder = 'Spelling (e.g. \u00C1ine)';
+  spelling.maxLength = 80;
+  spelling.setAttribute('aria-label', 'Spelling');
+
+  const error = document.createElement('div');
+  error.className = 'menu-error';
+  error.hidden = true;
+
+  const actions = document.createElement('div');
+  actions.className = 'menu-actions';
+
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.className = 'btn primary small';
+  addBtn.textContent = 'Add';
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'btn small';
+  cancelBtn.textContent = 'Cancel';
+
+  function showError(message) {
+    error.textContent = message;
+    error.hidden = false;
+    spelling.focus();
+  }
+
+  function submit() {
+    const spellingText = spelling.value.trim();
+    if (!spellingText) { showError('Spelling is required.'); return; }
+    const r = normalizeEntry({ typed: word, spelling: spellingText });
+    if (!r.ok) { showError(r.detail); return; }
+
+    state.dictionary = [...state.dictionary, r.entry];
+    saveDictionary();
+    renderDictionary();
+    closeMenu();
+    setStatus(`Entry added — ${r.entry.typed} → ${r.entry.spelling}.`);
+    refocusEditor();
+  }
+
+  addBtn.addEventListener('click', submit);
+  cancelBtn.addEventListener('click', () => {
+    closeMenu();
+    refocusEditor(); // cancel does not touch the editor beyond closing
+  });
+  spelling.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); submit(); }
+    // Escape is handled by the menu-level capture handler (stopImmediatePropagation)
+    // — it cancels and closes the popover.
+  });
+
+  actions.append(addBtn, cancelBtn);
+  menu.append(typed, spelling, error, actions);
+  requestAnimationFrame(() => spelling.focus());
+}
+
+function onRemoveClick(word, editorControls) {
+  const entry = findEntry(word);
+  // Nothing to remove — leave the popover where it is (it's already disabled).
+  if (!entry) return;
+  closeMenu();
+  const ok = window.confirm(
+    `Remove entry "${entry.typed}" (→ ${entry.spelling})?\n\nTyping "${entry.typed}" will no longer be autocorrected.`,
+  );
+  if (!ok) { refocusEditor(); return; }
+  const i = state.dictionary.indexOf(entry);
+  if (i === -1) return;
+  state.dictionary = state.dictionary.filter((_, idx) => idx !== i);
+  saveDictionary();
+  renderDictionary();
+  setStatus(`Entry removed — ${entry.typed}.`);
+  refocusEditor();
+}
+
+// Close the popover on any window scroll or resize (SPEC D10). Capture phase
+// catches the editor scroller. Outside-click dismisses too, except clicks
+// inside the menu (the buttons act inside it).
+window.addEventListener('scroll', () => { if (menuEl) closeMenu(); }, true);
+window.addEventListener('resize', () => { if (menuEl) closeMenu(); });
+window.addEventListener(
+  'pointerdown',
+  (e) => { if (menuEl && !menuEl.contains(e.target)) closeMenu(); },
+  true,
+);
+
+// ---------- Left-panel item menu ----------
+// Sibling to the v0.4 editor menu: left-panel rows (scene/plot/character)
+// and dictionary rows open a one-item Remove menu from a right-click. Same
+// popover idiom (.menu/.menu-item classes, shared position-clamp helper,
+// built per open, destroyed on close) but nothing editor-specific: no
+// selection, no refocus. Pointer-only — no keyboard path, no shortcut.
+
+let itemMenuEl = null;  // the open item menu element, or null
+
+function closeItemMenu() {
+  if (!itemMenuEl) return;
+  window.removeEventListener('keydown', onItemMenuEscape, true);
+  itemMenuEl.remove();
+  itemMenuEl = null;
+}
+
+function onItemMenuEscape(e) {
+  if (!itemMenuEl || e.key !== 'Escape') return;
+  e.stopImmediatePropagation();
+  closeItemMenu();
+}
+
+// One popover at a time: opening the item menu closes any v0.4 editor menu
+// (and any open item menu). The window-level pointerdown listener catches
+// anything the editor menu would have caught — it is separate so the
+// editor's v0.4 handlers stay untouched.
+function openItemMenu(event, { label, disabled, onRemove }) {
+  closeMenu();
+  closeItemMenu();
+
+  const menu = document.createElement('div');
+  menu.className = 'menu';
+  menu.setAttribute('role', 'menu');
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'menu-item';
+  btn.setAttribute('role', 'menuitem');
+  btn.textContent = label;
+  btn.disabled = disabled === true;
+  btn.addEventListener('click', () => {
+    closeItemMenu();
+    onRemove();
+  });
+  menu.append(btn);
+
+  positionMenu(menu, event.clientX, event.clientY);
+  window.addEventListener('keydown', onItemMenuEscape, true);
+  itemMenuEl = menu;
+}
+
+window.addEventListener('scroll', () => { if (itemMenuEl) closeItemMenu(); }, true);
+window.addEventListener('resize', () => { if (itemMenuEl ) closeItemMenu(); });
+window.addEventListener(
+  'pointerdown',
+  (e) => { if (itemMenuEl && !itemMenuEl.contains(e.target)) closeItemMenu(); },
+  true,
+);
+
 // ---------- Helpers ----------
 
 function countWords(text) {
@@ -722,6 +1781,7 @@ document.addEventListener('keydown', (e) => {
     else if (e.key === '3') { goToView('compile'); return; }
   }
   if (e.key === 'Escape' && !editable) {
+    if (state.panelPickerOpen) { state.panelPickerOpen = false; renderPanel(); return; }
     if (state.addPrompt) { cancelAdd(state.addPrompt); return; }
     if (state.view !== 'corkboard') goToView('corkboard');
   }
@@ -730,10 +1790,15 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('resize', () => { /* unsaved input survives; nothing to reset */ });
 
 async function boot() {
+  state.dictionary = loadDictionary();
+  document.getElementById('import-dictionary')?.addEventListener('click', importFromVault);
+  renderDictionary(); // dictionary rail does not depend on the project model
   try {
     state.project = await getProject();
     renderBinder();
     renderCorkboard();
+    renderPanel();
+    renderWordTarget();
     setStatus('Ready.');
   } catch (err) {
     setStatus(`Failed to load project: ${err.message}`);

@@ -5,6 +5,332 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- Two spec tickets APPROVED by the owner (2026-12-13; no code yet, each
+  its own session), with live gate files created as companions:
+  `TICKET-left-panel-delete-menu.md` + `GATE_left-panel-delete-menu.md`
+  (no × affordance in the left panel; delete moves to a right-click menu
+  running the identical confirm + delete flow) and
+  `TICKET-corkboard-reorder.md` + `GATE_corkboard-reorder.md`
+  (single-column, full-width, 190px cards + drag-to-reorder committed to
+  the manifest `longform.scenes` order, mtime-guarded; rail re-renders
+  automatically from manifest order).
+
+### Changed
+
+- Book word total + persisted target (v0.9, 2026-12-13,
+  `TICKET-book-total.md` + `GATE_book-total.md`): the topbar gains a pill
+  between the title and the views nav — `2,431 words` with no target,
+  `2,431 / 50,000 words` with one; an honest partial total even when scenes
+  are missing (missing scenes count 0; the missing state stays visible on the
+  corkboard). Pill opens an inline number input: Enter commits, Escape
+  cancels, blank/0 clears; the input keeps its draft on inline validation
+  errors (fractional or out-of-range values are rejected with an inline
+  message before any write). When no target is set, a small "Set target"
+  affordance sits next to the total (owner decision Q3, option B). Target is
+  persisted as a `wordTarget` key in the manifest's `longform:` block — new
+  write path: `editWordTarget` (pure byte-surgery; inserts missing key,
+  replaces in place, or removes the line on clear, preserving every other
+  byte including line endings; >1 key → refuse) + `setWordTarget`
+  (`server/project.js`; mtime preflight before any write, atomic
+  temp+fsync+rename, no-op → `changed: false`) behind the new
+  `PUT /api/project/word-target` route (200 `{ ok, changed, wordTarget }` /
+  400 bad-target, expected-mtime-required, bad-request / 409 stale-mtime /
+  500). `readManifest` now parses `wordTarget` (first match; absent or
+  invalid → null) and `buildProject` returns `totalWords` (sum of scene
+  word counts, missing = 0) + `wordTarget`. On success `refreshProject()`
+  re-renders the pill from manifest state (no client-side cache); on 409 the
+  status-bar notice + "Reload from disk" button keep the pre-write pill
+  (no partial update). 18 new tests in `test/word-target.test.js` (unit:
+  replace/insert/clear/unchanged/invalid/byte-preservation incl. CRLF;
+  API: 200 changed / 200 changed:false / 400 / 409 / clear); 172/172 pass.
+  Browser QA on a throwaway fixture (never the real vault): light + dark pill
+  render, set/unchanged/Escape/invalid flows, stale-mtime path (external edit
+  → 409 → notice → reload → pill reflects the external change), clear flow
+  (pill back to total + Set target; manifest byte-diffed), missing-scene
+  honesty (Confrontation deleted → total drops by its word count, card still
+  shows "0 words · missing"); 0 JS errors (1 expected 409 resource log).
+  **Owner review gate is OPEN — not declared done until the owner signs off.**
+
+- Corkboard — full-width single-column cards + drag-to-reorder (2026-12-13,
+  `TICKET-corkboard-reorder.md` + `GATE_corkboard-reorder.md`): the corkboard
+  renders one scene per line, full width of the middle panel
+  (`.corkboard-grid` is `1fr`; every other card rule — `min-height: 190px`,
+  typography, status pill, body clamp, meta, Open-in-editor — unchanged).
+  Each card gains an explicit drag grip (44px tall, ≥24px wide, leading edge);
+  the card body and buttons are unchanged and never the drag target. Native
+  HTML5 DnD, no library. A dragged scene takes the dropped-on card's position —
+  before when the pointer is in the target's top half, after in the bottom half
+  (owner decision 2026-12-13) — with a 3px insertion-bar indicator. The drop
+  commits to the manifest through one new surgical write path:
+  `editScenesListOrder` (pure byte-surgery on the scenes-list item lines only;
+  permutation-checked case-insensitively; blank lines kept in place; every
+  other byte untouched) + `reorderScenes` (`server/project.js`; mtime preflight
+  before any write; atomic temp+fsync+rename; no-op → `changed: false`) behind
+  the new `PUT /api/scenes/order` route (200 `{ ok, changed }` / 409 stale-mtime
+  / 400 bad-order, expected-mtime-required, bad-request). On success
+  `refreshProject()` re-renders corkboard AND rail from manifest order — no
+  client-side order cache. On 409: status-bar notice + a "Reload from disk"
+  button above the corkboard, pre-write order kept, no silent overwrite or
+  partial render. Drags are disabled while a write is in flight
+  (`state.reordering`; grips disable live and `dragstart` is refused). Missing
+  scenes stay in the order and are draggable. Rail items are unchanged
+  (corkboard-only; no rail dragging). New `test/reorder.test.js`: 13 unit tests
+  (first/middle/last moves, no-op, original-bytes emission, blank lines,
+  duplicates, bad permutation, unknown/duplicate/missing entries, malformed
+  order, missing block) + 7 API round-trip tests (200 changed:true with
+  fixture byte-diff, 200 changed:false, 409, 400s). `npm test` 154/154.
+  Browser QA on a throwaway /tmp fixture (never the real vault; server stopped
+  after the pass): light + dark screenshots + DOM geometry (full-width cards,
+  190px min-height, 34×44 grip on the leading edge), two live drags verified
+  against the manifest on disk + rail re-render + reload persistence
+  (Tír na nÓg → after Imbolc; Confrontation — missing — → after Birth of a
+  Flame), 409 path verified with an mtime bump (notice + pre-write order kept +
+  reload clears it), Open-in-editor still opens the editor. Owner sign-off
+  received 2026-12-13 — owner (live session): "Reorder works as I would
+  expect, survives a reload, and syncs properly with the rail." Owner box +
+  every behavior box checked in `GATE_corkboard-reorder.md` (including the
+  in-flight drag-disable box, live-verified via a delayed PUT route).
+
+- Left panel — delete via right-click menu (2026-12-13, `TICKET-left-panel-delete-menu.md`): the
+  per-row × (`remove-btn`) is gone from every left-panel row (scene / plot / character /
+  dictionary). Right-clicking a row opens a one-item popover —
+  "Remove <kind> — <title>" — that runs the byte-identical destructive flow the × did
+  (native exact-consequence `window.confirm` — including the unsaved-changes clause when the
+  open item is the one being deleted — → `deleteItem` → `refreshProject()` → status line).
+  Frontend only (`web/app.js` + `web/style.css`); `web/index.html` untouched. New
+  `openItemMenu`/`closeItemMenu` sibling popover reusing the v0.4 `.menu`/`.menu-item` CSS
+  idiom (own open/close lifecycle, own Escape handler, one popover at a time; closes on
+  outside pointer-down / Escape / scroll / resize; pointer-only, no keyboard path). The
+  editor's v0.4 menu is untouched (no changes to `openMenu`, `format.js`, or its contextmenu
+  path). `npm run check` 133/133. Browser QA on a fresh /tmp fixture (never the real vault):
+  light + dark screenshots, DOM checks (no ×, `role="menu"`, one popover), byte-for-byte
+  dialog text for scene/plot/character/dictionary + unsaved-changes clause, cancel + failure
+  (refused delete → same status-bar error, row kept) + missing-file row + keyboard focus/Enter;
+  0 JS errors (1 expected 400 resource log from the deliberately refused delete).
+  Owner sign-off received 2026-12-13 — owner reviewed the flow live and was satisfied;
+  the owner-review gate box is checked.
+
+- Spec fold (2026-12-13) (2026-12-13): the six per-feature specs moved from the repo root
+  to `archive/specs/` as frozen history (one-line archive header each;
+  interior cross-references kept same-dir). Every design decision and
+  rejected alternative from those specs now lives in `ARCHITECTURE.md` —
+  new **Product decisions** section (v0.1 constraints/non-goals, v0.2 rail
+  rules, v0.3 dictionary rules, v0.4 menu rules, v0.5 tag rules, v0.6
+  panel) plus a new **Right-hand panel (v0.6)** section (the panel had
+  never been in ARCHITECTURE). `GATE_*.md` files kept as the live gates;
+  `TICKET-*.md` kept for deferred work; references updated in code
+  comments, gates, tickets, discovery notes, README, CLAUDE.md, HANDOFF.md.
+  No code changed; no rebuild.
+
+### Added
+
+- Owner gates SIGNED OFF 2026-12-13: the studio is declared complete modulo
+  deferred work. Owner sign-off covers: A5–A7 write proof + the write-proof/UX
+  spec gates + real-vault Phase 7 (`GATE.md`), edit-mode rail + add/remove flow
+  (`GATE_panel-characters.md`), right-click menu + `<u>`/`~~` render confirm
+  (`GATE_right-click-menu.md`), tag rendering confirm + deferred-items parked
+  (`GATE_tags.md`) — every box checked in each gate file. Agent did NOT re-perform
+  real-vault writes this session; the boxes record the owner's decision.
+
+- Right panel — inline add/remove for characters in scene (2026-12-13): the
+  characters-in-scene section of the right-hand panel now edits the frontmatter
+  `characters:` block surgical-write-only. Server: `readCharactersBlock`
+  (shared reader, absent/garbled/ok modes — the write path re-examines raw
+  bytes and refuses garbled blocks on both add and remove) +
+  `editCharactersList` (surgical line edits, line-ending preservation,
+  byte-identical elsewhere; no-op → `changed: false`) + `writeNote` accepts
+  `characters` (characters block edited first on the original frontmatter,
+  scalar edits applied after) + `validateCharacterName`/`normalizeEntry` +
+  `parseCharactersList` re-based on the shared reader. `PUT /api/note`
+  accepts `characters: { add | remove }` (400 on unknown keys, add names not
+  matching existing character notes, or no `characters:` keys; 409 stale
+  mtime; 404 note missing). Frontend: in-scene affordance only when
+  `activeScene()` is non-null — corkboard/editor/note views render it,
+  compile view + corkboard-with-no-scene keep the honest empty state,
+  missing scenes render the missing state, garbled blocks render a read-only
+  note with no affordance. `+ Add character` opens an inline picker (rail
+  add-prompt pattern) listing only existing character notes not already in
+  the scene (case-insensitive) — no free text, no character creation, no
+  reordering. Per-row × remove (missing rows removable, independently
+  enabled, never a nav target, × stops propagation). Add inserts the block
+  at the end of the frontmatter when the scene has none. 409 stale-mtime →
+  inline notice with `Reload from disk` action, no silent overwrite, no
+  partial writes; `refreshProject()` re-fetches the model (no restart).
+  133/133 tests pass (unit + API integration incl. changed:true / 409 /
+  400 path-escape / fixture diff / absent-block insert / CRLF / no-op).
+  Browser QA on a temp fixture (never the real vault): add (existing block),
+  absent-block insert (Imbolc), remove (including a missing row), the
+  missing-scene + garbled-block read-only states, note-view click-through,
+  stale-mtime notice + reload + retry, compile-view empty state — 0 console
+  errors on normal paths (409/404 only in negative tests). Owner review
+  SIGNED OFF (2026-12-13): owner reviewed the add/remove flow live and was
+  satisfied; owner review box in `GATE_panel-characters.md` checked.
+
+
+- Right-hand panel owner review SIGNED OFF (2026-12-12): owner confirmed the
+  panel renders the characters-in-scene section live and knows how to add
+  characters (frontmatter `characters:` block list + server restart). Owner
+  review box in `GATE_right-panel.md` checked; HANDOFF.md updated. Remaining
+  open gates are unchanged (v0.1 write-proof/UX, v0.2 edit-mode rail,
+  v0.4 right-click-menu, v0.5 tags, right-click-menu + right-panel edit
+  affordance deferred).
+
+- Default-server restart automation (2026-12-12): `scripts/restart-server.js`
+  — one command restarts the default :4599 server. It finds the listener on
+  the port, kills only a process whose command line is `node …/server/index.js`
+  (browser tabs and anything else on the port are never touched), waits for it
+  to exit (SIGTERM only, 5s cap, no SIGKILL), starts a fresh detached server
+  (logs to /tmp/studio-server.log), and verifies `GET /api/project` returns a
+  non-empty scenes list (10s cap). `DISCOVERY_restart-server.md` records the
+  invariants. New project rule: restart the default server via this script —
+  never by hand — at session end and at owner-gate time (CLAUDE.md, HANDOFF.md).
+  Verified on scratch ports: SIGTERM→fresh→ready (4613) end to end; a
+  non-studio listener on the port is refused with exit 1 and left alone.
+
+- QA fixtures declaration-driven (2026-12-13): `scripts/qa-server.js` no longer
+  carries a closed `TEMPLATES` map or static fixture files — `--fixture NAME`
+  loads a small in-repo declaration from `scripts/fixtures/<name>.json`
+  (`{ description?, files: [{ path, content }] }`, overwrite/create inside the
+  fixture's project dir; paths validated to stay inside `Winter's Fire/`;
+  unknown top-level/file keys and malformed declarations fail loudly with
+  cleanup of the throwaway fixture). `scripts/fixtures/tags.json` (migrated
+  byte-identical from the old `tags/` static files) and `scripts/fixtures/panel.json`
+  (new: Portent declares `characters: [Áine Ó Faoláin, Ulf, Nobody]` —
+  two resolvable + one unresolvable name — with Imbolc left as the source
+  vault's no-field scene). Verified end to end: `start --fixture` → real
+  server serves the fixture (Portent resolves 2 + 1 missing; Imbolc `[]`),
+  `stop` stops the recorded PID, unknown/malformed fixtures fail with exit 2.
+  Pre-existing `/tmp` fixture dirs from the tags session left untouched.
+
+- Right-hand panel (2026-12-13, read-only): the aside panel (D1–D8, spec approved
+  2026-12-13) renders in all four views, tracks the active scene (view-driven:
+  editor → scenePath, note → notePath, corkboard → binder path, compile →
+  empty state), and never writes the vault. Server: `readNote` returns the raw
+  `frontmatterText`; `project.js` gains `parseCharactersList` (surgical
+  block-list reader — absent/scalar/inline/non-block shapes → `[]`) +
+  `resolveCharacterEntry` (basename, case-insensitive, first match, `.md`
+  tolerated, missing → `{ title, missing: true }`); `sceneModel` gains resolved
+  `characters: [...]`; `buildProject` resolves the list before scenes (missing
+  scene files → `characters: []`). Frontend: third `<aside class="panel">` in
+  `.layout` (300px, ≤900px stack `binder 40vh / stage flex / panel 30vh`,
+  `.panel` + `.panel-section`/`-list`/`-row`/`-missing-tag` styles);
+  `renderPanel()` + `activeScene()`; empty states are honest ("Open a scene to
+  see who is in it." / "No characters recorded for this scene yet."); rows
+  click → read-only note view; missing rows are disabled + tagged "missing".
+  No studio-side `characters:` editing in v1 — add/remove is a later ticket.
+  QA (temp fixture, port 50145): desktop screenshots of the editor view
+  (Portent → Áine/Ulf/Nobody + MISSING tag) and corkboard with Portent active;
+  mobile (700px) stack; compile view honest empty state; note view of a scene
+  via wikilink (Imbolc); binder→editor→corkboard re-render; panel re-render on
+  navigation; console: 0 errors. 116/116 tests pass. Owner review SIGNED OFF
+  2026-12-12 (see GATE_right-panel.md).
+
+- Session-review fixes (2026-12-13, owner-approved): CLAUDE.md gains a
+  "Browser QA" section (load/follow the browser-qa skill, describe before
+  first call, tool-specific requirements, snapshot discipline, file-based
+  results, PID/port-only teardown, verify real state) and a "Read scope"
+  section (no full-file re-reads after compaction); the global
+  `~/.pi/skills/browser-qa/SKILL.md` drops its stale project-specific
+  block (NEON SIEGE / RUSTHAVEN / port 5180) and stays project-neutral.
+
+- QA tooling (2026-12-13): `scripts/qa-server.js` (`start` / `status` /
+  `stop`) — fresh throwaway fixture in /tmp from the vault's Winter's Fire/
+  (never the real vault), spawns the real server on VAULT/PORT (default 4612,
+  `--port`), polls `/api/project` for 200, writes a meta file with pid/port/
+  fixture/rm-flag, stops only the recorded PID after `SIGTERM`, cleans stale
+  meta, never touches the default :4599 server or anything else. Fixtures are
+  kept by default after stop (owner-reviewable); `--rm` removes them.
+  `scripts/fixtures/tags/` — the two invented v0.5 tag-fixture files
+  (`Portent.md`, `Tags Fixture.md`); `--template tags` copies them into the
+  fresh fixture (overwrite Portent.md, add Tags Fixture.md). No per-feature
+  generators — add a template per feature if that grows. `npm run check` —
+  `npm test` + `node --check web/markdown.js` (exit 0; 104/104).
+
+- Obsidian-style tags (v0.5): `#tag` chips now render in the read-only
+  views (note view + compile view — both come through `renderMarkdown`).
+  `web/markdown.js` gains `isTagChar(ch)` + `tagPass(s)` — a manual
+  left-to-right scanner (not a regex), placed last in `inline()` after the
+  escape/wiki-link/`<u>`/strikethrough/bold/italic steps. OFM §7.6 exact
+  rules: tag = `#` + ≥1 tag char (Unicode letters/marks/numbers, `_`, `-`,
+  `/`, non-ASCII symbols) with ≥1 non-digit; runs to the first non-tag
+  char; opens at inline start, after whitespace, after a just-emitted tag,
+  or after `>` of an emitted wrapper (`<u>`/`<del>`/`<strong>`/`<em>` — the
+  one deliberate extension beyond OFM). `abc#def` and `#1984` are literals;
+  `#Bob#Alice` is two chips; `#notheading` stays a paragraph; `/` is a
+  hierarchy separator (one chip); case preserved. `<span class="tag"
+  data-tag="<name>">#<name></span>` — no href, no pointer, no click handler.
+  Fenced code blocks never reach `inline()`; tags inside wiki links never
+  fire (anchor markup masked inside the scan); emphasis/strikethrough/
+  underline compose (`~~#tag~~` → `<del><span class="tag"…>` etc.).
+  `web/style.css` gains one rule, `.manuscript .tag` — small accent-colored
+  pill on `--surface-2` with a hairline border, both light and dark. No
+  editor changes, no `data-tag` handling, no storage/index — `data-tag` is
+  inert metadata for the deferred `TICKET-tag-interaction.md`. 19 new unit
+  tests in `test/markdown.test.js`; 104/104 tests pass; browser QA against a
+  temp fixture (`/tmp/studio-fixture-tags`) — compile view 19 chips (h2/li/
+  blockquote compositions verified), note view 8 chips via a `[[Tags Fixture]]`
+  wikilink click; light/dark both render; console clean. Owner review SIGNED
+  OFF 2026-12-13: owner reviewed the chips, confirmed the rendering matches
+  Obsidian, and confirmed the deferred items (tag interaction, index/collection)
+  are parked (owner's message of 2026-12-13); owner review boxes in
+  `GATE_tags.md` checked.
+
+- Right-click text menu (v0.4): right-click in the editor opens a transient
+  menu with four Markdown formatting toggles — Bold `**`, Italic `*`,
+  Underline `<u>`, Strikethrough `~~` — plus **Add to dictionary** and
+  **Remove from dictionary**. `web/format.js` is the pure logic module
+  (`toggleWrap`, `isWrapped`, `tokenAt`) — raw-edge toggle semantics (a
+  selection wrapped in a different marker is not parsed; toggling another
+  marker removes the outer pair exactly as it appears and inserts the new
+  one), one source of truth for the ✓ marker. `web/editor.js` exposes
+  `getSelectionInfo()` (selection state + target word — selected text
+  whitespace-collapsed, else the token to the left of a boundary caret) and
+  `wrapSelection()` (one dispatch, one undo step, no key event so the
+  autocorrect handler never fires). `web/app.js` owns the popover: shell
+  chrome (`role="menu"`, built per open, destroyed on close), ✓ marker at
+  open time, disabled-not-hidden items, add-spelling prompt with inline
+  validation (Enter=Add, Escape=Cancel, maxLength 80), duplicate adds show
+  "Already in dictionary." and close, exact-consequence remove confirm.
+  Menu reuses the same `story-studio.dictionary` key and the same
+  `loadDictionary`/`saveDictionary`/`renderDictionary` path as the rail.
+  `web/markdown.js` gains the `<u>` unescape (before the wiki-link
+  placeholder pass) and `~~` strikethrough with wiki-link placeholder
+  protection — the only renderer change. No keyboard shortcuts, no
+  arrow-key navigation, no rail re-home, no autocorrect/paste/save/guard
+  changes. 85/85 tests pass (16 format + 8 markdown new); bundle rebuilt.
+  Owner review SIGNED OFF 2026-12-13: owner reviewed the menu behavior live and
+  confirmed the `<u>` + `~~` tags render in the note view, compile view, and
+  Obsidian (owner's message of 2026-12-13); owner review boxes in
+  `GATE_right-click-menu.md` checked.
+
+- Dictionary autocorrect (v0.3): the editor now live-fires corrections as the
+  owner types. `web/editor.js` (rewrite) mounts a thin shell over CodeMirror
+  and, on any boundary character (Space, Enter, punctuation, brackets, quotes,
+  emphasis, apostrophes, hyphens — any non-letter/number key) while enabled,
+  reads the session-scoped dictionary via a getter, matches the word run
+  before the caret via `matchAt`, and dispatches one transaction replacing
+  the matched range with the entry's canonical spelling + the boundary
+  character (or `spelling + '\n'` for Enter). Modifier keys and IME input
+  are ignored; the correction is a no-op when the raw matched text already
+  equals the spelling (D8). An "Autocorrect" checkbox in the editor toolbar
+  toggles firing on/off (default on, session-scoped — never persisted); the
+  editor never re-inits on toggle. `web/app.js` wires the toolbar toggle and
+  the localStorage-backed `state.dictionary`. `web/style.css` adds
+  `.autocorrect-toggle`. Bundle rebuilt (`web/bundle.js`, gitignored). 61/61
+  tests pass.
+
+- Dictionary rail UI + persistence: `web/index.html` gains a Dictionary
+  section in the binder; `web/app.js` gains `loadDictionary()` (normalized,
+  deduped, corrupt-safe read of `story-studio.dictionary`),
+  `saveDictionary()` (try/catch — private mode keeps entries in memory),
+  `renderDictionary()` (one row per entry, typed → em-arrow → spelling +
+  remove ×), inline typed+spelling add prompt (Enter=Add, Escape=Cancel,
+  inline duplicate/validation errors), exact-consequence remove via
+  `window.confirm`, and a vault-scan import button seeded via `seedEntries`.
+  Entries persist under one localStorage key; never written to the vault.
+
 ### Fixed
 
 - Unsaved-changes guard: `state.dirty` is no longer cleared before a remove
@@ -55,7 +381,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
   then manifest entry (owner-confirmed). Manifest-entry removal failure
   surfaces as a partial success with an honest warning.
 - The real vault is never touched by tests; QA runs against a temp copy.
-- Owner-review gates (edit-mode rail, add/remove flow) stay open.
+- Owner-review gates (edit-mode rail, add/remove flow) — edit-mode rail
+  signed off 2026-12-13; add/remove flow signed off 2026-12-13.
 
 ## [0.1.0] — 2026-12-10
 
@@ -80,7 +407,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Notes
 
-- Write guarantee is not yet owner-reviewed (A5–A7).
+- Write guarantee owner-reviewed 2026-12-13 (A5–A7 + Phase 7; studio may
+  write to the real vault — see `GATE.md`).
 - Editor is bundled by esbuild into `web/bundle.js` (gitignored).
 - No AI coach, no plugins, no multiplayer, no other projects, no DOCX/EPUB
   export, no scene reordering, no snapshots.

@@ -1,3 +1,7 @@
+> **Archived historical spec (2026-12-13).** The durable decisions and
+> behavior from this spec live in `ARCHITECTURE.md` (product decisions +
+> per-version sections). Treat this file as history, not current state.
+
 # SPEC: Story Studio v0.1.0
 
 Status: draft, awaits owner review. This spec is a living doc until the plan
