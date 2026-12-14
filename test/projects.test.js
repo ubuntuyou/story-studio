@@ -1,0 +1,247 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn } from 'node:child_process';
+import net from 'node:net';
+import {
+  sanitizeTitle,
+  parseLongformTitle,
+  listManifests,
+  findManifest,
+  resolveProject,
+  createProject,
+  browseDir,
+  manifestSeed,
+} from '../server/projects.js';
+
+function tempParent() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'studio-projects-'));
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.listen(0, '127.0.0.1', () => {
+      const p = srv.address().port;
+      srv.close(() => resolve(p));
+    });
+    srv.on('error', reject);
+  });
+}
+
+async function withServer(t, fn) {
+  const loc = tempParent();
+  const port = await freePort();
+  const child = spawn(process.execPath, ['server/index.js'], {
+    env: { ...process.env, VAULT: loc, PORT: String(port) },
+    stdio: 'ignore',
+  });
+  t.after(() => { child.kill('SIGTERM'); fs.rmSync(loc, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${port}`;
+  const deadline = Date.now() + 8000;
+  for (;;) {
+    try {
+      const res = await fetch(`${base}/api/config`);
+      if (res.ok) break;
+    } catch {}
+    if (Date.now() > deadline) throw new Error('server did not start');
+    await new Promise(r => setTimeout(r, 100));
+  }
+  await fn({ base, loc });
+}
+
+// ---- sanitizeTitle (unit) ----
+
+test('sanitizeTitle: same contract as item titles', () => {
+  assert.ok(sanitizeTitle('My Project').ok);
+  assert.equal(sanitizeTitle('').ok, false);
+  assert.equal(sanitizeTitle(undefined).ok, false);
+  assert.equal(sanitizeTitle('a'.repeat(81)).ok, false);
+  assert.equal(sanitizeTitle('bad/name').ok, false);
+  assert.equal(sanitizeTitle('trailingDot.').ok, false);
+});
+
+// ---- parseLongformTitle (unit) ----
+
+test('parseLongformTitle: quoted and unquoted values', () => {
+  assert.equal(parseLongformTitle('---\nlongform:\n  title: "My Novel"\n  scenes:\n---'), 'My Novel');
+  assert.equal(parseLongformTitle('---\nlongform:\n  title: Plain Title\n---'), 'Plain Title');
+  assert.equal(parseLongformTitle('---\nlongform:\n  scenes:\n    - A\n---'), null);
+  assert.equal(parseLongformTitle('no frontmatter at all'), null);
+});
+
+// ---- listManifests / findManifest (unit) ----
+
+test('listManifests: finds the single root manifest; ignores non-md, subfolder files', () => {
+  const dir = tempParent();
+  fs.writeFileSync(path.join(dir, 'Book Manuscript.md'), '---\nlongform:\n  scenes:\n    - A\n---\n');
+  fs.writeFileSync(path.join(dir, 'notes.txt'), 'not a manifest');
+  fs.writeFileSync(path.join(dir, 'plain.md'), 'no frontmatter here');
+  fs.mkdirSync(path.join(dir, 'Plot'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Plot', 'Book.md'), '---\nlongform:\n  scenes:\n    - A\n---\n');
+  const found = listManifests(dir);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].name, 'Book Manuscript.md');
+});
+
+test('findManifest: throws honestly on 0 and multiple manifests', () => {
+  const dir = tempParent();
+  assert.throws(() => findManifest(dir), /no root \*\.md/i);
+  fs.writeFileSync(path.join(dir, 'A.md'), '---\nlongform:\n  scenes:\n---\n');
+  fs.writeFileSync(path.join(dir, 'B.md'), '---\nlongform:\n  scenes:\n---\n');
+  assert.throws(() => findManifest(dir), /expected exactly one/i);
+});
+
+// ---- resolveProject (unit) ----
+
+test('resolveProject: happy path carries dir, manifest, title', () => {
+  const parent = tempParent();
+  const project = path.join(parent, 'My Project');
+  fs.mkdirSync(project);
+  fs.writeFileSync(path.join(project, 'My Project Manuscript.md'), '---\nlongform:\n  title: "My Project"\n  scenes:\n---\n');
+  const r = resolveProject(project);
+  assert.equal(r.ok, true);
+  assert.equal(r.title, 'My Project');
+  assert.equal(r.manifestName, 'My Project Manuscript.md');
+});
+
+test('resolveProject: honest failures for bad path, relative path, no manifest', () => {
+  assert.equal(resolveProject('').ok, false);
+  assert.equal(resolveProject('relative/path').ok, false);
+  assert.equal(resolveProject('/nonexistent/definitely-not').ok, false);
+  const parent = tempParent();
+  const plain = path.join(parent, 'plain');
+  fs.mkdirSync(plain);
+  assert.equal(resolveProject(plain).ok, false);
+});
+
+// ---- createProject (unit) ----
+
+test('createProject: full scaffold — exclusive create, parseable manifest', () => {
+  const parent = tempParent();
+  const r = createProject({ title: 'My Project', location: parent });
+  assert.equal(r.ok, true);
+  const dir = path.join(parent, 'My Project');
+  assert.equal(r.dir, fs.realpathSync(dir));
+  assert.ok(fs.existsSync(path.join(dir, 'My Project Manuscript.md')));
+  assert.ok(fs.existsSync(path.join(dir, 'Plot', 'My Project.md')));
+  assert.ok(fs.statSync(path.join(dir, 'Characters')).isDirectory());
+  assert.ok(fs.statSync(path.join(dir, 'Beats')).isDirectory());
+  const fm = fs.readFileSync(path.join(dir, 'My Project Manuscript.md'), 'utf8');
+  assert.match(fm, /scenes:\n---/);
+  assert.equal(parseLongformTitle(fm), 'My Project');
+});
+
+test('createProject: refuses collision without overwriting', () => {
+  const parent = tempParent();
+  const r1 = createProject({ title: 'My Project', location: parent });
+  assert.equal(r1.ok, true);
+  const manifestAbs = path.join(parent, 'My Project', 'My Project Manuscript.md');
+  fs.writeFileSync(manifestAbs, 'custom content\n');
+  const r2 = createProject({ title: 'My Project', location: parent });
+  assert.equal(r2.ok, false);
+  assert.equal(r2.reason, 'collision');
+  assert.equal(fs.readFileSync(manifestAbs, 'utf8'), 'custom content\n');
+});
+
+test('createProject: invalid title and invalid location refused', () => {
+  const parent = tempParent();
+  assert.equal(createProject({ title: 'bad/title', location: parent }).reason, 'invalid-title');
+  assert.equal(createProject({ title: 'Ok', location: 'relative' }).reason, 'invalid-location');
+  assert.equal(createProject({ title: 'Ok', location: path.join(parent, 'nope') }).reason, 'invalid-location');
+});
+
+test('createProject: default location used when none given', () => {
+  const parent = tempParent();
+  const r = createProject({ title: 'Default Place', defaultLocation: parent });
+  assert.equal(r.ok, true);
+  assert.equal(r.dir, path.join(fs.realpathSync(parent), 'Default Place'));
+});
+
+// ---- browseDir (unit) ----
+
+test('browseDir: lists immediate child dirs only, sorted, hidden skipped', () => {
+  const parent = tempParent();
+  fs.mkdirSync(path.join(parent, 'Beta'));
+  fs.mkdirSync(path.join(parent, 'Alpha'));
+  fs.mkdirSync(path.join(parent, '.hidden'));
+  fs.writeFileSync(path.join(parent, 'a-file.txt'), 'x');
+  const r = browseDir(parent);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.entries.map(e => e.name), ['Alpha', 'Beta']);
+  assert.equal(r.parent, path.dirname(fs.realpathSync(parent)));
+});
+
+test('browseDir: honest refusals', () => {
+  assert.equal(browseDir(null).ok, false);
+  assert.equal(browseDir('relative/path').ok, false);
+  const parent = tempParent();
+  assert.equal(browseDir(path.join(parent, 'missing')).ok, false);
+  fs.writeFileSync(path.join(parent, 'file.txt'), 'x');
+  assert.equal(browseDir(path.join(parent, 'file.txt')).ok, false);
+});
+
+// ---- API round-trip (spawned server) ----
+
+test('API: config carries the default location', async (t) => {
+  await withServer(t, async ({ base, loc }) => {
+    const res = await fetch(`${base}/api/config`);
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.defaultLocation, loc);
+  });
+});
+
+test('API: create + open round trip; collision refused', async (t) => {
+  await withServer(t, async ({ base, loc }) => {
+    const createRes = await fetch(`${base}/api/projects`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'New Novel', location: loc }),
+    });
+    assert.equal(createRes.status, 201);
+    const created = await createRes.json();
+    assert.equal(created.ok, true);
+    assert.ok(created.title === 'New Novel');
+    const openRes = await fetch(`${base}/api/projects/open?path=${encodeURIComponent(created.dir)}`);
+    assert.equal(openRes.status, 200);
+    const opened = await openRes.json();
+    assert.equal(opened.ok, true);
+    assert.equal(opened.title, 'New Novel');
+
+    const collision = await fetch(`${base}/api/projects`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'New Novel', location: loc }),
+    });
+    assert.equal(collision.status, 409);
+  });
+});
+
+test('API: open refuses unknown/invalid project folders honestly', async (t) => {
+  await withServer(t, async ({ base, loc }) => {
+    const missing = await fetch(`${base}/api/projects/open?path=${encodeURIComponent(path.join(loc, 'nope'))}`);
+    assert.equal(missing.status, 400);
+    // plain folder without manifest
+    fs.mkdirSync(path.join(loc, 'plain'));
+    const noManifest = await fetch(`${base}/api/projects/open?path=${encodeURIComponent(path.join(loc, 'plain'))}`);
+    assert.equal(noManifest.status, 400);
+    const body = await noManifest.json();
+    assert.match(body.error, /not a project/i);
+  });
+});
+
+test('API: browse lists child directories only', async (t) => {
+  await withServer(t, async ({ base, loc }) => {
+    fs.mkdirSync(path.join(loc, 'Alpha'));
+    fs.mkdirSync(path.join(loc, 'Beta'));
+    fs.writeFileSync(path.join(loc, 'a-file.txt'), 'x');
+    const res = await fetch(`${base}/api/projects/browse?path=${encodeURIComponent(loc)}`);
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.current, fs.realpathSync(loc));
+    assert.deepEqual(json.entries.map(e => e.name), ['Alpha', 'Beta']);
+  });
+});

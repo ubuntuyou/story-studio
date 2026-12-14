@@ -10,8 +10,9 @@ Obsidian vault at `~/Obsidian/My Vault` — never copies it.
 
 ## Ground rules
 
-- **Nothing outside `vault.js` imports `fs`.** All filesystem access lives in
-  `server/vault.js`. Everything else calls its exported functions.
+- **Nothing outside `vault.js` and `projects.js` imports `fs`.** `vault.js` covers
+  note/manifest file operations; `projects.js` covers project lifecycle (resolve,
+  scaffold, browse). Everything else calls their exported functions.
 - **Surgical writes only.** A save edits only the target region. Never
   re-serialize frontmatter. Keep unknown fields and their order byte-for-byte.
 - **The real vault is the owner's source of truth.** Never clobber bytes. Never

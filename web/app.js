@@ -6,7 +6,7 @@
  * per-section add affordances, right-click remove menu, empty states.
  * Nothing here talks to the filesystem; everything goes through api.js.
  */
-import { getProject, getNote, saveNote, getManuscript, createItem, deleteItem, setSceneCharacters, reorderScenes, setWordTarget } from './api.js';
+import { getProject, getNote, saveNote, getManuscript, createItem, deleteItem, setSceneCharacters, reorderScenes, setWordTarget, setDailyTarget, createSnapshot, listSnapshots, getSnapshot, restoreSnapshot, setProjectPath, getConfig, openProject, browseDirectories, createProject } from './api.js';
 import { normalizeEntry, seedEntries, fold } from './dictionary.js';
 import { renderMarkdown } from './markdown.js';
 import { isWrapped } from './format.js';
@@ -35,6 +35,32 @@ const state = {
   targetBusy: false,         // true while a word-target write is in flight
   targetNotice: null,        // { text } — stale-mtime notice under the pill
   targetError: null,         // inline error message under the pill input
+  dailyEditing: false,       // is the daily-goal inline input open?
+  dailyDraft: null,          // draft value of the daily-goal input
+  dailyBusy: false,          // true while a daily-goal write is in flight
+  dailyNotice: null,         // { text } — stale-mtime notice in the daily-goal section
+  dailyError: null,          // inline error message in the daily-goal section
+  liveBaseline: null,       // editor body text at the last successful save (null = no editor open)
+  liveDelta: 0,             // words typed since the last save (live, unpersisted)
+  overlayOpen: false,       // is the shortcuts overlay open?
+  saveFn: null,             // the current editor's doSave closure (null = no editor)
+  openItem: null,           // { label, title } of the item being edited (null = no editor)
+  liveWordCount: null,      // live word count of the open editor (null = no editor)
+  sceneRenderTimer: null,   // debounce timer for the live scene-count render
+  snapshotPath: null,       // rel path of the snapshot currently being browsed (null = none)
+  snapshotOpen: false,      // is the inline create prompt open?
+  snapshotCreateBusy: false,
+  snapshotNotice: null,     // { kind: 'info' | 'error', text } — last snapshot action result
+  snapshotList: null,       // cached list from the last fetch (null = not yet fetched)
+  restoreBusy: false,       // true while a restore is in flight
+  projectPath: null,        // absolute path of the open project (null = picker)
+  projectTitle: null,       // project title as the server reported it
+  pickerDir: null,          // directory currently browsed in the picker
+  pickerProjects: [],       // [{ name, path, isProject }] of the browsed dir
+  pickerError: null,        // { text } inline picker error (null = none)
+  pickerLoading: false,
+  createForm: { title: '', open: false, error: null, busy: false },  // new-project form
+  pickerParent: null,      // parent dir of the browsed dir (from the server)
 };
 
 const DICT_STORAGE_KEY = 'story-studio.dictionary';
@@ -52,11 +78,18 @@ function fmtWords(n) {
 }
 
 async function refreshProject() {
+  if (!state.projectPath) return;
   state.project = await getProject();
+  if (state.project?.name && state.project.name !== state.projectTitle) {
+    state.projectTitle = state.project.name;
+    document.title = `Story Studio — ${state.projectTitle}`;
+  }
   renderBinder();
   renderCorkboard();
   renderPanel();
   renderWordTarget();
+  renderDailyGoal();
+  renderSnapshotsPanel();
 }
 
 function kindFromPath(path) {
@@ -86,6 +119,7 @@ function activeScene() {
 function renderPanel() {
   const root = document.getElementById('panel-sections');
   if (!root) return;
+  renderSceneCount();
   root.innerHTML = '';
 
   const section = document.createElement('section');
@@ -308,109 +342,210 @@ async function removeCharacterFromScene(scene, entry) {
   await refreshProject();
 }
 
-// ---------- Word target pill (topbar) ----------
+// ---------- Goal sections (right panel: book total above the daily goal) ------
 
-function fmtTargetPill(total, target) {
-  if (target === null || target === undefined) return fmtWords(total);
-  return `${total.toLocaleString('en-US')} / ${target.toLocaleString('en-US')} words`;
-}
+// One shared renderer drives both goal sections — total words (book) and the
+// daily goal — so they can never drift apart visually: line 1 label + target
+// (or its inline input), line 2 count + progress bar (hidden when unset).
+// The caller passes display strings; state transitions stay in the callers.
+function renderGoalSection({
+  containerId, label, editing, busy, draft, notice, error,
+  hasTarget, target, countValue, countText, countTitle,
+  barAriaLabel, barTitleSuffix, barAriaExtra, inputAriaLabel, btnTitleSet, btnTitleUnset,
+  onOpen, onCancel, onCommit, onDraftInput, onNoticeReload,
+}) {
+  const root = document.getElementById(containerId);
+  if (!root) return;
+  root.innerHTML = '';
 
-function renderWordTarget() {
-  const zone = document.getElementById('word-target');
-  if (!zone) return;
-  zone.innerHTML = '';
+  const section = document.createElement('section');
+  section.className = 'goal-section';
 
-  if (state.targetNotice) {
-    const notice = document.createElement('div');
-    notice.className = 'pill-notice';
-    notice.setAttribute('role', 'status');
-    notice.append(document.createTextNode(state.targetNotice.text));
-    const reload = document.createElement('button');
-    reload.type = 'button';
-    reload.className = 'btn small';
-    reload.textContent = 'Reload from disk';
-    reload.addEventListener('click', async () => {
-      state.targetNotice = null;
-      await refreshProject();
-    });
-    notice.append(reload);
-    zone.append(notice);
-  }
+  // Line 1 — label left, target right (or its input).
+  const line1 = document.createElement('div');
+  line1.className = 'goal-label-row';
+  const title = document.createElement('span');
+  title.className = 'goal-title';
+  title.textContent = label;
+  line1.append(title);
 
-  const proj = state.project;
-  if (!proj) {
-    const loading = document.createElement('span');
-    loading.className = 'word-pill is-loading';
-    loading.textContent = '…';
-    zone.append(loading);
-    return;
-  }
-
-  const total = proj.totalWords ?? 0;
-  const target = proj.wordTarget ?? null;
-  const hasTarget = target !== null && target !== undefined && target > 0;
-
-  // One column: the pill (or its input) on top, the progress bar under it.
-  const col = document.createElement('div');
-  col.className = 'pill-col';
-
-  if (state.targetEditing) {
+  if (editing) {
     const input = document.createElement('input');
     input.type = 'number';
     input.min = '1';
     input.max = '1000000';
     input.step = '1';
-    input.className = 'word-pill-input';
-    input.setAttribute('aria-label', 'Book word target');
+    input.className = 'goal-input';
+    input.setAttribute('aria-label', inputAriaLabel);
     input.placeholder = 'Target';
-    input.value = state.targetDraft ?? '';
-    input.disabled = state.targetBusy;
-    input.addEventListener('input', () => { state.targetDraft = input.value; });
+    input.value = draft ?? '';
+    input.disabled = busy;
+    input.addEventListener('input', () => { onDraftInput(input.value); });
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); commitWordTarget(input.value); }
-      else if (e.key === 'Escape') { e.stopPropagation(); cancelWordTarget(); }
+      if (e.key === 'Enter') { e.preventDefault(); onCommit(input.value); }
+      else if (e.key === 'Escape') { e.stopPropagation(); onCancel(); }
     });
-    col.append(input);
+    line1.append(input);
     requestAnimationFrame(() => { input.focus(); input.select(); });
   } else {
-    const pill = document.createElement('button');
-    pill.type = 'button';
-    pill.className = 'word-pill' + (hasTarget ? '' : ' is-unset');
-    pill.textContent = fmtTargetPill(total, target);
-    pill.title = hasTarget ? 'Edit the book word target' : 'Set the book word target';
-    pill.setAttribute('aria-label', pill.title);
-    pill.disabled = state.targetBusy;
-    pill.addEventListener('click', openWordTargetEditor);
-    col.append(pill);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'goal-target' + (hasTarget ? '' : ' is-unset') + (busy ? ' is-busy' : '');
+    btn.textContent = hasTarget ? `${target.toLocaleString('en-US')} words` : 'Set target';
+    btn.title = hasTarget ? btnTitleSet : btnTitleUnset;
+    btn.setAttribute('aria-label', btn.title);
+    btn.disabled = busy;
+    btn.addEventListener('click', onOpen);
+    line1.append(btn);
   }
+  section.append(line1);
+
+  // Line 2 — count left (fixed width), bar filling the rest of the line.
+  const line2 = document.createElement('div');
+  line2.className = 'goal-line2';
+  const count = document.createElement('span');
+  count.className = 'goal-count';
+  count.textContent = countText;
+  count.title = countTitle;
+  line2.append(count);
 
   if (hasTarget) {
-    const pct = Math.min(100, Math.round((total / target) * 100));
+    const pct = Math.min(100, Math.round((countValue / target) * 100));
+    const barWrap = document.createElement('div');
+    barWrap.className = 'goal-bar-row';
     const bar = document.createElement('div');
     bar.className = 'progress';
     bar.setAttribute('role', 'progressbar');
-    bar.setAttribute('aria-label', 'Book word target progress');
+    bar.setAttribute('aria-label', barAriaLabel);
     bar.setAttribute('aria-valuemin', '0');
     bar.setAttribute('aria-valuemax', String(target));
-    bar.setAttribute('aria-valuenow', String(Math.min(total, target)));
-    bar.setAttribute('aria-valuetext', `${pct}% — ${total.toLocaleString('en-US')} of ${target.toLocaleString('en-US')} words`);
-    bar.title = `${pct}% of the ${target.toLocaleString('en-US')}-word target`;
+    const shown = Math.min(countValue, target);
+    bar.setAttribute('aria-valuenow', String(shown));
+    bar.setAttribute('aria-valuetext', `${pct}% — ${countValue.toLocaleString('en-US')} of ${target.toLocaleString('en-US')} words` + barAriaExtra);
+    bar.title = `${pct}% of the ${target.toLocaleString('en-US')}-word${barTitleSuffix ? ' ' + barTitleSuffix : ''} target` + (barAriaExtra ? ' — including unsaved editor changes' : '');
     const fill = document.createElement('div');
     fill.className = 'progress-fill';
     fill.style.width = `${pct}%`;
     bar.append(fill);
-    col.append(bar);
+    barWrap.append(bar);
+    line2.append(barWrap);
+  }
+  section.append(line2);
+
+  if (notice) {
+    const noticeEl = document.createElement('div');
+    noticeEl.className = 'goal-notice';
+    noticeEl.setAttribute('role', 'status');
+    noticeEl.append(document.createTextNode(notice.text));
+    const reload = document.createElement('button');
+    reload.type = 'button';
+    reload.className = 'btn small';
+    reload.textContent = 'Reload from disk';
+    reload.addEventListener('click', onNoticeReload);
+    noticeEl.append(reload);
+    section.append(noticeEl);
   }
 
-  zone.append(col);
-
-  if (state.targetError) {
+  if (error) {
     const err = document.createElement('div');
-    err.className = 'pill-error';
+    err.className = 'goal-error';
     err.setAttribute('role', 'alert');
-    err.textContent = state.targetError;
-    zone.append(err);
+    err.textContent = error;
+    section.append(err);
   }
+
+  root.append(section);
+}
+
+// ---------- Scene word count (right panel, between total words and daily goal) ------
+
+function currentSceneStat() {
+  if (state.view === 'editor' && state.openItem) {
+    return {
+      label: state.openItem.label,
+      title: state.openItem.title,
+      count: state.liveWordCount ?? 0,
+      unsaved: state.dirty,
+    };
+  }
+  const scene = activeScene();
+  if (scene) {
+    return { label: 'Scene', title: scene.title, count: scene.wordCount ?? 0, unsaved: false };
+  }
+  return null;
+}
+
+// A read-only statistic, styled like the goal sections: label + count on line 1,
+// the item title (+ unsaved marker) on line 2. No goal, no bar, no affordances.
+function renderSceneCount() {
+  const root = document.getElementById('panel-scene');
+  if (!root) return;
+  root.innerHTML = '';
+  const section = document.createElement('section');
+  section.className = 'goal-section scene-count';
+
+  const stat = currentSceneStat();
+  if (!stat) {
+    const empty = document.createElement('p');
+    empty.className = 'panel-empty';
+    empty.textContent = 'Open a scene to see its word count.';
+    section.append(empty);
+    root.append(section);
+    return;
+  }
+
+  const line1 = document.createElement('div');
+  line1.className = 'goal-label-row';
+  const label = document.createElement('span');
+  label.className = 'goal-title';
+  label.textContent = stat.label;
+  line1.append(label);
+  const value = document.createElement('span');
+  value.className = 'scene-count-value';
+  value.textContent = fmtWords(stat.count);
+  line1.append(value);
+  section.append(line1);
+
+  const line2 = document.createElement('div');
+  line2.className = 'scene-count-title';
+  line2.textContent = stat.title + (stat.unsaved ? ' — unsaved' : '');
+  section.append(line2);
+
+  root.append(section);
+}
+
+// ---------- Total words (book) — right panel, above the daily goal -------------
+
+function renderWordTarget() {
+  const proj = state.project;
+  const total = proj?.totalWords ?? 0;
+  const target = proj?.wordTarget ?? null;
+  const hasTarget = target !== null && target !== undefined && target > 0;
+  renderGoalSection({
+    containerId: 'panel-word-target',
+    label: 'Total Words',
+    editing: state.targetEditing,
+    busy: state.targetBusy,
+    draft: state.targetDraft,
+    notice: state.targetNotice,
+    error: state.targetError,
+    hasTarget,
+    target,
+    countValue: total,
+    countText: fmtWords(total),
+    countTitle: 'Total words in the manuscript',
+    barAriaLabel: 'Book word target progress',
+    barTitleSuffix: '',
+    barAriaExtra: '',
+    inputAriaLabel: 'Book word target',
+    btnTitleSet: 'Edit the book word target',
+    btnTitleUnset: 'Set the book word target',
+    onOpen: openWordTargetEditor,
+    onCancel: cancelWordTarget,
+    onCommit: commitWordTarget,
+    onDraftInput: (v) => { state.targetDraft = v; },
+    onNoticeReload: async () => { state.targetNotice = null; await refreshProject(); },
+  });
 }
 
 function openWordTargetEditor() {
@@ -457,7 +592,7 @@ async function commitWordTarget(rawValue) {
     const result = await setWordTarget(target, state.project?.manifestMtimeMs);
     if (!result.ok) {
       if (result.reason === 'stale-mtime') {
-        // Pre-write pill content is kept; the notice offers a reload.
+        // Pre-write target state is kept; the notice offers a reload.
         state.targetEditing = false;
         state.targetDraft = null;
         state.targetNotice = { text: result.message || 'The manifest changed on disk since it was read.' };
@@ -477,6 +612,115 @@ async function commitWordTarget(rawValue) {
   } finally {
     state.targetBusy = false;
     renderWordTarget();
+  }
+}
+
+// ---------- Daily goal (right panel) -------------------------------------------
+
+function renderDailyGoal() {
+  const proj = state.project;
+  const goal = proj?.dailyGoal ?? null;
+  const target = goal && typeof goal.target === 'number' ? goal.target : null;
+  const tracked = goal && Number.isInteger(goal.count) ? goal.count : 0;
+  // Live preview: words typed in the open editor and not yet saved are shown
+  // as an unsaved increment on top of the persisted count. Never persisted.
+  const liveDelta = Number.isInteger(state.liveDelta) && state.liveDelta > 0 ? state.liveDelta : 0;
+  const dayCount = tracked + liveDelta;
+  const hasTarget = target !== null && target > 0;
+  renderGoalSection({
+    containerId: 'panel-daily-goal',
+    label: 'Daily Goal',
+    editing: state.dailyEditing,
+    busy: state.dailyBusy,
+    draft: state.dailyDraft,
+    notice: state.dailyNotice,
+    error: state.dailyError,
+    hasTarget,
+    target,
+    countValue: dayCount,
+    countText: liveDelta > 0
+      ? `${tracked.toLocaleString('en-US')} + ${liveDelta.toLocaleString('en-US')} words`
+      : fmtWords(dayCount),
+    countTitle: liveDelta > 0
+      ? `Words added today — ${liveDelta.toLocaleString('en-US')} unsaved in the editor`
+      : 'Words added today',
+    barAriaLabel: 'Daily word target progress',
+    barTitleSuffix: 'daily',
+    barAriaExtra: liveDelta > 0 ? ' (includes unsaved editor changes)' : '',
+    inputAriaLabel: 'Daily word target',
+    btnTitleSet: 'Edit the daily word target',
+    btnTitleUnset: 'Set the daily word target',
+    onOpen: openDailyGoalEditor,
+    onCancel: cancelDailyGoal,
+    onCommit: commitDailyGoal,
+    onDraftInput: (v) => { state.dailyDraft = v; },
+    onNoticeReload: async () => { state.dailyNotice = null; await refreshProject(); },
+  });
+}
+
+function openDailyGoalEditor() {
+  if (state.dailyBusy) return;
+  state.dailyEditing = true;
+  state.dailyDraft = state.project?.dailyGoal?.target != null ? String(state.project.dailyGoal.target) : '';
+  state.dailyError = null;
+  state.dailyNotice = null;
+  renderDailyGoal();
+}
+
+function cancelDailyGoal() {
+  state.dailyEditing = false;
+  state.dailyDraft = null;
+  state.dailyError = null;
+  renderDailyGoal();
+}
+
+async function commitDailyGoal(rawValue) {
+  if (state.dailyBusy) return;
+  const trimmed = String(rawValue ?? '').trim();
+  let target;
+  if (trimmed === '' || trimmed === '0') {
+    target = null;
+  } else if (!/^\d+$/.test(trimmed)) {
+    state.dailyError = 'Enter a whole number of words.';
+    renderDailyGoal();
+    return;
+  } else {
+    const n = Number(trimmed);
+    if (!Number.isInteger(n) || n < 1 || n > 1_000_000) {
+      state.dailyError = 'Enter a whole number between 1 and 1,000,000.';
+      renderDailyGoal();
+      return;
+    }
+    target = n;
+  }
+
+  state.dailyBusy = true;
+  state.dailyNotice = null;
+  state.dailyError = null;
+  renderDailyGoal();
+  try {
+    const result = await setDailyTarget(target, state.project?.manifestMtimeMs);
+    if (!result.ok) {
+      if (result.reason === 'stale-mtime') {
+        state.dailyEditing = false;
+        state.dailyDraft = null;
+        state.dailyNotice = { text: result.message || 'The manifest changed on disk since it was read.' };
+        setStatus(state.dailyNotice.text);
+      } else {
+        state.dailyError = result.message || 'Could not update the daily goal.';
+      }
+      return;
+    }
+    state.dailyEditing = false;
+    state.dailyDraft = null;
+    await refreshProject();
+    if (result.changed === false) setStatus('Daily goal unchanged.');
+    else setStatus(target === null ? 'Daily goal cleared.' : `Daily goal set — ${fmtWords(target)}.`);
+  } catch (err) {
+    state.dailyError = err.message || 'Could not update the daily goal.';
+  } finally {
+    state.dailyBusy = false;
+    renderDailyGoal();
   }
 }
 
@@ -557,6 +801,8 @@ function renderAddSlot(section) {
 }
 
 function renderBinder() {
+  const binderTitle = document.querySelector('.binder-title');
+  if (binderTitle && state.projectTitle) binderTitle.textContent = state.projectTitle;
   const scenes = $('#binder-scenes');
   scenes.innerHTML = '';
   if (state.project.scenes.length === 0) {
@@ -773,6 +1019,82 @@ async function commitReorder(draggedTitle, targetTitle, half) {
   }
 }
 
+// ---------- Hash routing ----------
+// The URL hash carries the route — '#/corkboard', '#/editor(/<encoded path>)?',
+// '#/note/<encoded path>', '#/compile' — so a reload restores the current page.
+// Transitions are pushed (back/forward works); restores never push.
+
+let restoring = false;
+
+function hashForState() {
+  const v = state.view;
+  if (v === 'projects') return '#/projects';
+  if (v === 'editor') return state.scenePath ? `#/editor/${encodeURIComponent(state.scenePath)}` : '#/editor';
+  if (v === 'note') return state.notePath ? `#/note/${encodeURIComponent(state.notePath)}` : '#/note';
+  if (v === 'compile') return '#/compile';
+  if (v === 'snapshot') return state.snapshotPath ? `#/snapshot/${encodeURIComponent(state.snapshotPath)}` : '#/corkboard';
+  return '#/corkboard';
+}
+
+function parseHash() {
+  const raw = String(location.hash || '').replace(/^#/, '');
+  const m = raw.match(/^\/?([a-z]+)(?:\/(.*))?$/);
+  if (!m) return { view: 'corkboard', path: null };
+  const view = m[1];
+  if (view !== 'corkboard' && view !== 'editor' && view !== 'note' && view !== 'compile' && view !== 'snapshot' && view !== 'projects') {
+    return { view: 'projects', path: null };
+  }
+  let path = null;
+  if (m[2]) {
+    try { path = decodeURIComponent(m[2]); } catch { return { view: 'corkboard', path: null }; }
+    if (typeof path !== 'string' || !path) path = null;
+  }
+  return { view, path };
+}
+
+function setRoute() {
+  const hash = hashForState();
+  if (location.hash === hash) return;
+  if (restoring) history.replaceState(null, '', hash);
+  else history.pushState(null, '', hash);
+}
+
+function restoreFromHash() {
+  // Back/forward + initial-load entry point. Never re-enters transition
+  // logic that would fight the URL; never pushes history.
+  restoring = true;
+  try {
+    const route = parseHash();
+    if (route.view !== 'projects' && !state.projectPath) {
+      // No project open: never render a project view from a stale/pushed hash.
+      history.replaceState(null, '', '#/projects');
+      return;
+    }
+    // Leaving the editor fires the same discard guard as the nav buttons;
+    // cancel → re-sync the URL to reality and stay put.
+    if (state.view === 'editor' && route.view !== 'editor') {
+      if (!confirmDiscardIfDirty()) { history.replaceState(null, '', hashForState()); return; }
+    }
+    if (route.view === 'editor') {
+      if (route.path) openItem(route.path);
+      else { state.scenePath = null; showEditorPlaceholder(); }
+    } else if (route.view === 'note' && route.path) {
+      openNote(route.path);
+    } else if (route.view === 'snapshot' && route.path) {
+      openSnapshot(route.path);
+    } else if (route.view === 'projects') {
+      showView('projects');
+    } else {
+      // corkboard, compile, note-without-path (meaningless) → render the target view.
+      showView(route.view === 'note' ? 'corkboard' : route.view);
+    }
+  } finally {
+    restoring = false;
+  }
+}
+
+window.addEventListener('hashchange', restoreFromHash);
+
 // ---------- Views ----------
 
 function showView(view) {
@@ -783,18 +1105,44 @@ function showView(view) {
   state.panelPickerOpen = false;
   state.panelStatus = null;
   closeMenu();
-  state.view = view;
+  if (view === 'projects') {
+    // Picker mode: everything project-scoped stays hidden.
+    destroyEditor();
+    state.view = 'projects';
+    document.body.classList.add('picker-mode');
+    for (const btn of document.querySelectorAll('[data-view]')) btn.hidden = true;
+    const closeBtn = document.getElementById('close-project');
+    if (closeBtn) closeBtn.hidden = !state.projectPath;
+    for (const id of ['view-corkboard', 'view-editor', 'view-compile', 'view-note', 'view-snapshot']) {
+      document.getElementById(id).hidden = true;
+    }
+    document.getElementById('view-projects').hidden = false;
+    setRoute();
+    refreshPicker();
+    setStatus('Ready.');
+    return;
+  }
+  document.body.classList.remove('picker-mode');
   for (const btn of document.querySelectorAll('[data-view]')) {
+    btn.hidden = false;
     btn.classList.toggle('is-active', btn.dataset.view === view);
   }
+  const closeBtn = document.getElementById('close-project');
+  if (closeBtn) closeBtn.hidden = !state.projectPath;
+  state.view = view;
   $('#view-corkboard').hidden = view !== 'corkboard';
   $('#view-editor').hidden = view !== 'editor';
   $('#view-compile').hidden = view !== 'compile';
   document.getElementById('view-note').hidden = view !== 'note';
+  document.getElementById('view-snapshot').hidden = view !== 'snapshot';
+  document.getElementById('view-projects').hidden = true;
   if (view !== 'editor') destroyEditor();
   renderBinder(); // keep the rail highlight in sync (the editor is untouched)
   if (view === 'compile') renderCompile();
   renderPanel();
+  renderDailyGoal(); // a view switch may have killed an unsaved preview
+  renderSnapshotsPanel();
+  setRoute();
 }
 
 let editorRenderToken = 0;
@@ -834,6 +1182,14 @@ function destroyEditor() {
     try { state.editor.destroy(); } catch {}
     state.editor = null;
   }
+  state.saveFn = null;
+  // Unsaved-edit preview dies with the editor.
+  state.liveBaseline = null;
+  state.liveDelta = 0;
+  state.openItem = null;
+  state.liveWordCount = null;
+  clearTimeout(state.liveRenderTimer);
+  clearTimeout(state.sceneRenderTimer);
 }
 
 async function renderEditor(path) {
@@ -854,7 +1210,10 @@ async function renderEditor(path) {
 
   const kind = kindFromPath(path) || 'scene';
   const label = SECTION_LABEL[kind] || 'Note';
-  setStatus(`${label}: ${note.title} — ${fmtWords(note.wordCount)}`);
+  state.openItem = { label, title: note.title };
+  state.liveWordCount = note.wordCount;
+  setStatus(`${label}: ${note.title}`);
+  renderSceneCount();
 
   const shell = document.createElement('div');
   shell.className = 'editor-shell';
@@ -938,12 +1297,26 @@ async function renderEditor(path) {
       onChange: (text) => {
         state.dirty = true;
         updateWordCount(text);
-        setStatus(`${label}: ${note.title} — ${fmtWords(countWords(text))} — unsaved changes`);
+        setStatus(`${label}: ${note.title} — unsaved changes`);
+        // Live preview of today's count — never written anywhere; the
+        // persisted count is only recorded by the server on a real save.
+        state.liveWordCount = countWords(text);
+        clearTimeout(state.sceneRenderTimer);
+        state.sceneRenderTimer = setTimeout(renderSceneCount, 200);
+        if (state.liveBaseline !== null) {
+          state.liveDelta = Math.max(0, countWords(text) - countWords(state.liveBaseline));
+          clearTimeout(state.liveRenderTimer);
+          state.liveRenderTimer = setTimeout(() => {
+            if (!state.dailyEditing) renderDailyGoal();
+          }, 200);
+        }
       },
       getDictionary: () => state.dictionary,
       isEnabled: () => state.autocorrectEnabled,
     });
     state.editor = editorControls; // after the editor is up
+    state.liveBaseline = note.body;
+    state.liveDelta = 0;
     // The right-click menu lives on the editor surface only (SPEC D1):
     // anywhere else keeps the browser menu.
     frame.addEventListener('contextmenu', (e) => {
@@ -985,12 +1358,19 @@ async function renderEditor(path) {
         if (result.mtimeMs !== undefined) note.mtimeMs = result.mtimeMs;
       }
       state.dirty = false;
+      state.liveBaseline = editorControls.getValue();
+      state.liveDelta = 0;
+      if (typeof result.wordCount === 'number') state.liveWordCount = result.wordCount;
+      clearTimeout(state.liveRenderTimer);
+      clearTimeout(state.sceneRenderTimer);
       staleBtn.hidden = true;
       // Refresh the project model so the corkboard stays in sync.
       const fresh = await getProject().catch(() => null);
       if (fresh) state.project = fresh;
       renderBinder();
       renderCorkboard();
+      renderSceneCount();
+      renderDailyGoal();  // a successful save may have moved today's count
     } catch (err) {
       showNotice(`Save failed: ${err.message}`, 'error');
       setStatus('Save failed.');
@@ -1000,6 +1380,7 @@ async function renderEditor(path) {
     }
   }
 
+  state.saveFn = doSave;
   saveBtn.addEventListener('click', doSave);
 
   staleBtn.addEventListener('click', async () => {
@@ -1012,6 +1393,9 @@ async function renderEditor(path) {
       statusInput.value = fresh.frontmatter.status ?? '';
     }
     wcEl.textContent = fmtWords(fresh.wordCount);
+    state.liveWordCount = fresh.wordCount;
+    clearTimeout(state.sceneRenderTimer);
+    renderSceneCount();
     state.dirty = false;
     showNotice('Reloaded from disk. Unsaved edits were replaced.', 'info');
     staleBtn.hidden = true;
@@ -1048,17 +1432,384 @@ async function renderNote(path) {
   el.append(body);
 }
 
-// ---------- Compile ----------
+// ---------- Compile (+ export) ----------
+
+// Download filename: `<title> — manuscript.md`, sanitized to safe ASCII when the
+// title isn't already (same sanitize-title spirit as server/project.js, but
+// frontend-side only).
+function manuscriptFilename(title) {
+  const base = String(title || '').trim() || 'manuscript';
+  if (!/[\\/:*?"<>|\x00-\x1f]/.test(base)) return `${base} — manuscript.md`;
+  const ascii = base
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/[^\x20-\x7E]/g, '')
+    .replace(/[\\/:*?"<>|]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim() || 'manuscript';
+  return `${ascii} - manuscript.md`;
+}
+
+function downloadMarkdown(markdown, title) {
+  const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = manuscriptFilename(title);
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
 
 async function renderCompile() {
   const el = $('#view-compile');
-  el.innerHTML = '<div class="empty-state">Compiling…</div>';
+  el.innerHTML = '';
+
+  // Export bar — above the manuscript, same .btn idiom as the rest of the app.
+  const bar = document.createElement('div');
+  bar.className = 'export-bar';
+  const printBtn = document.createElement('button');
+  printBtn.type = 'button';
+  printBtn.className = 'btn primary';
+  printBtn.textContent = 'Print / PDF';
+  printBtn.addEventListener('click', () => window.print());
+  const downloadBtn = document.createElement('button');
+  downloadBtn.type = 'button';
+  downloadBtn.className = 'btn';
+  downloadBtn.textContent = 'Download Markdown';
+  downloadBtn.disabled = true;
+  bar.append(printBtn, downloadBtn);
+  el.append(bar);
+
+  const card = document.createElement('div');
+  card.className = 'manuscript';
+  card.innerHTML = '<div class="empty-state">Compiling…</div>';
+  el.append(card);
+
   try {
     const { markdown } = await getManuscript();
-    el.innerHTML = renderMarkdown(markdown);
+    card.innerHTML = renderMarkdown(markdown);
+    downloadBtn.disabled = false;
+    downloadBtn.addEventListener('click', () => {
+      downloadMarkdown(markdown, state.project?.name ?? document.querySelector('.binder-title')?.textContent?.trim());
+    });
+  } catch (err) {
+    card.innerHTML = '';
+    card.append(emptyState(`Could not compile: ${err.message}`));
+  }
+}
+
+// ---------- Snapshots ----------
+
+function fmtSnapshotTime(iso) {
+  if (!iso) return 'unknown time';
+  const d = new Date(iso);
+  if (isNaN(d)) return String(iso);
+  return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function renderSnapshotsPanel() {
+  const root = document.getElementById('panel-snapshots');
+  if (!root) return;
+  root.innerHTML = '';
+
+  const section = document.createElement('section');
+  section.className = 'panel-section';
+  const heading = document.createElement('h2');
+  heading.className = 'panel-heading';
+  heading.textContent = 'Snapshots';
+  section.append(heading);
+
+  // Create affordance / inline prompt.
+  if (state.snapshotOpen) {
+    const prompt = document.createElement('div');
+    prompt.className = 'panel-footer';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'add-input';
+    input.maxLength = 200;
+    input.placeholder = 'Note (optional)';
+    input.setAttribute('aria-label', 'Snapshot note (optional)');
+    const create = document.createElement('button');
+    create.type = 'button';
+    create.className = 'btn small';
+    create.textContent = 'Create';
+    create.disabled = state.snapshotCreateBusy;
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'btn clean small';
+    cancel.textContent = 'Cancel';
+    const submit = async () => {
+      const note = input.value.trim();
+      state.snapshotCreateBusy = true;
+      renderSnapshotsPanel();
+      try {
+        const { ok, data } = await createSnapshot(note || undefined);
+        if (ok) {
+          state.snapshotOpen = false;
+          state.snapshotList = null;
+          state.snapshotNotice = { kind: 'info', text: `Snapshot created — ${data.scenes} scenes, ${fmtWords(data.words)}.` };
+          setStatus('Snapshot created.');
+        } else {
+          state.snapshotNotice = { kind: 'error', text: (data && data.message) || 'Snapshot failed.' };
+          setStatus('Snapshot failed.');
+        }
+      } catch (err) {
+        state.snapshotNotice = { kind: 'error', text: err.message };
+        setStatus('Snapshot failed.');
+      } finally {
+        state.snapshotCreateBusy = false;
+        renderSnapshotsPanel();
+      }
+    };
+    create.addEventListener('click', submit);
+    cancel.addEventListener('click', () => { state.snapshotOpen = false; renderSnapshotsPanel(); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); submit(); }
+      else if (e.key === 'Escape') { e.stopPropagation(); state.snapshotOpen = false; renderSnapshotsPanel(); }
+    });
+    prompt.append(input, create, cancel);
+    section.append(prompt);
+    requestAnimationFrame(() => input.focus());
+  } else {
+    const row = document.createElement('div');
+    row.className = 'panel-footer';
+    const create = document.createElement('button');
+    create.type = 'button';
+    create.className = 'add-btn';
+    create.textContent = '+ New snapshot';
+    create.addEventListener('click', () => { state.snapshotOpen = true; state.snapshotNotice = null; renderSnapshotsPanel(); });
+    row.append(create);
+    section.append(row);
+  }
+
+  // List (fetched async; re-render the container when it arrives).
+  const listWrap = document.createElement('div');
+  listWrap.className = 'panel-list';
+  listWrap.id = 'panel-snapshots-list';
+  section.append(listWrap);
+
+  if (state.snapshotNotice) {
+    const notice = document.createElement('div');
+    notice.className = `panel-notice ${state.snapshotNotice.kind}`;
+    notice.setAttribute('role', state.snapshotNotice.kind === 'error' ? 'alert' : 'status');
+    notice.textContent = state.snapshotNotice.text;
+    section.append(notice);
+  }
+
+  root.append(section);
+
+  // Fetch on each render — a stale list must never pretend to be fresh.
+  (async () => {
+    let snaps = [];
+    try { snaps = await listSnapshots(); } catch { snaps = []; }
+    const current = document.getElementById('panel-snapshots-list');
+    if (!current) return; // panel re-rendered while we were fetching
+    current.innerHTML = '';
+    if (snaps.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'panel-empty';
+      empty.textContent = 'No snapshots yet.';
+      current.append(empty);
+      return;
+    }
+    for (const snap of snaps) {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'panel-row snapshot-row';
+      const title = document.createElement('span');
+      title.className = 'panel-row-title';
+      title.textContent = snap.unreadable ? '(unreadable)' : fmtSnapshotTime(snap.createdAt);
+      item.append(title);
+      const meta = document.createElement('div');
+      meta.className = 'panel-empty snapshot-meta';
+      const bits = [];
+      if (snap.scenes != null) bits.push(`${snap.scenes} scenes`);
+      if (snap.words != null) bits.push(fmtWords(snap.words));
+      let metaText = bits.join(' · ') || '';
+      if (snap.note) metaText += (metaText ? ' · ' : '') + snap.note;
+      meta.textContent = metaText;
+      item.append(meta);
+      item.disabled = Boolean(snap.unreadable);
+      item.title = snap.unreadable ? 'Snapshot file could not be parsed' : `Browse snapshot (${snap.path})`;
+      item.addEventListener('click', () => openSnapshot(snap.path));
+      current.append(item);
+    }
+  })();
+}
+
+async function openSnapshot(relPath) {
+  if (!confirmDiscardIfDirty()) return;
+  const el = document.getElementById('view-snapshot');
+  el.innerHTML = '<div class="empty-state">Loading snapshot…</div>';
+  state.snapshotPath = relPath;
+  state.notePath = null;
+  state.scenePath = null;
+  showView('snapshot');
+  let data;
+  try {
+    data = await getSnapshot(relPath);
   } catch (err) {
     el.innerHTML = '';
-    el.append(emptyState(`Could not compile: ${err.message}`));
+    state.snapshotPath = null;
+    showView('corkboard');
+    el.innerHTML = '';
+    const div = document.createElement('div');
+    div.className = 'empty-state';
+    div.textContent = `Could not open snapshot: ${err.message}`;
+    // render the honest error into the corkboard view instead of leaving a blank stage
+    document.getElementById('view-corkboard').innerHTML = '';
+    document.getElementById('view-corkboard').append(div);
+    setStatus('Could not open snapshot.');
+    return;
+  }
+  renderSnapshotBrowse(relPath, data);
+}
+
+function renderSnapshotBrowse(relPath, data) {
+  const el = document.getElementById('view-snapshot');
+  el.innerHTML = '';
+  const { header, manuscript } = data;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'snap-wrap';
+
+  // Toolbar: back + Restore all.
+  const toolbar = document.createElement('div');
+  toolbar.className = 'snap-toolbar';
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'btn clean small';
+  back.textContent = '← Back';
+  back.addEventListener('click', () => showView('corkboard'));
+  toolbar.append(back);
+
+  const restoreAll = document.createElement('button');
+  restoreAll.type = 'button';
+  restoreAll.className = 'btn small';
+  restoreAll.textContent = 'Restore all';
+  restoreAll.disabled = state.restoreBusy;
+  restoreAll.addEventListener('click', () => restoreAllScenes(relPath, data));
+  toolbar.append(restoreAll);
+  wrap.append(toolbar);
+
+  // Header.
+  const title = document.createElement('h2');
+  title.className = 'editor-title';
+  title.textContent = `Snapshot — ${header.createdAt ? fmtSnapshotTime(header.createdAt) : relPath}`;
+  wrap.append(title);
+  const meta = document.createElement('p');
+  meta.className = 'snap-meta-line';
+  const bits = [];
+  if (header.createdAt) bits.push(fmtSnapshotTime(header.createdAt));
+  if (header.scenes != null) bits.push(`${header.scenes} scenes`);
+  if (header.words != null) bits.push(fmtWords(header.words));
+  if (header.note) bits.push(`Note: ${header.note}`);
+  meta.textContent = bits.join(' · ');
+  wrap.append(meta);
+
+  // Status notice slot (restore results).
+  const noticeSlot = document.createElement('div');
+  noticeSlot.className = 'snap-notice-slot';
+  wrap.append(noticeSlot);
+
+  // Scene bodies, one block per scene — each with its own restore action.
+  const payload = data.scenes || [];
+  for (const scene of payload) {
+    const block = document.createElement('section');
+    block.className = 'snap-scene';
+
+    const head = document.createElement('div');
+    head.className = 'snap-scene-head';
+    const h3 = document.createElement('h3');
+    h3.className = 'snap-scene-title';
+    h3.textContent = scene.title;
+    const restoreOne = document.createElement('button');
+    restoreOne.type = 'button';
+    restoreOne.className = 'btn small snap-restore-one';
+    restoreOne.textContent = 'Restore this scene';
+    restoreOne.disabled = state.restoreBusy;
+    restoreOne.addEventListener('click', () => restoreScene(relPath, scene, noticeSlot));
+    head.append(h3, restoreOne);
+
+    const body = document.createElement('div');
+    body.className = 'snap-body';
+    body.innerHTML = renderMarkdown(scene.body || '');
+
+    block.append(head, body);
+    wrap.append(block);
+  }
+
+  el.append(wrap);
+}
+
+// The browse view renders each scene as its own block so every scene gets
+// its own restore action. The markdown renderer is the same one the
+// compile view uses.
+
+async function snapshotRestoreNotice(slot, kind, text) {
+  slot.innerHTML = '';
+  const notice = document.createElement('div');
+  notice.className = `notice ${kind}`;
+  notice.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+  notice.textContent = text;
+  slot.append(notice);
+}
+
+async function restoreScene(relPath, scene, noticeSlot) {
+  if (state.restoreBusy) return;
+  const expected = state.project?.scenes?.find((sc) => sc.path === scene.path)?.mtimeMs;
+  if (expected == null) {
+    await snapshotRestoreNotice(noticeSlot, 'error', `"${scene.title}" is not loaded in the current project view — reload before restoring.`);
+    return;
+  }
+  const ok = window.confirm(`Restore "${scene.title}" from this snapshot?\n\nThis overwrites the current file on disk.`);
+  if (!ok) return;
+  await runRestore(relPath, { sceneMtimes: { [scene.path]: expected }, scenes: [scene.path] }, noticeSlot, `"${scene.title}"`);
+}
+
+async function restoreAllScenes(relPath, data) {
+  if (state.restoreBusy) return;
+  const scenes = data.scenes || [];
+  const ok = window.confirm(`Restore all ${scenes.length} scenes from this snapshot?\n\nThis overwrites the current files on disk.`);
+  if (!ok) return;
+  const sceneMtimes = {};
+  for (const scene of scenes) {
+    const found = state.project?.scenes?.find((sc) => sc.path === scene.path)?.mtimeMs;
+    if (found == null) {
+      await snapshotRestoreNotice(document.querySelector('.snap-notice-slot'), 'error', `Scene "${scene.title}" is not loaded in the current project view — reload before restoring.`);
+      return;
+    }
+    sceneMtimes[scene.path] = found;
+  }
+  await runRestore(relPath, { sceneMtimes, scenes: undefined }, document.querySelector('.snap-notice-slot'), 'all');
+}
+
+async function runRestore(relPath, { sceneMtimes, scenes }, noticeSlot, label) {
+  if (state.dirty) {
+    await snapshotRestoreNotice(noticeSlot, 'error', 'Discard unsaved changes first — snapshots capture the last saved manuscript.');
+    return;
+  }
+  state.restoreBusy = true;
+  const result = await restoreSnapshot(relPath, sceneMtimes, scenes);
+  state.restoreBusy = false;
+  // Re-render the toolbar buttons (disabled state) without losing DOM position.
+  const allBtn = document.querySelector('.snap-toolbar .btn:last-child');
+  if (allBtn) allBtn.disabled = false;
+  const oneBtns = document.querySelectorAll('.snap-restore-one');
+  for (const b of oneBtns) b.disabled = false;
+
+  if (result.ok) {
+    const warning = result.data?.warning;
+    const note = warning ? ` — ${warning}` : '';
+    await snapshotRestoreNotice(noticeSlot, warning ? 'error' : 'info', `Restored: ${result.data.restored.join(', ') || label}${note}`);
+    setStatus(`Restored ${label === 'all' ? 'all scenes' : label}.`);
+    await refreshProject();
+  } else {
+    const msg = (result.data?.message) || `Restore failed (${result.status ?? 'error'}).`;
+    await snapshotRestoreNotice(noticeSlot, 'error', msg);
+    setStatus('Restore refused.');
   }
 }
 
@@ -1722,6 +2473,71 @@ window.addEventListener(
   true,
 );
 
+// ── Shortcuts overlay ──
+// A passive, read-only listing of the studio shortcuts — a display, not an
+// interactive surface (no arrow keys, no focus trap). `?` opens it; Escape,
+// `?`, or a backdrop click close it. Built once and toggled, like the menus.
+
+let overlayEl = null;
+
+function openOverlay() {
+  if (state.overlayOpen) return;
+  closeMenu();    // menus own their capture-phase Escape; don't leave one under the overlay
+  closeItemMenu();
+  if (!overlayEl) {
+    overlayEl = document.createElement('div');
+    overlayEl.className = 'shortcuts-overlay';
+    overlayEl.setAttribute('role', 'dialog');
+    overlayEl.setAttribute('aria-modal', 'true');
+    overlayEl.setAttribute('aria-label', 'Keyboard shortcuts');
+    const card = document.createElement('div');
+    card.className = 'shortcuts-card';
+    const title = document.createElement('h2');
+    title.className = 'shortcuts-title';
+    title.textContent = 'Keyboard shortcuts';
+    card.append(title);
+    const list = document.createElement('dl');
+    list.className = 'shortcuts-list';
+    const rows = [
+      ['Alt + 1 / 2 / 3', 'Corkboard / Editor / Compile'],
+      ['Cmd / Ctrl + S', 'Save the open editor'],
+      ['Escape', 'Close picker/prompt — otherwise back to Corkboard'],
+      ['?', 'Close this overlay'],
+    ];
+    for (const [key, action] of rows) {
+      const dt = document.createElement('dt');
+      dt.textContent = key;
+      const dd = document.createElement('dd');
+      dd.textContent = action;
+      list.append(dt, dd);
+    }
+    card.append(list);
+    const note = document.createElement('p');
+    note.className = 'shortcuts-note';
+    note.textContent = 'In the editor: Cmd/Ctrl + Z to undo · Cmd/Ctrl + Y to redo.';
+    card.append(note);
+    overlayEl.append(card);
+    overlayEl.addEventListener('click', (e) => { if (e.target === overlayEl) closeOverlay(); });
+    document.body.append(overlayEl);
+    overlayEl.hidden = true;
+  }
+  overlayEl.hidden = false;
+  state.overlayOpen = true;
+}
+
+function closeOverlay() {
+  if (!state.overlayOpen) return;
+  if (overlayEl) overlayEl.hidden = true;
+  state.overlayOpen = false;
+}
+
+// ── beforeunload: guard unsaved editor text against accidental refresh/tab close ──
+window.addEventListener('beforeunload', (e) => {
+  if (!state.dirty) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
+
 // ---------- Helpers ----------
 
 function countWords(text) {
@@ -1756,9 +2572,351 @@ function resolveWikiLinkName(name) {
   return hit ? hit.path : null;
 }
 
+// ---- Projects (open / close / create) ----
+const PROJECT_STORAGE_KEY = 'story-studio.project';
+const RECENT_KEY = 'story-studio.recents';
+const RECENT_MAX = 5;
+
+function loadRecents() {
+  try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch { return []; }
+}
+function recordRecent(path, title) {
+  try {
+    const list = loadRecents().filter((p) => p.path !== path);
+    list.unshift({ path, title: title || path.split(/[\\/]/).pop() || path });
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_MAX)));
+  } catch { /* storage unavailable — ignore */ }
+}
+
+function loadStoredProject() {
+  try { return JSON.parse(localStorage.getItem(PROJECT_STORAGE_KEY) || 'null'); } catch { return null; }
+}
+function storeProject(path, title) {
+  localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ path, title }));
+}
+function clearStoredProject() {
+  localStorage.removeItem(PROJECT_STORAGE_KEY);
+}
+
+async function currentDefaultLocation() {
+  try {
+    const cfg = await getConfig();
+    return cfg.defaultLocation;
+  } catch {
+    return state.pickerDir || null;
+  }
+}
+
+/** Refresh the browsed directory listing and re-render the picker. */
+async function refreshPicker() {
+  if (state.pickerLoading) return;
+  if (!state.pickerDir) {
+    const def = await currentDefaultLocation();
+    state.pickerDir = def || null;
+  }
+  if (!state.pickerDir) return;
+  state.pickerLoading = true;
+  state.pickerError = null;
+  renderProjectsView();
+  try {
+    const res = await browseDirectories(state.pickerDir);
+    if (!res.ok) {
+      state.pickerError = { text: res.error };
+      state.pickerProjects = [];
+      state.pickerParent = null;
+    } else {
+      state.pickerParent = res.parent;
+      const entries = await Promise.all(res.entries.map(async (e) => {
+        const probe = await openProject(e.path);
+        return { ...e, isProject: probe.ok, title: probe.ok ? probe.title : null };
+      }));
+      state.pickerProjects = entries;
+    }
+  } finally {
+    state.pickerLoading = false;
+    renderProjectsView();
+  }
+}
+
+function renderPickerHeader() {
+  return `
+    <div class="project-picker-header">
+      <h1>Choose a project</h1>
+      <p>Open an existing writing project, or create a new one in this location.</p>
+    </div>`;
+}
+
+function renderProjectsView() {
+  const el = document.getElementById('view-projects');
+  if (!el) return;
+  el.innerHTML = '';
+  el.appendChild((() => {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = renderPickerHeader();
+    return wrap.firstElementChild;
+  })());
+
+  if (!state.pickerDir) {
+    const err = document.createElement('div');
+    err.className = 'picker-error';
+    err.textContent = 'The server could not report a default location. Set VAULT on the server and reload.';
+    el.appendChild(err);
+    return;
+  }
+
+  // nav: current dir + parent button
+  const nav = document.createElement('div');
+  nav.className = 'picker-dir-nav';
+  const up = document.createElement('button');
+  up.type = 'button';
+  up.textContent = '↑ Up one level';
+  up.dataset.action = 'up';
+  up.disabled = state.pickerLoading || !state.pickerParent;
+  nav.append(up);
+  const cur = document.createElement('span');
+  cur.className = 'picker-fs-path';
+  cur.textContent = state.pickerDir;
+  nav.append(cur);
+  el.appendChild(nav);
+
+  if (state.pickerError) {
+    const err = document.createElement('div');
+    err.className = 'picker-error';
+    err.textContent = state.pickerError.text;
+    el.appendChild(err);
+  }
+
+  const section = document.createElement('section');
+  section.className = 'picker-section';
+  const h2 = document.createElement('h2');
+  h2.textContent = `Projects in ${state.pickerDir}`;
+  section.appendChild(h2);
+
+  if (state.pickerLoading && state.pickerProjects.length === 0) {
+    const loading = document.createElement('div');
+    loading.className = 'picker-loading';
+    loading.textContent = 'Loading…';
+    section.appendChild(loading);
+  } else if (state.pickerProjects.length === 0 && !state.pickerError) {
+    const empty = document.createElement('div');
+    empty.className = 'picker-loading';
+    empty.textContent = 'No folders here.';
+    section.appendChild(empty);
+  } else {
+    const list = document.createElement('ul');
+    list.className = 'picker-projects';
+    for (const entry of state.pickerProjects) {
+      const li = document.createElement('li');
+      li.className = 'project-row';
+      const meta = document.createElement('div');
+      meta.className = 'project-row-meta';
+      const name = document.createElement('div');
+      name.className = 'project-row-name';
+      name.textContent = entry.isProject && entry.title ? entry.title : entry.name;
+      meta.appendChild(name);
+      const pathEl = document.createElement('div');
+      pathEl.className = 'project-row-path';
+      pathEl.textContent = entry.path;
+      meta.appendChild(pathEl);
+      const badge = document.createElement('div');
+      badge.className = 'project-row-badge';
+      badge.textContent = entry.isProject ? `Readable project — ${entry.name}` : 'Not a project (no longform manifest)';
+      meta.appendChild(badge);
+      li.appendChild(meta);
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'open-btn';
+      open.textContent = 'Open';
+      open.disabled = !entry.isProject;
+      open.dataset.action = 'open';
+      open.dataset.path = entry.path;
+      li.appendChild(open);
+      list.appendChild(li);
+    }
+    section.appendChild(list);
+  }
+  el.appendChild(section);
+
+  // recent projects section (localStorage)
+  const recents = loadRecents();
+  if (recents.length) {
+    const rs = document.createElement('section');
+    rs.className = 'picker-section';
+    const rh2 = document.createElement('h2');
+    rh2.textContent = 'Recent projects';
+    rs.appendChild(rh2);
+    const rlist = document.createElement('ul');
+    rlist.className = 'picker-projects';
+    for (const recent of recents) {
+      const li = document.createElement('li');
+      li.className = 'project-row';
+      const meta = document.createElement('div');
+      meta.className = 'project-row-meta';
+      const name = document.createElement('div');
+      name.className = 'project-row-name';
+      name.textContent = recent.title;
+      meta.appendChild(name);
+      const pathEl = document.createElement('div');
+      pathEl.className = 'project-row-path';
+      pathEl.textContent = recent.path;
+      meta.appendChild(pathEl);
+      li.appendChild(meta);
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'open-btn';
+      open.textContent = state.projectPath === recent.path ? 'Current' : 'Open';
+      open.disabled = state.projectPath === recent.path;
+      open.dataset.action = 'open';
+      open.dataset.path = recent.path;
+      li.appendChild(open);
+      rlist.appendChild(li);
+    }
+    rs.appendChild(rlist);
+    el.appendChild(rs);
+  }
+
+  // create section
+  const create = document.createElement('section');
+  create.className = 'picker-section';
+  const ch2 = document.createElement('h2');
+  ch2.textContent = 'Create a new project here';
+  create.appendChild(ch2);
+
+  if (!state.createForm.open) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'create-btn ghost';
+    btn.textContent = '+ New project';
+    btn.dataset.action = 'new-project';
+    create.appendChild(btn);
+  } else {
+    const form = document.createElement('form');
+    form.className = 'picker-form';
+    form.dataset.action = 'create-form';
+    const field = document.createElement('label');
+    field.className = 'field';
+    const label = document.createElement('span');
+    label.textContent = 'Title';
+    label.style.display = 'block';
+    label.style.fontSize = '12px';
+    label.style.color = 'var(--muted)';
+    label.style.marginBottom = '5px';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.name = 'title';
+    input.value = state.createForm.title;
+    input.placeholder = 'My new project';
+    input.maxLength = 80;
+    input.required = true;
+    input.autocomplete = 'off';
+    input.addEventListener('input', (e) => { state.createForm.title = e.target.value; });
+    field.append(label, input);
+    form.appendChild(field);
+    if (state.createForm.error) {
+      const err = document.createElement('div');
+      err.className = 'picker-error';
+      err.textContent = state.createForm.error;
+      form.appendChild(err);
+    }
+    const actions = document.createElement('div');
+    const submit = document.createElement('button');
+    submit.type = 'submit';
+    submit.className = 'create-btn';
+    submit.textContent = state.createForm.busy ? 'Creating…' : 'Create project';
+    submit.disabled = state.createForm.busy;
+    actions.appendChild(submit);
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'create-btn ghost';
+    cancel.textContent = 'Cancel';
+    cancel.dataset.action = 'cancel-create';
+    actions.appendChild(cancel);
+    form.appendChild(actions);
+    create.appendChild(form);
+  }
+  el.appendChild(create);
+}
+
+async function openProjectByPath(path) {
+  const r = await openProject(path);
+  if (!r.ok) {
+    state.pickerError = { text: r.error };
+    renderProjectsView();
+    return false;
+  }
+  setProjectPath(r.dir);
+  state.projectPath = r.dir;
+  state.projectTitle = r.title;
+  storeProject(r.dir, r.title);
+  recordRecent(r.dir, r.title);
+  document.title = `Story Studio — ${r.title}`;
+  await refreshProject();
+  showView('corkboard');
+  return true;
+}
+
+function closeProject() {
+  if (state.view === 'editor' && !confirmDiscardIfDirty()) return;
+  destroyEditor();
+  setProjectPath(null);
+  state.projectPath = null;
+  state.projectTitle = null;
+  state.project = null;
+  clearStoredProject();
+  state.pickerDir = null;
+  state.pickerProjects = [];
+  state.createForm = { title: '', open: false, error: null, busy: false };
+  document.title = 'Story Studio';
+  showView('projects');
+}
+
+async function createProjectFromPicker() {
+  const title = state.createForm.title.trim();
+  if (!title) {
+    state.createForm.error = 'A title is required.';
+    renderProjectsView();
+    return;
+  }
+  state.createForm.busy = true;
+  renderProjectsView();
+  const r = await createProject(title, state.pickerDir);
+  state.createForm.busy = false;
+  if (r.ok) {
+    state.createForm = { title: '', open: false, error: null, busy: false };
+    await openProjectByPath(r.dir);
+    return;
+  }
+  state.createForm.error = r.message || 'Unable to create the project.';
+  renderProjectsView();
+}
+
+function wirePickerEvents() {
+  const el = document.getElementById('view-projects');
+  if (!el) return;
+  el.addEventListener('click', (e) => {
+    const target = e.target.closest('[data-action]');
+    if (!target) return;
+    const action = target.dataset.action;
+    if (action === 'up') {
+      if (!state.pickerParent) return;
+      state.pickerDir = state.pickerParent;
+      refreshPicker();
+      return;
+    }
+    if (action === 'open') { openProjectByPath(target.dataset.path); return; }
+    if (action === 'new-project') { state.createForm.open = true; state.createForm.error = null; renderProjectsView(); return; }
+    if (action === 'cancel-create') { state.createForm.open = false; state.createForm.error = null; renderProjectsView(); return; }
+  });
+  el.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (e.target.dataset.action === 'create-form') createProjectFromPicker();
+  });
+}
+
 // ---------- Init ----------
 
 function goToView(view) {
+  if (!state.projectPath) return; // picker mode: no project to view
   if (view === 'editor') {
     if (state.scenePath) openItem(state.scenePath);
     else showEditorPlaceholder();
@@ -1785,17 +2943,47 @@ document.addEventListener('click', async (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  // Alt+1/2/3 switch views; Escape returns to the corkboard. Escape is ignored
-  // while focus is inside editable content (it belongs to the field/editor).
+  // Alt+1/2/3 switch views; Escape returns to the corkboard; ? opens the
+  // shortcuts overlay; Cmd/Ctrl+S saves. Guard rules:
+  // - INPUT/TEXTAREA/SELECT own their keys (fields: Escape/`?` must not
+  //   fire, and save must not fire from a field); .cm-content is editable
+  //   for those too — but the editor is the one surface where save must work.
+  // - while the overlay is open, it owns all keys: Escape or ? closes it.
   const tag = document.activeElement && document.activeElement.tagName;
-  const editable = tag === 'INPUT' || tag === 'TEXTAREA'
+  const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
     || (document.activeElement && document.activeElement.closest && document.activeElement.closest('.cm-content'));
+  const inFieldOnly = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  const mod = e.metaKey || e.ctrlKey;
+
+  if (state.overlayOpen) {
+    if (e.key === 'Escape' || e.key === '?') { closeOverlay(); e.preventDefault(); }
+    return;
+  }
+
+  // Save (editor view, non-field focus — the editor surface included).
+  // Outside the editor the browser's default save-page behavior is still
+  // prevented — this key is ours; it is a no-op, not a trap.
+  if (mod && (e.key === 's' || e.key === 'S')) {
+    e.preventDefault();
+    if (state.view === 'editor' && !inFieldOnly) { state.saveFn?.(); }
+    return;
+  }
+
+  // Alt+1/2/3 switch views; Escape returns to the corkboard.
   if (e.altKey && !e.ctrlKey && !e.metaKey) {
     if (e.key === '1') { goToView('corkboard'); return; }
     if (e.key === '2') { goToView('editor'); return; }
     else if (e.key === '3') { goToView('compile'); return; }
   }
-  if (e.key === 'Escape' && !editable) {
+
+  // ? opens the shortcuts overlay (not while typing in a field/editor).
+  if ((e.key === '?' || (e.key === '/' && e.shiftKey)) && !inField) {
+    openOverlay();
+    e.preventDefault();
+    return;
+  }
+
+  if (e.key === 'Escape' && !inField) {
     if (state.panelPickerOpen) { state.panelPickerOpen = false; renderPanel(); return; }
     if (state.addPrompt) { cancelAdd(state.addPrompt); return; }
     if (state.view !== 'corkboard') goToView('corkboard');
@@ -1807,17 +2995,53 @@ window.addEventListener('resize', () => { /* unsaved input survives; nothing to 
 async function boot() {
   state.dictionary = loadDictionary();
   document.getElementById('import-dictionary')?.addEventListener('click', importFromVault);
+  wirePickerEvents();
+  document.getElementById('close-project')?.addEventListener('click', closeProject);
   renderDictionary(); // dictionary rail does not depend on the project model
+
+  const hashRoute = parseHash();
+  const stored = loadStoredProject();
+  let projectOpened = false;
+  if (stored && stored.path) {
+    try {
+      const probe = await openProject(stored.path);
+      if (probe.ok) {
+        setProjectPath(probe.dir);
+        state.projectPath = probe.dir;
+        state.projectTitle = probe.title;
+        storeProject(probe.dir, probe.title);
+        recordRecent(probe.dir, probe.title);
+        projectOpened = true;
+      } else {
+        clearStoredProject();
+        state.pickerError = { text: `Stored project refused: ${probe.error}` };
+      }
+    } catch { /* fall through to the picker */ }
+  }
+
+  if (!projectOpened || hashRoute.view === 'projects') {
+    document.title = 'Story Studio';
+    showView('projects');
+    return;
+  }
+
+  document.title = `Story Studio — ${state.projectTitle}`;
   try {
     state.project = await getProject();
     renderBinder();
     renderCorkboard();
     renderPanel();
     renderWordTarget();
+    renderDailyGoal();
+    renderSnapshotsPanel();
     setStatus('Ready.');
+    restoreFromHash();  // reload restores the page: corkboard, editor item, note, compile
   } catch (err) {
     setStatus(`Failed to load project: ${err.message}`);
   }
 }
 
 boot();
+
+// Read-only debug handle for browser QA. Not part of the app contract.
+window.__studio = { state: () => state };

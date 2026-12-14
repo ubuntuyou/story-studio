@@ -214,7 +214,7 @@ async function cmdStart(opts) {
       process.exit(1);
     }
     try {
-      const res = await fetch(`${base}/api/project`);
+      const res = await fetch(`${base}/api/config`);
       if (res.ok) { ready = true; break; }
     } catch {}
     if (Date.now() > deadline) break;

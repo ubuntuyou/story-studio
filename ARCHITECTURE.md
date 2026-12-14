@@ -5,9 +5,15 @@ One Node server, one vanilla ES-module frontend, one deep filesystem module.
 The vault stays the source of truth; the studio writes into it surgically and
 never keeps a database.
 
-## Seam: only `vault.js` imports `fs`
+## Seams: `vault.js` (file operations) and `projects.js` (project lifecycle)
 
-`server/vault.js` is the deep module that hides every file-system decision:
+`server/vault.js` is the deep module that hides every note/manifest file-system decision, and
+`server/projects.js` is the deep module that hides every project-lifecycle decision (resolve,
+browse, scaffold). Nothing else imports `fs` — `vault.js` handles one-project files and
+manifest surgery; `projects.js` handles project directory validation and creation.
+`index.js` passes project paths from the `X-Project-Path` header and does no filesystem work.
+
+`server/vault.js` keeps the file-op rules:
 
 - split frontmatter from body, join them back **byte-identically**
 - surgical read/edit/write of one note (no re-serialization of YAML)
@@ -69,6 +75,25 @@ and `removeFile` deletes a file the item logic has already verified.
   `wordTarget` key → refuse; mtime preflight before any write, atomic
   temp+fsync+rename via `writeTextAtomic`, no-op → `changed: false`
 
+## Deep module: `projects.js`
+
+`projects.js` owns everything about project lifecycle — which folder is a
+project, how to scaffold one, and how to choose another:
+
+- `resolveProject(rawPath)` — validates an absolute directory: exactly one root `*.md`
+  with a parseable `longform:` block (subfolders never scanned) → `{ ok, dir,
+  manifestAbs, manifestName, title }`; zero/multiple matches refused with an honest reason.
+- `createProject({ title, location })` — exclusive-by-construction scaffold: `<location>/<Title>/`
+  with `<Title> Manuscript.md` (empty `scenes: []`, `title`, `sceneFolder: Beats`),
+  `Plot/<Title>.md` (tag-only seed), `Characters/`, `Beats/`. No overwrite, no recycle of
+  an existing folder; collision → 409. Default location = the configured vault root.
+- `browseDir(rawPath)` — immediate child directories of an absolute path, alphabetical,
+  hidden skipped, `parent` field for one level up → `{ ok, current, parent, entries }`.
+- `sanitizeTitle` — required, 1–80 chars, no `/\:*?"<>|` or control chars, no trailing dot
+  (shared by project creation and item creation).
+- `listManifests` / `parseLongformTitle` / `longformRegion` / `hasManifest` — the "what is a
+  project?" checks, shared with `project.js` (which calls `findManifest` for every vault operation).
+
 ## Server: `index.js`
 
 `index.js` is deliberately thin. It serves static files from `web/` and the
@@ -92,13 +117,23 @@ JSON API:
   expected-mtime-required, bad-request
 
 It is the only module that parses HTTP. It never touches the filesystem
-directly; it calls `project.js` and `vault.js`. It enforces the path guard by
-calling `resolveSafePath` on every client-supplied path — anything escaping
-the project folder is rejected with 400.
+directly; it calls `project.js` and `vault.js`. Every project route resolves
+`X-Project-Path` through `resolveProject` first (400 otherwise) and passes the
+absolute directory down. New lifecycle routes:
+
+- `GET /api/config` — `{ defaultLocation }` (the configured vault root; the only thing stored here)
+- `GET /api/projects/open?path=<abs>` — `{ ok, dir, title }` / 400
+- `GET /api/projects/browse?path=<abs>` — `{ current, parent, entries }` / 400
+- `POST /api/projects` — `{ title, location? }` → 201 scaffold / 409 collision /
+  400 invalid-title|invalid-location / 500
+
+The path guard (`resolveSafePath`) still runs on every client-supplied relative
+path inside a project — anything escaping the project folder is rejected with 400.
 
 ## Frontend
 
-`web/app.js` holds the UI state (current view, open item path, note path,
+`web/app.js` holds the UI state (picker ↔ project mode, projectPath, open item
+path, note path,
 editor, dirty flag, inline add-prompt state, removing state, add-error
 state) and wires API → DOM. Nothing outside `api.js` talks to the filesystem.
 
@@ -108,10 +143,24 @@ state) and wires API → DOM. Nothing outside `api.js` talks to the filesystem.
   opens the editor for any section (kind-aware: scenes get Synopsis + Status
   fields; plot/characters get body only), inline add prompts (no modals),
   per-section right-click remove menu (one item, exact-consequence
-  confirmation), and view switching (Alt+1/2/3, Escape — ignored in editable content).
-- `web/api.js` — fetch client: GET project, GET/PUT note, GET manuscript,
-  POST/DELETE item, `reorderScenes`, `setWordTarget`, all returning
-  `{ ok, status, data }`.
+  confirmation), view switching (Alt+1/2/3, Escape — ignored in editable content),
+  and the shortcuts overlay (`?`, closes on Escape/`?`/backdrop click, ignored in editable content incl. the editor - display-only, no arrow-key nav).
+  Keyboard shortcuts also write the URL hash (see below).
+  View switching always goes through `showView()` — that's also the single
+  route-construction point: it pushes `#/corkboard | #/editor[/path] | #/note/path | #/compile` into history (replaceState during restore).
+  Boot parses the hash defensively (garbage → corkboard) and restores the route;
+  browser back/forward re-runs the same restore on `hashchange`. A dirty editor
+  confirms before any in-app leave; a refresh on an unsaved editor is guarded by
+  the standard `beforeunload` dialog (no custom overlay).
+- `web/api.js` — fetch client: every project-scoped call carries the open
+  project's absolute path in `X-Project-Path`; new `getConfig` / `openProject` /
+  `browseDirectories` / `createProject` RPCs; `setProjectPath()` sets the header.
+- `web/app.js` — picker view is the entry state (`#/projects`): recent projects
+  (localStorage last-known, capped), immediate-directory navigator (children with
+  project/not-a-project badges + Open), inline create form (title + current-dir
+  location); hash routing and binder/panel/corkboard are inert until a project is
+  open. Stored project in localStorage restores on boot; closing drops it back to
+  the picker. `beforeunload` still guards unsaved editor edits.
 - `web/editor.js` — CodeMirror 6 setup, manuscript typography, live word
   count. Bundled by esbuild → `web/bundle.js` (gitignored; rebuild on change).
 - `web/markdown.js` — small dependency-free Markdown renderer (headings,
@@ -256,6 +305,11 @@ feature, no new files, no view/server/editor changes.
 A persistent **third column** in `.layout` (right of the stage) holding
 scene-level context. It is the home for the first section — **characters in
 scene** — and for later sections (the deferred tag index/collection).
+
+Sections stack top to bottom: **Total Words** (book total; same shared `renderGoalSection()` as the daily goal), **Scene**
+(read-only statistic — the open item's word count, live while typing with an "— unsaved" marker, else the active scene's
+persisted count; no goal, no bar), **Daily Goal** (`TICKET-daily-goal.md`), then **Characters in scene**. The scene-count
+section has no interactive affordance and never claims a goal.
 Design decisions (owner-approved 2026-12-13):
 
 - **Panel shell**: third grid column, `280–300px`, `border-left`,
@@ -515,3 +569,27 @@ the shape.
 - **Static bind.** 127.0.0.1 only. No remote access, no auth.
 - **No undo/snapshots.** Removals are confirmed with the exact consequence
   before they happen, not reversible after.
+
+## Deep module: `snapshots.js`
+
+`snapshots.js` is the deep module for the snapshot feature:
+
+- `createSnapshot` — captures scene bodies (read once) into
+  `.snapshots/<stamp>.md` inside the vault; exclusive create (409 on collision);
+  refuses on missing scenes or an empty payload; note capped at 200 chars; the
+  file is human-readable (title/created/scenes/words/note header) with a
+  machine-readable base64 payload fenced at the bottom.
+- `listSnapshots` — reads `.snapshots/*.md`, returns `{ path, createdAt, scenes,
+  words, note }` metadata only, sorted by creation time; unreadable files listed
+  with an `unreadable: true` flag (never silently dropped).
+- `getSnapshot` — parses header + payload back out of a snapshot file; refuses on
+  garbled/missing payloads.
+- `restoreSnapshot` — per-scene or whole-book (scope `'all'`); preflights all
+  targets against the client-sent `sceneMtimes` and refuses everything (409, zero
+  writes) on any stale or missing scene; restores bodies byte-identically via
+  `joinNote` (frontmatter preserved, newline ending preserved); skips bodies
+  identical to disk.
+- All four routes serve the browser through `index.js`
+  (`POST /api/snapshots`, `GET /api/snapshots`, `GET /api/snapshots/browse`,
+  `POST /api/snapshots/restore`). Snapshot files are never listed in the binder,
+  corkboard, panel, or link index.
