@@ -27,8 +27,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
   corkboard). Pill opens an inline number input: Enter commits, Escape
   cancels, blank/0 clears; the input keeps its draft on inline validation
   errors (fractional or out-of-range values are rejected with an inline
-  message before any write). When no target is set, a small "Set target"
-  affordance sits next to the total (owner decision Q3, option B). Target is
+  message before any write). One affordance only: the pill — clickable in
+  both states, dashed border while unset, no separate "Set target" button
+  (owner-amended Q3, 2026-12-13). When a target is set, a slim progress bar
+  renders under the pill: fill = min(total, target)/target capped at 100%,
+  accent on a surface-2 track, honest numbers in `aria-valuetext` and the
+  pill (an over-target book reads honestly — full bar + `12,300 / 10,000 words`),
+  hidden when the target is cleared. Target is
   persisted as a `wordTarget` key in the manifest's `longform:` block — new
   write path: `editWordTarget` (pure byte-surgery; inserts missing key,
   replaces in place, or removes the line on clear, preserving every other
@@ -48,10 +53,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
   Browser QA on a throwaway fixture (never the real vault): light + dark pill
   render, set/unchanged/Escape/invalid flows, stale-mtime path (external edit
   → 409 → notice → reload → pill reflects the external change), clear flow
-  (pill back to total + Set target; manifest byte-diffed), missing-scene
+  (pill back to plain total + no bar; manifest byte-diffed), missing-scene
   honesty (Confrontation deleted → total drops by its word count, card still
   shows "0 words · missing"); 0 JS errors (1 expected 409 resource log).
-  **Owner review gate is OPEN — not declared done until the owner signs off.**
+  Amended 2026-12-13 (single affordance + progress bar): browser QA (light +
+  dark) — 67% fill at 6,695 / 10,000 words, capped 100% fill over target (1-word
+  target: honest `aria-valuetext`, pill keeps the honest numbers), bar hidden
+  after clearing; the unset pill is dashed with no separate "Set target"
+  button. Owner review SIGNED OFF 2026-12-13 — owner reviewed and approved the
+  flow live (pill, inline edit, progress bar, stale path); owner box checked in
+  `GATE_book-total.md`. The feature is declared done.
 
 - Corkboard — full-width single-column cards + drag-to-reorder (2026-12-13,
   `TICKET-corkboard-reorder.md` + `GATE_corkboard-reorder.md`): the corkboard

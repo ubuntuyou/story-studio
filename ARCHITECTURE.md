@@ -346,15 +346,25 @@ target. Native HTML5 DnD only (no library).
 
 The topbar gains a target zone between the project title and the views nav:
 the total word count (plain `total words`, or `total / target words` when a
-target is set), an inline number input on click, and — when no target is set
-— a small "Set target" affordance beside the total (owner-decided 2026-12-13,
-Q3 option B). Missing scenes count 0 in the total and stay visible as missing
-on the corkboard — the pill never silently renders an empty book.
+target is set), an inline number input on click, and — when a target is set
+— a slim progress bar under the pill. One affordance: the pill only, clickable
+in both states (owner-decided 2026-12-13, Q3 as amended); it gets a dashed
+border while no target is set. Missing scenes count 0 in the total and stay
+visible as missing on the corkboard — the pill never silently renders an empty
+book.
 
 - **The pill is read-only display + one inline editor.** No popover library,
   no modal; Enter commits, Escape cancels (draft kept on inline validation
   errors), blank/0 clears the target. In-flight writes disable the pill and
-  keep the draft in `state.targetDraft` so a re-render can't sweat it.
+  keep the draft in `state.targetDraft` so a re-render can't sweat it. The
+  single affordance is the pill — no separate "Set target" button (that button
+  was removed 2026-12-13; the owner's single-affordance decision supersedes
+  the earlier Q3 option B).
+- **Progress bar** — thin accent fill on a surface-2 track, only rendered
+  when a target is set (nothing to measure against otherwise). Fill =
+  min(total, target) / target, capped at 100%; honest numbers live in the
+  pill and in `aria-valuetext`, so an over-target book reads honestly (a full
+  bar plus `12,300 / 10,000 words`). Hidden when the target is cleared.
 - **One commit path, one surgical write.** `PUT /api/project/word-target` →
   `editWordTarget` (pure byte-surgery: insert missing key at the block end
   with the sibling indent and the file's line ending, replace in place, or

@@ -7,7 +7,8 @@ owner marks the experience gates.
 
 Scope: server (`server/project.js` + `server/index.js`) + frontend
 (`web/index.html` + `web/app.js` + `web/api.js` + `web/style.css`). New write
-path (manifest target edit) — owner sign-off required. No dependency added.
+path (manifest target edit) — owner sign-off **received 2026-12-13**. No
+dependency added.
 
 ## Behavior acceptance tests
 
@@ -28,25 +29,37 @@ path (manifest target edit) — owner sign-off required. No dependency added.
 - [x] Tests: unit for `editWordTarget` (replace in place, insert missing key,
       unchanged, invalid, byte-preservation), API round-trip (200 changed / 200
       changed:false / 409 / 400), full suite green.
-- [x] Browser pass (light + dark): pill render, edit flow, stale path; no
-      changes to binder, corkboard, editor, panel geometry.
+- [x] Browser pass (light + dark): pill render, edit flow, stale path,
+      progress bar (67% fill; capped at 100% over target; hidden when unset);
+      no changes to binder, corkboard, editor, panel geometry.
+- [x] Single affordance: the pill only — click opens the inline input (no
+      separate "Set target" button); dashed border + honest title
+      ("Set…" / "Edit…") when no target is set.
+- [x] Progress bar: thin track under the pill, only rendered when a target is
+      set; fill = min(total, target)/target capped at 100%; honest numbers in
+      `aria-valuetext` and the pill (never hides a partial total).
 - [x] No dependency added.
 
 ## Owner review gates
 
-- [ ] The owner reviews the pill + target flow live against a temp fixture —
-      pill rendering, inline edit, persistence across reload, stale failure
-      path — and signs off on the new manifest write path. **Owner sign-off
-      required before this is declared done.**
+- [x] The owner reviews the pill + target flow live against a temp fixture —
+      pill rendering, inline edit, progress bar, persistence across reload,
+      stale failure path — and signs off on the new manifest write path.
+      Owner signed off 2026-12-13 (owner reviewed the flow and approved,
+      covering the single-affordance pill + progress bar).
 - [x] Q1 — pill placement: **topbar** (owner 2026-12-13).
 - [x] Q2 — storage: **manifest** `wordTarget` in `longform:` block (owner
       2026-12-13).
-- [x] Q3 — no-target display: **option B** (owner 2026-12-13): total plus a
-      small "Set target" affordance when no target is set.
+- [x] Q3 — no-target display: **single affordance = the pill** (owner
+      2026-12-13, amended from option B): the pill is clickable in both states
+      with no separate "Set target" button (dashed border while unset).
+- [x] Progress bar: thin track under the pill, only when a target is set
+      (owner 2026-12-13, added same session as the single-affordance change).
 
 ## Out of scope (verified NOT touched)
 
-- Daily/session word counts, session stats, progress chart.
+- Daily/session word counts, session stats, or any progress chart beyond the
+  single in-pill progress bar.
 - Per-scene targets.
 - localStorage / separate storage — rejected and recorded.
 - Editor, compile, panel, note, or corkboard changes beyond the header pill.

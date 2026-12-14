@@ -30,9 +30,12 @@ cannot answer today.
 - **Target** — idempotently stored as a `wordTarget` key in the manifest's
   `longform:` block. When set, the pill shows `2,431 / 50,000 words`. The pill
   itself or its adjacent affordance opens an inline number input; Enter
-  commits (surgical write), Escape cancels. Blank/0 clears the target. When no
-  target is set, the pill shows the total plus a small "Set target" button
-  next to it (owner decision Q3, 2026-12-13 — option B).
+  commits (surgical write), Escape cancels. Blank/0 clears the target. One
+  affordance only: the pill — clickable in both states, dashed border while
+  unset, no separate "Set target" button (owner-amended Q3, 2026-12-13).
+  When a target is set, a slim progress bar renders under the pill (fill =
+  min(total, target)/target capped at 100%; honest numbers in
+  `aria-valuetext` and the pill; hidden when the target is cleared).
 - **Never renders zero silently** — if a scene is missing its file, the pill
   still shows the honest partial total; the missing state is already visible
   in the corkboard (the pill must not hide it).
@@ -97,6 +100,11 @@ cannot answer today.
   (default, confirmed).
 - Q3 — **option B** (owner 2026-12-13): when no target is set, the pill shows
   the total plus a small "Set target" affordance next to it (not blank).
+  **Amended 2026-12-13 (same session, owner re-deciding):** single affordance —
+  the pill only, clickable in both states (no separate "Set target" button);
+  dashed border while unset. Same change adds a slim progress bar under the
+  pill when a target is set (fill capped at 100%, honest numbers in
+  `aria-valuetext`; hidden when no target is set).
 
 ## Constraints / design notes for the future session
 
