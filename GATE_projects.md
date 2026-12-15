@@ -72,7 +72,8 @@ frontend (`web/api.js` + picker view in `web/app.js` + `web/index.html` +
 
 ## Owner review gates
 
-- [ ] Owner reviews live: create flow end-to-end (scaffold contents + the
+- [x] Owner reviews live: create flow end-to-end (scaffold contents + the
       new project opening) — owner signs off as a new write path.
-- [ ] Owner reviews live: open/close UX (picker, navigator, dirty-guard,
-      recents).
+      **Owner signed off 2026-12-15.**
+- [x] Owner reviews live: open/close UX (picker, navigator, dirty-guard,
+      recents). **Owner signed off 2026-12-15.**

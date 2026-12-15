@@ -22,7 +22,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
   Close via the topbar drops back to the picker; hash routing suspends into the picker; back
   navigation never renders a stale project view. No delete. 225/225 tests (16 new
   `test/projects.test.js`); browser pass on the QA fixture light (0 console errors); real vault
-  untouched. Owner review pending — owner boxes in `GATE_projects.md` unchecked.
+  untouched. **Owner sign-off 2026-12-15** — owner boxes in `GATE_projects.md` checked.
 
 - Manuscript export (2026-12-14, `TICKET-manuscript-export.md` + `GATE_manuscript-export.md`):
   the compile view gained an `.export-bar` above the manuscript — "Print / PDF"
@@ -37,9 +37,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
   vault); download filename `Winter's Fire — manuscript.md` with an ASCII fallback when the
   title is not safe. Browser QA on light + dark (export bar), window.print spy, print-media
   emulation + PDF visual check, captured blob compared byte-wise with `GET /api/manuscript`,
-  0 console errors; corkboard view sanity-checked unchanged. 209/209 tests. **Owner review
-  pending — owner box in `GATE_manuscript-export.md` stays unchecked until the owner reviews
-  the flow live.** Not built: DOCX/EPUB (owner-approved follow-up, needs its own TICKET/GATE).
+  0 console errors; corkboard view sanity-checked unchanged. 209/209 tests. **Owner sign-off 2026-12-15** — owner box in `GATE_manuscript-export.md` checked. Not built: DOCX/EPUB (owner-approved follow-up, needs its own TICKET/GATE).
 
 - Snapshots (2026-12-14, `TICKET-snapshots.md` + `GATE_snapshots.md`): a new
   right-panel **Snapshots** section creates a dated snapshot of every scene's
@@ -61,8 +59,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
   `POST /api/snapshots/restore`. 13 new tests (unit + API round-trip, including the
   byte-identical restore round-trip and the 409 zero-writes path). Browser QA on a
   throwaway fixture (create → list → browse → per-scene restore → disk check; light
-  + dark screenshots; never the real vault). **Owner review pending — owner box in
-  `GATE_snapshots.md` stays unchecked until the owner reviews the restore flow live.**
+  + dark screenshots; never the real vault). **Owner sign-off 2026-12-15** — all boxes in `GATE_snapshots.md` checked (Q1–Q4).
 
 ### Added
 

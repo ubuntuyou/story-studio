@@ -12,34 +12,34 @@ storage inside the project dir. No new dependency.
 
 ## Behavior acceptance tests
 
-- [ ] Create: one snapshot file per action; exclusive creation (never an
+- [x] Create: one snapshot file per action; exclusive creation (never an
       overwrite); honest failure on collision or write failure; header is
       human-readable and the payload decodes byte-exactly. (Unit + API
       round-trip against a temp fixture.)
-- [ ] List: returns metadata only (timestamp, words, scenes, optional note),
+- [x] List: returns metadata only (timestamp, words, scenes, optional note),
       sorted by creation time; no payload bytes cross the list route.
-- [ ] Browse: the selected snapshot renders the manuscript read-only using the
+- [x] Browse: the selected snapshot renders the manuscript read-only using the
       same renderer as the compile view; no editor or buttons.
-- [ ] Restore — per-scene: confirmed flow; that scene's mtime preflight against
+- [x] Restore — per-scene: confirmed flow; that scene's mtime preflight against
       the client-sent mtime; 409 with zero writes when stale; restored body
       byte-identical to the payload (verified by diff); reload after restore
       shows the restored scene.
-- [ ] Restore — whole-book: same guarantees across every scene in the snapshot.
-- [ ] Every route guarded by the existing resolveSafePath boundary; restore
+- [x] Restore — whole-book: same guarantees across every scene in the snapshot.
+- [x] Every route guarded by the existing resolveSafePath boundary; restore
       and browse never touch a path outside `.snapshots/` (unit test + browser
       pass).
-- [ ] Snapshots never appear in binder, corkboard, panel, link index, or
+- [x] Snapshots never appear in binder, corkboard, panel, link index, or
       markdown Basenames resolution (they are read inside the project dir only
       via the snapshot routes).
-- [ ] Tests: create/list/browse/restore unit tests + API round-trip; full
+- [x] Tests: create/list/browse/restore unit tests + API round-trip; full
       suite green; browser pass (light + dark) of the Snapshots section
       (create, list, browse, restore happy path, stale-mtime path).
-- [ ] No dependency added; editor/binder/corkboard/panel geometry unchanged;
+- [x] No dependency added; editor/binder/corkboard/panel geometry unchanged;
       the right panel gets one new section.
 
 ## Owner review gates
 
-- [ ] The owner reviews the snapshot flow live — create, list, browse, and
+- [x] The owner reviews the snapshot flow live — create, list, browse, and
       restore against a temp fixture, including the stale-mtime refusal —
       **and explicitly approves the restore write path** (atomic per-file
       writes, mtime preflight before any write, all-or-nothing). Anything
@@ -48,9 +48,8 @@ storage inside the project dir. No new dependency.
       restore also supported.
 - [x] Q2 — storage location: **in-vault `.snapshots/` dotfolder** (owner
       2026-12-13).
-- [ ] Q3 — restore UX shape — owner unresolved 2026-12-13; default recorded
-      (confirm dialog + scene list); owner will tweak after the build. Gate
-      records the tweak.
+- [x] Q3 — restore UX shape — **approved 2026-12-15**: recorded default stands
+      (confirm dialog + scene list); approved with the live snapshot-flow review.
 - [x] Q4 — snapshots capture the last saved manuscript (not in-flight editor
       buffer edits) — **yes** (owner 2026-12-13). **Auto-save deferred by the
       owner 2026-12-13** — explicit save stands; documents are not auto-saved
