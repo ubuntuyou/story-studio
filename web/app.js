@@ -2664,6 +2664,44 @@ function renderProjectsView() {
     return;
   }
 
+  // recent projects section (localStorage)
+  const recents = loadRecents();
+  if (recents.length) {
+    const rs = document.createElement('section');
+    rs.className = 'picker-section';
+    const rh2 = document.createElement('h2');
+    rh2.textContent = 'Recent projects';
+    rs.appendChild(rh2);
+    const rlist = document.createElement('ul');
+    rlist.className = 'picker-projects';
+    for (const recent of recents) {
+      const li = document.createElement('li');
+      li.className = 'project-row';
+      const meta = document.createElement('div');
+      meta.className = 'project-row-meta';
+      const name = document.createElement('div');
+      name.className = 'project-row-name';
+      name.textContent = recent.title;
+      meta.appendChild(name);
+      const pathEl = document.createElement('div');
+      pathEl.className = 'project-row-path';
+      pathEl.textContent = recent.path;
+      meta.appendChild(pathEl);
+      li.appendChild(meta);
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'open-btn';
+      open.textContent = state.projectPath === recent.path ? 'Current' : 'Open';
+      open.disabled = state.projectPath === recent.path;
+      open.dataset.action = 'open';
+      open.dataset.path = recent.path;
+      li.appendChild(open);
+      rlist.appendChild(li);
+    }
+    rs.appendChild(rlist);
+    el.appendChild(rs);
+  }
+
   // nav: current dir + parent button
   const nav = document.createElement('div');
   nav.className = 'picker-dir-nav';
@@ -2737,44 +2775,6 @@ function renderProjectsView() {
   }
   el.appendChild(section);
 
-  // recent projects section (localStorage)
-  const recents = loadRecents();
-  if (recents.length) {
-    const rs = document.createElement('section');
-    rs.className = 'picker-section';
-    const rh2 = document.createElement('h2');
-    rh2.textContent = 'Recent projects';
-    rs.appendChild(rh2);
-    const rlist = document.createElement('ul');
-    rlist.className = 'picker-projects';
-    for (const recent of recents) {
-      const li = document.createElement('li');
-      li.className = 'project-row';
-      const meta = document.createElement('div');
-      meta.className = 'project-row-meta';
-      const name = document.createElement('div');
-      name.className = 'project-row-name';
-      name.textContent = recent.title;
-      meta.appendChild(name);
-      const pathEl = document.createElement('div');
-      pathEl.className = 'project-row-path';
-      pathEl.textContent = recent.path;
-      meta.appendChild(pathEl);
-      li.appendChild(meta);
-      const open = document.createElement('button');
-      open.type = 'button';
-      open.className = 'open-btn';
-      open.textContent = state.projectPath === recent.path ? 'Current' : 'Open';
-      open.disabled = state.projectPath === recent.path;
-      open.dataset.action = 'open';
-      open.dataset.path = recent.path;
-      li.appendChild(open);
-      rlist.appendChild(li);
-    }
-    rs.appendChild(rlist);
-    el.appendChild(rs);
-  }
-
   // create section
   const create = document.createElement('section');
   create.className = 'picker-section';
@@ -2844,13 +2844,27 @@ async function openProjectByPath(path) {
     renderProjectsView();
     return false;
   }
+  // Nothing is committed until the project actually loads — a post-open failure
+  // reverts the picker state instead of stranding the user on a blank view.
   setProjectPath(r.dir);
   state.projectPath = r.dir;
   state.projectTitle = r.title;
+  document.title = `Story Studio — ${r.title}`;
+  try {
+    await refreshProject();
+  } catch (err) {
+    setProjectPath(null);
+    state.projectPath = null;
+    state.projectTitle = null;
+    state.project = null;
+    document.title = 'Story Studio';
+    showView('projects');
+    state.pickerError = { text: `Could not open ${r.title}: ${String(err?.message || err)}` };
+    renderProjectsView();
+    return false;
+  }
   storeProject(r.dir, r.title);
   recordRecent(r.dir, r.title);
-  document.title = `Story Studio — ${r.title}`;
-  await refreshProject();
   showView('corkboard');
   return true;
 }

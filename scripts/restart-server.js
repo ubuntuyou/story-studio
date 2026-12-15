@@ -14,8 +14,8 @@
  *      alone and the script exits 1 with a refusal.
  *   2. SIGTERM the old server, wait for it to exit (5s cap). Never SIGKILL.
  *   3. Start a fresh `node server/index.js` (detached, logs to
- *      /tmp/studio-server.log), wait for it to answer /api/project with a
- *      non-empty scenes list (10s cap), then print old → new PIDs.
+ *      /tmp/studio-server.log), wait for it to answer GET /api/config with
+ *      200 (10s cap), then print old → new PIDs.
  *
  * --port N defaults to 4599. On a failure the fresh server (our child) is
  * killed and the port is reported as left-broken rather than silently green.
@@ -108,13 +108,10 @@ async function waitForReady() {
   const deadline = Date.now() + READINESS_TIMEOUT_MS;
   while (Date.now() < deadline) {
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/project`, {
+      const res = await fetch(`http://127.0.0.1:${port}/api/config`, {
         signal: AbortSignal.timeout(1500),
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.scenes) && data.scenes.length > 0) return data.scenes.length;
-      }
+      if (res.ok) return true;
     } catch { /* not ready yet */ }
     await sleep(300);
   }
@@ -134,8 +131,8 @@ const child = spawn(
 );
 child.unref();
 
-const scenes = await waitForReady();
-if (scenes === null) {
+const ready = await waitForReady();
+if (ready === null) {
   try { process.kill(child.pid, 'SIGKILL'); } catch { /* already gone */ }
   fs.closeSync(logFd);
   console.error(`fresh server did not become ready on port ${port} — see ${LOG_FILE}`);
@@ -143,4 +140,4 @@ if (scenes === null) {
 }
 
 console.log(`server restarted on port ${port}: pid ${child.pid} (log: ${LOG_FILE})`);
-console.log(`  /api/project: 200, ${scenes} scenes`);
+console.log('  /api/config: 200');

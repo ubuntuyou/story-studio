@@ -193,3 +193,53 @@ test('compile joins scenes in manifest order', () => {
   assert.equal(manuscript.indexOf('## Imbolc'), project.scenes.findIndex(s => s.title === 'Imbolc') >= 0 ? manuscript.indexOf('## Imbolc', manuscript.indexOf('## Birth of a Flame')) : -1);
 });
 
+
+test('readManifest accepts a fresh manifest with inline empty scenes list', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-manifest-'));
+  const manifest = [
+    '---',
+    'longform:',
+    '  format: scenes',
+    '  title: "Test Project"',
+    '  sceneFolder: Beats',
+    '  scenes: []',
+    '  ignoredFiles: []',
+    '---',
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(dir, 'Test Project Manuscript.md'), manifest);
+  const parsed = readManifest(dir);
+  assert.deepEqual(parsed.scenes, []);
+  assert.equal(parsed.title, 'Test Project');
+});
+
+test('readManifest rejects an inline non-empty scenes list honestly', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-manifest-'));
+  const manifest = [
+    '---',
+    'longform:',
+    '  format: scenes',
+    '  scenes: [Beat One]',
+    '---',
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(dir, 'Book Manuscript.md'), manifest);
+  assert.throws(() => readManifest(dir), /inline scenes list/);
+});
+
+test('readManifest accepts block-form empty scenes list (fresh scaffold)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-manifest-'));
+  const manifest = [
+    '---',
+    'longform:',
+    '  format: scenes',
+    '  title: "Fresh Project"',
+    '  sceneFolder: Beats',
+    '  scenes:',
+    '---',
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(dir, 'Fresh Project Manuscript.md'), manifest);
+  const parsed = readManifest(dir);
+  assert.deepEqual(parsed.scenes, []);
+});

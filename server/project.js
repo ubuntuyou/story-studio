@@ -282,7 +282,11 @@ export function readManifest(dir) {
         scalarTargets[key] = parseScalarTargetValue(km[1]);
       }
     }
-    if (/^\s*scenes:\s*$/.test(lines[i])) {
+    if (/^\s*scenes:\s*\[\s*\]\s*$/.test(lines[i])) {
+      scenes = [];
+    } else if (/^\s*scenes:\s*\[/.test(lines[i])) {
+      throw new Error('Unsupported shape: inline scenes list (must be empty). Rewrite the manifest to the block form.');
+    } else if (/^\s*scenes:\s*$/.test(lines[i])) {
       scenes = [];
       for (let j = i + 1; j < lines.length; j++) {
         const item = lines[j].match(/^\s+-\s+(.+?)\s*$/);
