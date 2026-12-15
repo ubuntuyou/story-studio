@@ -32,9 +32,9 @@ dependency added, no server changes, no vault writes, no API routes.
 
 ## Owner review gates
 
-- [ ] The owner reviews the export flow live — both buttons, the print output
+- [x] The owner reviews the export flow live — both buttons, the print output
       (or an example PDF page), and the Markdown download — against a temp
-      fixture. **Owner sign-off required before this is declared done.**
+      fixture. **Owner signed off 2026-12-15.**
 - [x] Q1 — page breaks: **page-break-per-scene** (owner 2026-12-13): each
       scene starts on a fresh page; agent verifies `break-before: page`
       behavior in the print pass.
