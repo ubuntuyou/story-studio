@@ -215,15 +215,44 @@ export function editCharactersList(fmText, { add, remove } = {}) {
  * work off it. Only the frontmatter's own bytes are ever trusted.
  */
 export function readNote(absPath) {
-  const text = fs.readFileSync(absPath, 'utf8');
-  const { frontmatterText, body } = splitFrontmatter(text);
-  return {
-    frontmatter: parseFrontmatterScalars(frontmatterText || ''),
-    frontmatterText: frontmatterText ?? '',
-    body,
-    mtimeMs: fs.statSync(absPath).mtimeMs,
-    wordCount: countWords(body),
-  };
+  // One descriptor for the whole read: text and mtime come from the same fd,
+  // so an atomic rename write between the two cannot pair old text with a
+  // new mtime.
+  const fd = fs.openSync(absPath, 'r');
+  try {
+    const stat = fs.fstatSync(fd);
+    const text = fs.readFileSync(fd, 'utf8');
+    const { frontmatterText, body } = splitFrontmatter(text);
+    return {
+      frontmatter: parseFrontmatterScalars(frontmatterText || ''),
+      frontmatterText: frontmatterText ?? '',
+      blockKeys: frontmatterBlockKeys(frontmatterText ?? ''),
+      body,
+      mtimeMs: stat.mtimeMs,
+      wordCount: countWords(body),
+    };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/**
+ * Top-level keys whose value is not a single-line scalar (block scalar,
+ * multi-line value). Scalar keys are absent from the returned list — an absent
+ * key is not a block. The client uses this to render a read-only field with a
+ * "edit in Obsidian" note instead of a broken editor.
+ */
+function frontmatterBlockKeys(fmText) {
+  const keys = [];
+  const lines = String(fmText ?? '').split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^([A-Za-z0-9_-]+):(?:\s*(.*))?$/);
+    if (!m) continue;
+    const val = (m[2] || '').trim();
+    if (/^[|>]/.test(val)) { keys.push(m[1]); continue; }
+    if (val === '' && lines[i + 1] !== undefined && /^\s/.test(lines[i + 1])) { keys.push(m[1]); }
+  }
+  return keys;
 }
 
 function parseFrontmatterScalars(fmText) {
@@ -235,7 +264,17 @@ function parseFrontmatterScalars(fmText) {
     if (!m) continue;
     let val = (m[2] || '').trim();
     if (val === '' || /^[|>]/.test(val)) { out[m[1]] = null; continue; }
-    out[m[1]] = val.replace(/^["']|["']$/g, '');
+    // Double-quoted YAML scalar: unescape \\ and \" (and any other backslash escape
+    // is left as-is; only the pair yamlScalar writes can round-trip).
+    if (val.length >= 2 && val.startsWith('"') && val.endsWith('"')) {
+      val = val.slice(1, -1).replace(/\\(["\\])/g, '$1');
+    } else if (val.length >= 2 && val.startsWith("'") && val.endsWith("'")) {
+      // Single-quoted YAML scalar: '' escapes a literal quote.
+      val = val.slice(1, -1).replace(/''/g, "'");
+    } else {
+      val = val.replace(/^["']|["']$/g, '');
+    }
+    out[m[1]] = val;
   }
   return out;
 }
@@ -256,6 +295,13 @@ function yamlScalar(v) {
 export function editFrontmatter(fmText, edits) {
   const lines = (fmText ?? '').split(/\r?\n/);
   for (const [key, newValue] of Object.entries(edits)) {
+    // A frontmatter line cannot hold a line break: refusing here keeps the
+    // value from re-serializing past the end of the frontmatter block.
+    if (typeof newValue === 'string' && /[\r\n]/.test(newValue)) {
+      const err = new Error(`Refusing invalid value for ${key}: line breaks are not allowed.`);
+      err.reason = 'invalid-value';
+      throw err;
+    }
     let idx = -1;
     for (let i = 0; i < lines.length; i++) {
       if (new RegExp(`^${key}:`).test(lines[i])) { idx = i; break; }
@@ -277,15 +323,7 @@ export function editFrontmatter(fmText, edits) {
     }
     lines[idx] = newValue === null ? `${key}:` : `${key}: ${yamlScalar(newValue)}`;
   }
-  return lines.join('\n');
-}
-
-/**
- * True when `key` appears as the start of a frontmatter line.
- */
-function frontmatterHasKey(fmText, key) {
-  const re = new RegExp(`^${key}:`);
-  return String(fmText ?? '').split(/\r?\n/).some((line) => re.test(line));
+  return lines.join(dominantLineEnding(fmText));
 }
 
 /**
@@ -379,10 +417,15 @@ export function writeNote(absPath, { body, synopsis, status, characters }, expec
 
   // Skip null-valued keys that don't exist yet — "leave unset" is a valid
   // client intent (an empty status field), not a request to add an empty key.
+  const current = parseFrontmatterScalars(frontmatterText ?? '');
   const fmEdits = {};
   for (const [k, v] of [['synopsis', synopsis], ['status', status]]) {
     if (v === undefined) continue;
-    if (v === null && !frontmatterHasKey(frontmatterText, k)) continue;
+    // Skip an edit whose new value equals the current parsed value — a
+    // unchanged field is never re-serialized, and its bytes stay identical.
+    const cur = current[k] ?? null;
+    if (v === null && cur === null) continue;
+    if (v !== null && v === cur) continue;
     fmEdits[k] = v;
   }
   if (Object.keys(fmEdits).length > 0) {

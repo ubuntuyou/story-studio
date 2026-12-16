@@ -22,8 +22,27 @@ filesystem. Update when a gotcha appears.
 ## Frontmatter is single-line scalars only
 
 `editFrontmatter` edits `synopsis:` and `status:` as single-line scalars. It
-refuses block scalars (`|`, `>`) or multi-line values. Empty-string values
+refuses block scalars (`|`, `>`) or multi-line values, and refuses any value
+containing `\r` or `\n` (`invalid-value`, zero writes). Empty-string values
 round-trip as `null` — do not confuse "absent" with "empty".
+
+**Changed-fields-only save (H2).** `writeNote` parses the current scalar
+values and skips any edit whose value equals what is on disk — an unchanged
+field is never re-serialized, and its bytes stay identical. The client
+additionally sends only fields that differ from the loaded value.
+
+**Quote round-trip.** `parseFrontmatterScalars` unescapes `\"` and `\\`
+inside double-quoted scalars and `''` inside single-quoted ones (the exact
+pair `yamlScalar` writes/reads). Double-quoted values that contain characters
+the `safe` regex forbids are written back double-quoted, so a written value
+round-trips; single-quoted values are not re-written when unchanged, so no
+re-quote happens. A written single-quoted value is safe only if it round-trips
+through this same parser — it does not round-trip through yamlScalar's bare
+form, so never send single-quoted values in an edit expecting identity.
+
+**Read-and-mtime consistency (H5).** `readNote` takes text and mtime from one
+fd (`openSync`/`fstatSync`/read/`closeSync`), so an atomic rename write between
+the two cannot pair old text with a new mtime.
 
 **Null-valued absent keys are skipped** in `writeNote`: a client sending
 `status: null` for a note that has no `status:` key leaves it unset rather
@@ -49,8 +68,10 @@ throws rather than guessing. An empty scenes list is tolerated.
 
 ## Windows line endings
 
-`splitFrontmatter` tolerates `\r\n`. `joinNote` always writes `\n` — a `\r\n`
-note gets rewritten with `\n` on any actual change.
+`splitFrontmatter` tolerates `\r\n`. `joinNote` writes the delimiter ending
+the caller chose, and `writeNote` passes `dominantLineEnding(original)`.
+`editFrontmatter` re-joins with the fmText's own dominant ending, so CRLF
+notes keep CRLF on any change — both the edited line and every line around it.
 
 ## Item management (v0.2)
 

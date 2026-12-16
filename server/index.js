@@ -133,6 +133,7 @@ async function handleApi(req, res, url) {
         path: rel,
         title: path.basename(rel, '.md'),
         frontmatter: note.frontmatter,
+        blockKeys: note.blockKeys,
         body: note.body,
         mtimeMs: note.mtimeMs,
         wordCount: note.wordCount,
@@ -168,7 +169,15 @@ async function handleApi(req, res, url) {
           }
         }
       }
-      const result = writeNote(abs, { body, synopsis, status, characters }, mtime);
+      let result;
+      try {
+        result = writeNote(abs, { body, synopsis, status, characters }, mtime);
+      } catch (err) {
+        if (err && err.reason === 'invalid-value') {
+          return sendJson(res, 400, { ok: false, reason: 'invalid-value', error: String(err), message: String(err) });
+        }
+        throw err;
+      }
       if (!result.ok) return sendJson(res, 409, { error: 'stale-mtime', message: 'The file changed since it was read. Reload before saving.' });
       // Record the positive word delta against today's daily goal. Never
       // fails the save — recordDailyGoalWrite swallows its own errors.

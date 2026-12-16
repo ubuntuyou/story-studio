@@ -156,6 +156,22 @@ path, note path,
 editor, dirty flag, inline add-prompt state, removing state, add-error
 state) and wires API → DOM. Nothing outside `api.js` talks to the filesystem.
 
+Project lifecycle is the one state-machine area worth naming: a per-project
+slice (all 38 keys between the `// per-project keys` marker and `// session`
+marker — note paths, editor, dirty flag, add/removing/reorder, panelPicker,
+target/daily editors, live baseline/delta, snapshots) plus a small session
+slice that survives project opens (view, pickerDir, pickerError, picker,
+createForm, recentProjects). `openProjectByPath()` resets the per-project
+slice before setting `projectPath`; `closeProject()` resets it as well and
+clears the stored project + `X-Project-Path` header; `resetProjectState()`
+is the single reset of that slice, and an architecture test (`R-H15`) pins
+the marker line and the key-list completeness. Guards in `refreshProject()`
+(stale project path) and `openProjectByPath()` (post-open failure) drop
+late responses that land after a close→reopen cycle so a stale late response
+can never paint the previous project into the new one. `doSave()` reports
+'Saved — newer edits are unsaved.' when the body captured pre-await diverges
+from the live editor value after the save resolves.
+
 - `web/index.html` — shell: binder (scenes, plot, characters, each with a
   per-section `+ Add` slot), corkboard, editor, note view, compile view.
 - `web/app.js` — renders the rail for any section (scene / plot / character),
@@ -579,7 +595,12 @@ the shape.
 ## Known boundaries
 
 - **Structured data is not normalized.** `synopsis` and `status` are single
-  line frontmatter values; multi-line values are refused, never re-serialized.
+  line frontmatter values; a save writes a field only when its value changed
+  (client sends only differing fields; the server also skips equal-value
+  edits). Lines with line breaks are refused (400 `invalid-value`, zero
+  writes). Multi-line and block values are refused, never re-serialized —
+  body-only saves pass them through untouched. The client shows such fields
+  read-only with "Multi-line value — edit in Obsidian".
 - **One item at a time.** The editor never opens two items concurrently.
 - **Order changes are surgical and manifest-only.** The rail and corkboard
   render the manifest order; the studio rewrites the manifest only through

@@ -611,6 +611,15 @@ button, .view-tab {
 
 .field-textarea { min-height: 88px; resize: vertical; }
 
+.field-note {
+  grid-column: 2;
+  font-size: 11px;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.field-input[readonly], .field-textarea[readonly] { opacity: 0.65; }
+
 .editor-frame {
   position: relative;
   border: 1px solid var(--line);

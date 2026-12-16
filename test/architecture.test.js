@@ -31,3 +31,26 @@ test('allowlist entries still need node:fs (baseline only shrinks)', () => {
   const stale = [...FS_ALLOWED].filter(f => !importers.has(f));
   assert.deepEqual(stale, [], `allowlist entries no longer import node:fs — remove them from FS_ALLOWED: ${stale.join(', ')}`);
 });
+
+test('R-H15: every per-project key in state is assigned by resetProjectState', () => {
+  const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'app.js'), 'utf8');
+  const stateStart = src.indexOf('const state = {');
+  const stateEnd = src.indexOf('};', stateStart);
+  assert.ok(stateStart !== -1 && stateEnd !== -1, 'could not locate the state declaration');
+  const block = src.slice(stateStart, stateEnd);
+  const lines = block.split('\n');
+  const markerIdx = lines.findIndex(l => l.includes('// per-project keys'));
+  assert.ok(markerIdx !== -1, 'state declaration has no "// per-project keys" marker line');
+  const marked = [];
+  for (const line of lines.slice(markerIdx + 1)) {
+    const m = line.match(/^\s*([A-Za-z_$][\w$]*)\s*:/);
+    if (m) marked.push(m[1]);
+  }
+  assert.ok(marked.length > 0, 'no per-project keys found after the marker');
+  const fnStart = src.indexOf('function resetProjectState');
+  const fnEnd = src.indexOf('\n}\n', fnStart);
+  assert.ok(fnStart !== -1 && fnEnd !== -1, 'could not locate resetProjectState()');
+  const fn = src.slice(fnStart, fnEnd);
+  const missing = marked.filter(k => !fn.includes(`state.${k} =`));
+  assert.deepEqual(missing, [], `per-project key(s) missing from resetProjectState(): ${missing.join(', ')} — add an assignment or remove the key from the per-project block`);
+});
