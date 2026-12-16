@@ -54,8 +54,13 @@ on a QA fixture (never the real vault).
       QA Project B after the late response lands.)
 
 ### Lifecycle
-- [ ] Open, close, reopen A; close with a dirty editor (confirm dialog);
+- [x] Open, close, reopen A; close with a dirty editor (confirm dialog);
       reload during a dirty state — all per TICKET-unsaved-changes-guard.
+      (verified 2026-12-16: clean close proceeded without dialog; reopened A; Portent
+      editor typed dirty → Close Project raised the discard confirm → cancel returned
+      to the editor still dirty; Save → "Saved — 11 words", status clean → Close Project
+      closed without dialog. Reopen A, type, reload attempt → beforeunload blocked the
+      navigation, page stayed dirty; cancel kept the unsaved state. 0 console errors.)
 
 ## Close-out
 
@@ -65,7 +70,8 @@ on a QA fixture (never the real vault).
       after this session's checks; restart of :4599 done last step.)
 - [x] `ARCHITECTURE.md` project lifecycle section names `resetProjectState`.
 - [x] `CHANGELOG.md` `[Unreleased]` entry.
-- [ ] Default :4599 restarted via `node scripts/restart-server.js`.
+- [x] Default :4599 restarted via `node scripts/restart-server.js`. (pid 40341,
+      verified serving 200 on :4599 at close-out 2026-12-16; never hand-managed.)
 
 ## Owner review gates
 
