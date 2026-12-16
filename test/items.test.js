@@ -9,10 +9,12 @@ import {
   sanitizeTitle,
   editScenesListAppend,
   editScenesListRemove,
+  editScenesListOrder,
   createItem,
   deleteItem,
   manifestMtimeMs,
   plotRelPath,
+  ensureSceneListed,
 } from '../server/project.js';
 
 const REAL_VAULT = path.join(process.env.HOME, 'Obsidian', 'My Vault');
@@ -107,6 +109,24 @@ test('editScenesListRemove + append round-trip keeps the remaining items', () =>
   assert.equal(after.match(/- Portent/g)?.length, 1);
 });
 
+test('editScenesListAppend: inline empty marker converts to block form', () => {
+  const before = '---\nlongform:\n  format: scenes\n  title: "P"\n  sceneFolder: Beats\n  scenes: []\n  ignoredFiles: []\n---\n\n# body\n';
+  const after = editScenesListAppend(before, 'First Scene');
+  assert.ok(after.includes('  scenes:\n    - First Scene\n'));
+  assert.ok(!after.includes('scenes: []'));
+  assert.ok(after.includes('  ignoredFiles: []'), 'every other byte preserved');
+});
+
+test('editScenesListAppend: non-empty inline list is refused honestly', () => {
+  assert.throws(() => editScenesListAppend('---\nlongform:\n  scenes: [Beat One]\n---\n', 'X'), /no scenes list/);
+});
+
+test('remove/order on an inline empty marker throw honestly (nothing to act on)', () => {
+  const inline = '---\nlongform:\n  scenes: []\n---\n\n# body\n';
+  assert.throws(() => editScenesListRemove(inline, 'X'), /not in the manifest/);
+  assert.throws(() => editScenesListOrder(inline, ['X']), /no scene entries/);
+});
+
 // ---------- createItem (integration) ----------
 
 test('createItem: scene creates manifest entry + file', () => {
@@ -129,6 +149,20 @@ test('createItem: scene creates manifest entry + file', () => {
     const badKind = createItem(dir, { kind: 'thing', title: 'X' });
     assert.equal(badKind.ok, false);
     assert.ok(badKind.reason === 'bad-kind');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('createItem: scene appends onto a manifest with inline empty scenes list', () => {
+  const dir = path.join(tempFixture(), "Winter's Fire");
+  try {
+    fs.writeFileSync(manifestAbs(dir), '---\nlongform:\n  format: scenes\n  title: "Winter\'s Fire"\n  sceneFolder: Beats\n  scenes: []\n  ignoredFiles: []\n---\n\n# body\n');
+    const result = createItem(dir, { kind: 'scene', title: 'QA Inline Scene' });
+    assert.equal(result.ok, true);
+    const text = fs.readFileSync(manifestAbs(dir), 'utf8');
+    assert.ok(text.includes('  scenes:\n    - QA Inline Scene'));
+    assert.ok(fs.existsSync(path.join(dir, result.path)));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -355,4 +389,27 @@ test('API: DELETE /api/item — ok, stale-mtime (409), unknown-item (400)', asyn
     });
     assert.equal(unknown.status, 400);
   });
+});
+
+test('ensureSceneListed: stitches a missing scene back into the manifest (block form)', () => {
+  const dir = tempFixture();
+  // Simulate the Longform-style clobber: rewrite the manifest as inline empty.
+  const fmPath = manifestAbs(dir);
+  fs.writeFileSync(fmPath, `---\nlongform:\n  format: scenes\n  title: Winter's Fire\n  sceneFolder: Beats\n  scenes: []\n  ignoredFiles: []\n---\n`);
+  const result = ensureSceneListed(dir, 'The Hunt');
+  assert.equal(result.ok, true);
+  assert.equal(result.restored, true);
+  const text = fs.readFileSync(fmPath, 'utf8');
+  assert.match(text, /scenes:\n(?=\s*- The Hunt\n)/);
+  assert.match(text, /scenes:\n(?!\s*\[)/); // no inline empty form
+  // Idempotent: already listed → restored=false, no change.
+  const again = ensureSceneListed(dir, 'The Hunt');
+  assert.deepEqual(again, { ok: true, restored: false });
+});
+
+test('ensureSceneListed: refuses empty title honestly', () => {
+  const dir = tempFixture();
+  const result = ensureSceneListed(dir, '   ');
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'invalid-title');
 });

@@ -12,7 +12,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildProject, compileManuscript, reorderScenes, setWordTarget, setDailyTarget, recordDailyGoalWrite, createItem, deleteItem, manifestMtimeMs } from './project.js';
+import { execSync } from 'node:child_process';
+import { buildProject, compileManuscript, reorderScenes, setWordTarget, setDailyTarget, recordDailyGoalWrite, createItem, deleteItem, ensureSceneListed, manifestMtimeMs } from './project.js';
 import { createSnapshot, listSnapshots, getSnapshot, restoreSnapshot } from './snapshots.js';
 import { resolveProject, createProject, browseDir } from './projects.js';
 import { resolveSafePath, readNote, writeNote } from './vault.js';
@@ -22,6 +23,26 @@ const ROOT = path.resolve(__dirname, '..');
 const WEB = path.join(ROOT, 'web');
 const VAULT = process.env.VAULT || path.join(process.env.HOME, 'Obsidian', 'My Vault');
 const PORT = Number(process.env.PORT || 4599);
+
+/** Build identity, computed once at startup: what the server is serving right now.
+ *  `commit` is the short git SHA of HEAD and `dirty` flags uncommitted tracked
+ *  edits (untracked files are ignored). Outside a repo it honestly reports
+ *  'unknown'. The status bar shows this so a stale browser is visible. */
+function buildInfo() {
+  let version = 'unknown';
+  try {
+    version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version ?? 'unknown';
+  } catch { /* no package.json — leave unknown */ }
+  let commit = 'unknown';
+  let dirty = false;
+  try {
+    commit = execSync('git rev-parse --short HEAD', { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || 'unknown';
+    const dirtyOut = execSync('git status --porcelain --untracked-files=no', { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    dirty = dirtyOut.length > 0;
+  } catch { /* not a git repo — leave unknown */ }
+  return { version, commit, dirty, startedAt: new Date().toISOString() };
+}
+const BUILD = buildInfo();
 
 /** Resolve the request's project dir from the X-Project-Path header. Sends a
  *  400 response and returns null when missing or invalid. Every project route
@@ -155,6 +176,23 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { path: rel, ok: true, changed: result.changed, wordCount: result.wordCount, mtimeMs: result.mtimeMs });
     } catch (err) {
       return sendJson(res, 400, { error: String(err) });
+    }
+  }
+  if (url.pathname === '/api/scene-ensure' && req.method === 'POST') {
+    try {
+      const dir = projectDirFromRequest(req, res);
+      if (!dir) return;
+      const payload = JSON.parse(await readBody(req) || '{}');
+      const { title } = payload;
+      if (typeof title !== 'string' || title.trim() === '') {
+        return sendJson(res, 400, { ok: false, reason: 'invalid-title', message: 'title is required.' });
+      }
+      const result = ensureSceneListed(dir, title);
+      if (result.ok) return sendJson(res, 200, result);
+      const status = result.reason === 'manifest-append-failed' ? 409 : 500;
+      return sendJson(res, status, result);
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, reason: 'bad-request', message: String(err) });
     }
   }
   if (url.pathname === '/api/item') {
@@ -307,6 +345,9 @@ async function handleApi(req, res, url) {
   }
   if (req.method === 'GET' && url.pathname === '/api/config') {
     return sendJson(res, 200, { defaultLocation: VAULT });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/version') {
+    return sendJson(res, 200, BUILD);
   }
   if (req.method === 'GET' && url.pathname === '/api/projects/browse') {
     const result = browseDir(url.searchParams.get('path'));

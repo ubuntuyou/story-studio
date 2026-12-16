@@ -9,9 +9,13 @@ never keeps a database.
 
 `server/vault.js` is the deep module that hides every note/manifest file-system decision, and
 `server/projects.js` is the deep module that hides every project-lifecycle decision (resolve,
-browse, scaffold). Nothing else imports `fs` — `vault.js` handles one-project files and
-manifest surgery; `projects.js` handles project directory validation and creation.
-`index.js` passes project paths from the `X-Project-Path` header and does no filesystem work.
+browse, scaffold). Ideally only `vault.js` and `projects.js` import `fs` — in practice a
+shrink-only baseline also allows `project.js` (manifest reads), `snapshots.js` (snapshot files)
+and `index.js` (static file serving). No new file may import `fs`; move the work behind
+`vault.js`/`projects.js` instead. `test/architecture.test.js` enforces both directions
+(allowlist is never extended; entries that drop the import are removed).
+`index.js` passes project paths from the `X-Project-Path` header and does no filesystem work
+beyond serving static files.
 
 `server/vault.js` keeps the file-op rules:
 
@@ -45,10 +49,13 @@ and `removeFile` deletes a file the item logic has already verified.
   or the plot note); builds the scene list the UI renders (path, title,
   synopsis, status, word count, excerpt, missing flag); tolerates an empty
   scenes list
-- surgical scenes-list append/remove (`editScenesListAppend` /
-  `editScenesListRemove`): pure byte-surgery on the manifest frontmatter,
-  every other byte preserved, case-insensitive removal, throws when the
-  block or entry is missing
+- surgical scenes-list append/remove/reorder (`editScenesListAppend` /
+  `editScenesListRemove` / `editScenesListOrder`): pure byte-surgery on the
+  manifest frontmatter, every other byte preserved, case-insensitive removal,
+  throws when the block or entry is missing; the scenes marker line accepts
+  block form (`scenes:`) and inline empty form (`scenes: []` — converted to
+  block form on append). Non-empty inline lists are refused honestly by the
+  caller (`readManifest`)
 - `sanitizeTitle` — required, 1–80 chars, no `/\:*?"<>|` or control chars,
   no trailing dot, whitespace collapsed
 - item creation (`createItem`): plot note (fixed `Plot/Winter's Fire.md`
@@ -84,7 +91,7 @@ project, how to scaffold one, and how to choose another:
   with a parseable `longform:` block (subfolders never scanned) → `{ ok, dir,
   manifestAbs, manifestName, title }`; zero/multiple matches refused with an honest reason.
 - `createProject({ title, location })` — exclusive-by-construction scaffold: `<location>/<Title>/`
-  with `<Title> Manuscript.md` (empty `scenes: []`, `title`, `sceneFolder: Beats`),
+  with `<Title> Manuscript.md` (block-form empty `scenes:`, `title`, `sceneFolder: Beats`),
   `Plot/<Title>.md` (tag-only seed), `Characters/`, `Beats/`. No overwrite, no recycle of
   an existing folder; collision → 409. Default location = the configured vault root.
 - `browseDir(rawPath)` — immediate child directories of an absolute path, alphabetical,
@@ -122,13 +129,25 @@ directly; it calls `project.js` and `vault.js`. Every project route resolves
 absolute directory down. New lifecycle routes:
 
 - `GET /api/config` — `{ defaultLocation }` (the configured vault root; the only thing stored here)
+- `GET /api/version` — build identity `{ version, commit, dirty, startedAt }` computed once at startup (short git HEAD, uncommitted tracked edits flagged dirty). The status bar chip shows it so a stale browser is visible after a server restart
 - `GET /api/projects/open?path=<abs>` — `{ ok, dir, title }` / 400
 - `GET /api/projects/browse?path=<abs>` — `{ current, parent, entries }` / 400
 - `POST /api/projects` — `{ title, location? }` → 201 scaffold / 409 collision /
   400 invalid-title|invalid-location / 500
+- `POST /api/scene-ensure` — `{ title }` → `{ ok, restored }`; stitches a scene back into the manifest block form when an external tool (e.g. the Longform plugin) rewrote it as inline `scenes: []` / 400 invalid-title / 409 append-failed
 
 The path guard (`resolveSafePath`) still runs on every client-supplied relative
 path inside a project — anything escaping the project folder is rejected with 400.
+
+## Manifest ownership vs external tools
+
+The manifest is a Longform-managed file. An external actor (e.g. Obsidian's
+Longform plugin) can rewrite `scenes:` as inline `scenes: []` and add
+`ignoredFiles: []` at any time. Story Studio never removes scenes automatically —
+it only appends (create) or edits the note. When the user saves a scene, the app
+calls `ensureSceneListed()` (server/project.js → `scenes:` block form, no-op when
+already listed) so the rail matches what is on disk at save time. It cannot stop
+the external rewrite from happening again; it only re-stitches the list.
 
 ## Frontend
 
