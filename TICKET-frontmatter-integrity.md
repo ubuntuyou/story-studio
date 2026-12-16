@@ -2,7 +2,7 @@
 
 Status: proposed 2026-12-16 — awaiting owner approval. Not built.
 Companion gate: `GATE_frontmatter-integrity.md`.
-Source: repo review 2026-12-16 (`/repo-review`). Review finding numbers are
+Source: repo review 2026-12-16 (`archive/reviews/review-2026-12-16.md`). Review finding numbers are
 written `review F<n>` so they do not collide with the F1–F3 writer-gap codes.
 
 Codes: this ticket and its two siblings (`TICKET-path-render-safety.md`,
@@ -74,6 +74,9 @@ the scene's frontmatter so Obsidian cannot read its properties.
 - Other review findings: F5–F7, F15–F25, F30, F33, F36–F38, F40–F63. The
   CRLF loss in manifest edits (review F18/F30) stays out.
 - Editing block or multi-line values from the studio (H4 refuses honestly).
+- Manifest edits (`createItem`, `deleteItem`, `reorderScenes`) still drop CRLF
+  (review F18/F30). The byte-for-byte rule stays broken there until that
+  finding is picked; this ticket restores it for note frontmatter only.
 - Auto-save (owner-deferred).
 
 ## Mechanized rules
