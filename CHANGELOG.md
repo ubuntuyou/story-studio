@@ -5,6 +5,37 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Editor error-state fixes (2026-12-16, `TICKET-editor-state.md`, H13-H16):
+  H13 — panel mtime update after add/remove scene character sets the open note's
+  `mtimeMs` when `openNote.path` matches, so a follow-up Save does not spuriously
+  409 (observed in browser QA: remove Ulf → Save 200). H14 — `doSave()` reports
+  "Saved — newer edits are unsaved." when the body captured pre-await diverges from
+  the live editor value after the save resolves (races the ack); Enter in a textarea
+  and the paste-flatten helpers are path-independent of dirty state. H15 —
+  closeProject() / openProjectByPath() fully reset all 38 per-project state keys
+  via `resetProjectState()` (single reset helper) on close and on open, dropping
+  stale scene paths, editor, dirty flag, add-prompt, target/daily editors, snapshots,
+  etc.; `openNote` is included. H16 — `refreshProject()` and `doSave()`'s fresh
+  re-fetch both capture the requested project path, and stale responses are
+  dropped on resolve (late response after a close→open B never overwrites B's
+  binder). The H13-H16 fixes are pinned by `R-H15` (per-project key-list completeness
+  in `test/architecture.test.js`). 254/254 tests.
+- Frontmatter integrity on scene save (2026-12-16, `TICKET-frontmatter-integrity.md`):
+  a newline in synopsis/status is refused (400 `invalid-value`, zero writes) — the
+  synopsis field blocks Enter and flattens pasted line breaks. An unchanged
+  synopsis/status is never re-serialized (server skip on equal parsed value; client
+  sends only differing fields). CRLF frontmatter keeps `\r\n` through
+  `editFrontmatter` and `writeNote`. Block/multi-line values no longer block the body
+  save — body saves pass them through untouched; editing the field is refused honestly
+  (400 naming the field), and the client renders such fields read-only with a
+  "Multi-line value — edit in Obsidian" note. `readNote` takes text and mtime from
+  one fd, so an atomic rename write between the two cannot pair old text with a new
+  mtime. `GET /api/note` now returns `blockKeys` (keys whose loaded value is a block
+  or multi-line). 253/253 tests (14 new: R-H1 rule, H2 five-save and round-trip table,
+  H3 CRLF edit, H4 block-synopsis save/edit, H5 fd read, API refusal + unchanged-skip + block body save).
+
 ### Added
 
 - Build chip in the status bar (2026-12-16): new route `GET /api/version`

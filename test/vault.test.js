@@ -243,3 +243,123 @@ test('readManifest accepts block-form empty scenes list (fresh scaffold)', () =>
   const parsed = readManifest(dir);
   assert.deepEqual(parsed.scenes, []);
 });
+
+// ---------------- Review-hardening tests: frontmatter integrity (H1–H5) ----------------
+
+// R-H1: every scalar edit entry point refuses synopsis/status values with line breaks.
+test('R-H1: editFrontmatter refuses newlines in scalar values', () => {
+  for (const v of ['a\nb', 'a\rb', 'a\r\nb']) {
+    assert.throws(() => editFrontmatter('synopsis: old\n', { synopsis: v }), (err) => {
+      assert.equal(err.reason, 'invalid-value');
+      return true;
+    });
+  }
+  assert.throws(() => editFrontmatter('status: old\n', { status: 'x\ny' }), /line breaks/);
+});
+
+test('R-H1: writeNote refuses newlines and changes zero bytes', () => {
+  const dir = tempFixture();
+  const abs = writeFixtureNote(dir, 'test.md', 'Body.\n');
+  const before = fs.readFileSync(abs);
+  const mtime = fs.statSync(abs).mtimeMs;
+  assert.throws(() => writeNote(abs, { synopsis: 'a\nb' }, mtime), /line breaks/);
+  assert.throws(() => writeNote(abs, { status: 'a\r\nb' }, mtime), /line breaks/);
+  assert.equal(fs.readFileSync(abs).toString(), before.toString());
+});
+
+// R-H2/H3 round-trip table: a save with body changed and synopsis/status
+// equal to the parsed values leaves the frontmatter bytes identical.
+const ROUNDTRIP_FIXTURES = [
+  { name: 'LF', frontmatter: 'synopsis: Hello world\nstatus: draft\n' },
+  { name: 'CRLF', frontmatter: 'synopsis: Hello world\r\nstatus: draft\r\n' },
+  { name: 'single-quoted with internal quote', frontmatter: "synopsis: 'He said ''no'''\nstatus: draft\n" },
+  { name: 'double-quoted with escapes', frontmatter: 'synopsis: "He said \\"no\\" \\\\ end"\nstatus: draft\n' },
+  { name: 'bare', frontmatter: 'synopsis: Hello without quotes\nstatus: draft\n' },
+  { name: 'block scalar', frontmatter: 'synopsis: |\n  line one\n  line two\nstatus: draft\n' },
+  { name: 'missing synopsis key', frontmatter: 'status: draft\n' },
+];
+
+for (const fixture of ROUNDTRIP_FIXTURES) {
+  test(`R-H2/H3 round-trip: ${fixture.name}`, () => {
+    const dir = tempFixture();
+    const abs = path.join(dir, 'test.md');
+    const body = fixture.name === 'CRLF' ? 'Body line one\r\nBody line two\r\n' : 'Body\n';
+    const fm = fixture.frontmatter;
+    fs.writeFileSync(abs, `---\n${fm}---\n${body}`);
+    const before = fs.readFileSync(abs);
+    const mtime = fs.statSync(abs).mtimeMs;
+    const note = readNote(abs);
+    const newBody = body.endsWith('\n') ? body + 'New line.\n' : body + '\nNew line.\n';
+    const result = writeNote(abs, { body: newBody, synopsis: note.frontmatter.synopsis, status: note.frontmatter.status }, mtime);
+    assert.equal(result.ok, true, fixture.name);
+    const after = fs.readFileSync(abs, 'utf8');
+    const { frontmatterText: afterFm } = splitFrontmatter(after);
+    // Raw frontmatter bytes — including line endings — must be identical.
+    assert.equal(afterFm, (fm.replace(/\r?\n$/, '')), fixture.name);
+    // Body must have changed (the save happened) while frontmatter bytes did not.
+    assert.notEqual(after, before.toString(), fixture.name);
+  });
+}
+
+// H3: an edited synopsis in CRLF frontmatter keeps CRLF on every line.
+test('H3: edited synopsis in CRLF frontmatter keeps \\r\\n line endings', () => {
+  const dir = tempFixture();
+  const abs = path.join(dir, 'test.md');
+  fs.writeFileSync(abs, '---\r\nsynopsis: old\r\nstatus: draft\r\n---\r\nBody\r\n');
+  const mtime = fs.statSync(abs).mtimeMs;
+  const result = writeNote(abs, { synopsis: 'new' }, mtime);
+  assert.equal(result.ok, true);
+  const text = fs.readFileSync(abs, 'utf8');
+  assert.equal(text, '---\r\nsynopsis: new\r\nstatus: draft\r\n---\r\nBody\r\n');
+});
+
+// H2 concrete: five body-only saves leave the quotation line byte-identical.
+test('H2: five unchanged saves leave synopsis bytes untouched', () => {
+  const dir = tempFixture();
+  const abs = path.join(dir, 'test.md');
+  fs.writeFileSync(abs, '---\nsynopsis: "He said \\"no\\""\nstatus: draft\n---\nBody\n');
+  const mtime0 = fs.statSync(abs).mtimeMs;
+  const before = fs.readFileSync(abs);
+  const note = readNote(abs);
+  for (let i = 0; i < 5; i++) {
+    const beforeI = fs.statSync(abs).mtimeMs;
+    const result = writeNote(abs, { body: 'Body\n', synopsis: note.frontmatter.synopsis, status: note.frontmatter.status }, beforeI);
+    assert.equal(result.ok, true);
+  }
+  assert.equal(fs.readFileSync(abs).toString(), before.toString());
+});
+
+// H4: a block synopsis does not block a body-only save; editing it refuses honestly.
+test('H4: block synopsis allows body-only save; editing the field returns 400-like error', () => {
+  const dir = tempFixture();
+  const abs = path.join(dir, 'test.md');
+  fs.writeFileSync(abs, '---\nsynopsis: |\n  folded line one\n  folded line two\nstatus: draft\n---\nBody\n');
+  const before = fs.readFileSync(abs);
+  const mtime = fs.statSync(abs).mtimeMs;
+  const note = readNote(abs);
+  const result = writeNote(abs, { body: 'Rewritten body\n' }, mtime);
+  assert.equal(result.ok, true);
+  assert.equal(note.blockKeys.includes('synopsis'), true);
+  const afterBody = fs.readFileSync(abs, 'utf8');
+  assert.ok(afterBody.includes('Rewritten body'));
+  assert.ok(afterBody.includes('synopsis: |'), 'frontmatter bytes unchanged');
+
+  const mtimeAfter = fs.statSync(abs).mtimeMs;
+  assert.throws(() => writeNote(abs, { synopsis: 'new synopsis' }, mtimeAfter), /synopsis/);
+  assert.equal(fs.readFileSync(abs).toString(), afterBody.toString(), 'zero bytes changed after refused edit');
+});
+
+// H5: readNote reports the new text and mtime together after an atomic rename write.
+test('H5: readNote after atomic rename write returns matching text and mtime', () => {
+  const dir = tempFixture();
+  const abs = writeFixtureNote(dir, 'test.md', 'Original body\n');
+  const before = readNote(abs);
+  // Simulate an external atomic rename write by another process.
+  const tmp = path.join(dir, `.tmp-${path.basename(abs)}.${process.pid}`);
+  fs.writeFileSync(tmp, '---\nsynopsis: test note\nstatus: draft\n---\nRewritten body\n');
+  fs.renameSync(tmp, abs);
+  const after = readNote(abs);
+  assert.equal(after.body, 'Rewritten body\n');
+  assert.equal(after.mtimeMs, fs.statSync(abs).mtimeMs);
+  assert.ok(after.mtimeMs >= before.mtimeMs);
+});

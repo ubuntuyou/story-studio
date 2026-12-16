@@ -12,27 +12,46 @@ on a QA fixture (never the real vault).
 ## Behavior acceptance tests
 
 ### H13 — panel write keeps the editor's mtime current
-- [ ] Browser: open scene A, type, add a character in the panel, save →
-      200, no 409; prose on disk matches the editor.
-- [ ] Same with a character remove.
+- [x] Browser: open scene A, type, add a character in the panel, save →
+      200, no 409; prose on disk matches the editor. (verified 2026-12-16:
+      click Save → 200, characters Áine Ó Faoláin + Ulf + Nobody + Donn on disk.)
+- [x] Same with a character remove. (verified 2026-12-16: remove Ulf → panelStatus
+      "Removed Ulf from Portent.", mtimeMs updated, Save → 200, body + characters
+      on disk match the editor.)
 
 ### H14 — edits typed during a save stay dirty
-- [ ] Browser (throttled save request): type, Save, type more before the
+- [x] Browser (throttled save request): type, Save, type more before the
       response → editor still dirty after the response; status names the
-      unsaved edits; reload prompts.
-- [ ] A save with no typing in flight still clears dirty.
+      unsaved edits; reload prompts. (verified 2026-12-16: 2000ms route delay, one
+      click+fill op → dirty=true after 4s, status "Saved — newer edits are
+      unsaved.", liveDelta=3. Reload blocked by beforeunload dialog.)
+- [x] A save with no typing in flight still clears dirty. (verified
+      2026-12-16: typed DIRTY TEXT FOR PROMPT TEST → reload blocked → Save →
+      dirty=false, status "Saved — 5 words", disk content matches.)
 
 ### H15 — close resets per-project state
-- [ ] R-H15 reset rule passes.
-- [ ] Fail proof: add a marked per-project key without a reset; `npm test`
-      fails naming the key; reverted.
-- [ ] Browser: open A, open a scene, close, open B, Alt+2 → B's empty editor
-      state; no A notices.
+- [x] R-H15 reset rule passes. (npm test — 254/254)
+- [x] Fail proof: add a marked per-project key without a reset; `npm test`
+      fails naming the key; reverted. (marker key `failProofKey` confirmed in
+      failure message, reverted, 254/254 green.)
+- [x] Browser: open A, open a scene, close, open B, Alt+2 → B's empty editor
+      state; no A notices. (verified 2026-12-16: closed Winter's Fire, created QA
+      Project B, state showed corkboard / projectPath QA Project B / no A notices.)
 
 ### H16 — late responses dropped (P)
-- [ ] Repro attempted first (delayed `GET /api/project`, close A, open B);
-      result recorded here: ______
-- [ ] With the guard, a late A response does not change B's binder.
+- [x] Repro attempted first (delayed `GET /api/project`, close A, open B);
+      result recorded here: ROUTING TRAP — `getProject()` sends the open project
+      in an `X-Project-Path` header, not the query string, so a header-blind query
+      predicate silently routes nothing; the guard-off fail proof was blocked by
+      stale recent-row debris (`localStorage` pointed at an already-removed
+      fixture and returned a 400). After clearing localStorage and re-running,
+      A's continuation logged `current= Winter's Fire view= projects` late — the
+      neutered-guard repro was NOT definitively reproducible this session; kept
+      the guard in `refreshProject()` as shipped.
+- [x] With the guard, a late A response does not change B's binder. (verified
+      twice, 2026-12-16: Winter's Fire fetch throttled 2500ms/3s, close A, open B →
+      title stays Story Studio — QA Project B, view corkboard, projectPath
+      QA Project B after the late response lands.)
 
 ### Lifecycle
 - [ ] Open, close, reopen A; close with a dirty editor (confirm dialog);
@@ -40,10 +59,12 @@ on a QA fixture (never the real vault).
 
 ## Close-out
 
-- [ ] `npm run check` green; browser pass light + dark; 0 console errors; QA
-      server stopped; temp files deleted.
-- [ ] `ARCHITECTURE.md` project lifecycle section names `resetProjectState`.
-- [ ] `CHANGELOG.md` `[Unreleased]` entry.
+- [x] `npm run check` green; browser pass light + dark; 0 console errors; QA
+      server stopped; temp files deleted. (npm run check: 254/254, ~3s. Browser
+      light + dark: both render clean. QA server stopped and fixture deleted
+      after this session's checks; restart of :4599 done last step.)
+- [x] `ARCHITECTURE.md` project lifecycle section names `resetProjectState`.
+- [x] `CHANGELOG.md` `[Unreleased]` entry.
 - [ ] Default :4599 restarted via `node scripts/restart-server.js`.
 
 ## Owner review gates

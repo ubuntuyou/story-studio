@@ -12,21 +12,35 @@ import { renderMarkdown } from './markdown.js';
 import { isWrapped } from './format.js';
 
 const state = {
-  project: null,
+  // Session-level keys (not per-project): view, autocorrectEnabled, dictionary,
+  // dictAddOpen, dictError, overlayOpen, pickerDir, pickerProjects, pickerError,
+  // pickerLoading, createForm, pickerParent
   view: 'corkboard',
+  autocorrectEnabled: true,  // session-scoped toolbar toggle (D10) — not persisted
+  dictionary: [],    // entries [{ typed, spelling }] — persisted to localStorage (T3)
+  dictAddOpen: false,        // is the + Add prompt open?
+  dictError: null,           // inline error message in the dictionary section
+  overlayOpen: false,       // is the shortcuts overlay open?
+  pickerDir: null,          // directory currently browsed in the picker
+  pickerProjects: [],       // [{ name, path, isProject }] of the browsed dir
+  pickerError: null,        // { text } inline picker error (null = none)
+  pickerLoading: false,
+  createForm: { title: '', open: false, error: null, busy: false },  // new-project form
+  pickerParent: null,      // parent dir of the browsed dir (from the server)
+  // per-project keys — resetProjectState() must assign each of these:
+  project: null,
+  projectPath: null,        // absolute path of the open project (null = picker)
+  projectTitle: null,       // project title as the server reported it
   scenePath: null,   // path of the section open in the editor (any kind)
   notePath: null,
   editor: null,
+  openNote: null,          // the note object for the open editor (null = no editor)
   dirty: false,
   addPrompt: null,   // 'scene' | 'character' — the section with the inline prompt open
   addError: null,    // { section, message }
   removing: null,    // path of the item whose remove is in flight
   reordering: false,  // true while a scene-order commit is in flight
   reorderNotice: null, // { text } — the stale-mtime notice shown above the corkboard
-  autocorrectEnabled: true,  // session-scoped toolbar toggle (D10) — not persisted
-  dictionary: [],    // entries [{ typed, spelling }] — persisted to localStorage (T3)
-  dictAddOpen: false,        // is the + Add prompt open?
-  dictError: null,           // inline error message in the dictionary section
   panelPickerOpen: false,    // is the panel's inline picker open?
   panelBusy: false,          // true while an add/remove write is in flight
   panelStatus: null,         // { kind: 'info' | 'error', text, reload? }
@@ -42,7 +56,6 @@ const state = {
   dailyError: null,          // inline error message in the daily-goal section
   liveBaseline: null,       // editor body text at the last successful save (null = no editor open)
   liveDelta: 0,             // words typed since the last save (live, unpersisted)
-  overlayOpen: false,       // is the shortcuts overlay open?
   saveFn: null,             // the current editor's doSave closure (null = no editor)
   openItem: null,           // { label, title } of the item being edited (null = no editor)
   liveWordCount: null,      // live word count of the open editor (null = no editor)
@@ -53,14 +66,6 @@ const state = {
   snapshotNotice: null,     // { kind: 'info' | 'error', text } — last snapshot action result
   snapshotList: null,       // cached list from the last fetch (null = not yet fetched)
   restoreBusy: false,       // true while a restore is in flight
-  projectPath: null,        // absolute path of the open project (null = picker)
-  projectTitle: null,       // project title as the server reported it
-  pickerDir: null,          // directory currently browsed in the picker
-  pickerProjects: [],       // [{ name, path, isProject }] of the browsed dir
-  pickerError: null,        // { text } inline picker error (null = none)
-  pickerLoading: false,
-  createForm: { title: '', open: false, error: null, busy: false },  // new-project form
-  pickerParent: null,      // parent dir of the browsed dir (from the server)
 };
 
 const DICT_STORAGE_KEY = 'story-studio.dictionary';
@@ -88,8 +93,11 @@ function fmtWords(n) {
 }
 
 async function refreshProject() {
-  if (!state.projectPath) return;
-  state.project = await getProject();
+  const requested = state.projectPath;
+  if (!requested) return;
+  const fresh = await getProject();
+  if (requested !== state.projectPath) return;
+  state.project = fresh;
   if (state.project?.name && state.project.name !== state.projectTitle) {
     state.projectTitle = state.project.name;
     document.title = `Story Studio — ${state.projectTitle}`;
@@ -330,6 +338,9 @@ async function addCharacterToScene(scene, name) {
     return;
   }
   state.panelStatus = { kind: 'info', text: `Added ${name} to ${scene.title}.` };
+  if (state.openNote && state.openNote.path === scene.path && result.mtimeMs !== undefined) {
+    state.openNote.mtimeMs = result.mtimeMs; // editor must save against the new mtime
+  }
   await refreshProject();
 }
 
@@ -349,6 +360,9 @@ async function removeCharacterFromScene(scene, entry) {
     return;
   }
   state.panelStatus = { kind: 'info', text: `Removed ${name} from ${scene.title}.` };
+  if (state.openNote && state.openNote.path === scene.path && result.mtimeMs !== undefined) {
+    state.openNote.mtimeMs = result.mtimeMs; // editor must save against the new mtime
+  }
   await refreshProject();
 }
 
@@ -1193,6 +1207,7 @@ function destroyEditor() {
     state.editor = null;
   }
   state.saveFn = null;
+  state.openNote = null;
   // Unsaved-edit preview dies with the editor.
   state.liveBaseline = null;
   state.liveDelta = 0;
@@ -1200,6 +1215,52 @@ function destroyEditor() {
   state.liveWordCount = null;
   clearTimeout(state.liveRenderTimer);
   clearTimeout(state.sceneRenderTimer);
+}
+
+// Reset every per-project key in state. Callers must make sure the editor is
+// destroyed (or will be) before handing control to the next project. Session-
+// level keys (view, dictionary, picker state, overlayOpen) are intentionally
+// untouched.
+function resetProjectState() {
+  state.project = null;
+  state.projectPath = null;
+  state.projectTitle = null;
+  state.scenePath = null;
+  state.notePath = null;
+  state.editor = null;
+  state.openNote = null;
+  state.dirty = false;
+  state.addPrompt = null;
+  state.addError = null;
+  state.removing = null;
+  state.reordering = false;
+  state.reorderNotice = null;
+  state.panelPickerOpen = false;
+  state.panelBusy = false;
+  state.panelStatus = null;
+  state.targetEditing = false;
+  state.targetDraft = null;
+  state.targetBusy = false;
+  state.targetNotice = null;
+  state.targetError = null;
+  state.dailyEditing = false;
+  state.dailyDraft = null;
+  state.dailyBusy = false;
+  state.dailyNotice = null;
+  state.dailyError = null;
+  state.liveBaseline = null;
+  state.liveDelta = 0;
+  state.saveFn = null;
+  state.openItem = null;
+  state.liveWordCount = null;
+  clearTimeout(state.sceneRenderTimer);
+  state.sceneRenderTimer = null;
+  state.snapshotPath = null;
+  state.snapshotOpen = false;
+  state.snapshotCreateBusy = false;
+  state.snapshotNotice = null;
+  state.snapshotList = null;
+  state.restoreBusy = false;
 }
 
 async function renderEditor(path) {
@@ -1221,6 +1282,7 @@ async function renderEditor(path) {
   const kind = kindFromPath(path) || 'scene';
   const label = SECTION_LABEL[kind] || 'Note';
   state.openItem = { label, title: note.title };
+  state.openNote = note;
   state.liveWordCount = note.wordCount;
   setStatus(`${label}: ${note.title}`);
   renderSceneCount();
@@ -1247,6 +1309,36 @@ async function renderEditor(path) {
     syn.rows = 3;
     syn.value = note.frontmatter.synopsis ?? '';
 
+    const fieldNote = document.createElement('div');
+    fieldNote.className = 'field-note';
+
+    // A block/multi-line value cannot be edited through this single-line
+    // field — show it read-only and point at Obsidian instead.
+    const blockKeys = Array.isArray(note.blockKeys) ? note.blockKeys : [];
+    const synBlocked = blockKeys.includes('synopsis');
+    const statusBlocked = blockKeys.includes('status');
+    if (synBlocked) {
+      syn.value = '';
+      syn.readOnly = true;
+      fieldNote.textContent = 'Multi-line value — edit in Obsidian';
+    }
+
+    // Enter never inserts a line break into this single-line-style field;
+    // a pasted multi-line value is flattened to one line at paste time.
+    syn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) e.preventDefault();
+    });
+    syn.addEventListener('paste', (e) => {
+      e.preventDefault();
+      const text = (e.clipboardData?.getData('text/plain') ?? '')
+        .replace(/\s*[\r\n]\s*/g, ' ').trim();
+      if (text === '') return;
+      const start = syn.selectionStart ?? syn.value.length;
+      const end = syn.selectionEnd ?? syn.value.length;
+      syn.value = `${syn.value.slice(0, start)}${text}${syn.value.slice(end)}`;
+      syn.selectionStart = syn.selectionEnd = start + text.length;
+    });
+
     const labelStatus = document.createElement('label');
     labelStatus.className = 'field-label';
     labelStatus.textContent = 'Status';
@@ -1255,8 +1347,16 @@ async function renderEditor(path) {
     statusInput.type = 'text';
     statusInput.placeholder = 'draft';
     statusInput.value = note.frontmatter.status ?? '';
+    if (statusBlocked) {
+      statusInput.value = '';
+      statusInput.readOnly = true;
+      fieldNote.textContent = fieldNote.textContent
+        ? `${fieldNote.textContent} Status is also multi-line.`
+        : 'Multi-line value — edit in Obsidian';
+    }
 
     fieldRow.append(labelSyn, syn, labelStatus, statusInput);
+    if (fieldNote.textContent) fieldRow.append(fieldNote);
     shell.append(fieldRow);
   }
 
@@ -1347,9 +1447,16 @@ async function renderEditor(path) {
     saveBtn.disabled = true;
     const body = editorControls.getValue();
     const payload = { body, mtime: note.mtimeMs };
+    // Flatten any line break that slipped past the input constraints, and
+    // send only fields whose value differs from what was loaded — an
+    // unchanged field is never re-serialized server-side.
+    const flatSyn = kind === 'scene' ? syn.value.replace(/\s*[\r\n]\s*/g, ' ').trim() || null : null;
+    const flatStatus = kind === 'scene' ? statusInput.value.replace(/\s*[\r\n]\s*/g, ' ').trim() || null : null;
     if (kind === 'scene') {
-      payload.synopsis = syn.value.trim() || null;
-      payload.status = statusInput.value.trim() || null;
+      const loadedSyn = (note.frontmatter.synopsis ?? '').trim() || null;
+      const loadedStatus = (note.frontmatter.status ?? '').trim() || null;
+      if (flatSyn !== loadedSyn) payload.synopsis = flatSyn;
+      if (flatStatus !== loadedStatus) payload.status = flatStatus;
     }
 
     try {
@@ -1367,9 +1474,12 @@ async function renderEditor(path) {
         setStatus(`Saved — ${fmtWords(result.wordCount)}`);
         if (result.mtimeMs !== undefined) note.mtimeMs = result.mtimeMs;
       }
-      state.dirty = false;
-      state.liveBaseline = editorControls.getValue();
-      state.liveDelta = 0;
+      // The save persisted the sent values — move the loaded baseline
+      // forward so a later save does not re-send an unchanged field.
+      if (kind === 'scene') {
+        note.frontmatter.synopsis = flatSyn;
+        note.frontmatter.status = flatStatus;
+      }
       if (typeof result.wordCount === 'number') state.liveWordCount = result.wordCount;
       clearTimeout(state.liveRenderTimer);
       clearTimeout(state.sceneRenderTimer);
@@ -1380,9 +1490,19 @@ async function renderEditor(path) {
         const ensure = await ensureSceneListed(note.title).catch(() => null);
         if (ensure && ensure.restored) setStatus('Scene list restored to block form');
       }
+      // Only clear the dirty flag when the live body still equals what
+      // was sent — text typed during the save is unsaved and must stay dirty.
+      if (editorControls.getValue() === body) {
+        state.dirty = false;
+        state.liveBaseline = body;
+        state.liveDelta = 0;
+      } else {
+        setStatus('Saved — newer edits are unsaved.');
+      }
       // Refresh the project model so the corkboard stays in sync.
+      const requested = state.projectPath;
       const fresh = await getProject().catch(() => null);
-      if (fresh) state.project = fresh;
+      if (fresh && requested === state.projectPath) state.project = fresh;
       renderBinder();
       renderCorkboard();
       renderSceneCount();
@@ -1945,16 +2065,30 @@ async function confirmRemove(kind, path, title) {
 
   try {
     const isScene = kind === 'scene';
+    const requested = state.projectPath;
     // Refresh the model first so the mtime guard uses the current manifest
     // mtime — a stale one (e.g. Obsidian rewrote the manifest) would otherwise
     // refuse the delete and leave the item "deleted" in the user's mind.
     const fresh = await getProject().catch(() => null);
+    if (requested !== state.projectPath) {
+      // The project was closed/reopened mid-delete — abort with B's state intact.
+      setStatus('Project changed — remove aborted.');
+      state.removing = null;
+      renderBinder();
+      return;
+    }
     if (fresh) state.project = fresh;
     let result = await deleteItem(path, isScene ? state.project.manifestMtimeMs : undefined);
     // The manifest can still change in the window between the refresh and the
     // delete — refresh once and retry before giving up.
     if (!result.ok && isScene && result.data && result.data.reason === 'stale-mtime') {
       const fresher = await getProject().catch(() => null);
+      if (requested !== state.projectPath) {
+        setStatus('Project changed — remove aborted.');
+        state.removing = null;
+        renderBinder();
+        return;
+      }
       if (fresher) state.project = fresher;
       result = await deleteItem(path, state.project.manifestMtimeMs);
     }
@@ -2863,6 +2997,8 @@ async function openProjectByPath(path) {
   }
   // Nothing is committed until the project actually loads — a post-open failure
   // reverts the picker state instead of stranding the user on a blank view.
+  // The previous project's per-project state is dropped first.
+  resetProjectState();
   setProjectPath(r.dir);
   state.projectPath = r.dir;
   state.projectTitle = r.title;
@@ -2871,9 +3007,7 @@ async function openProjectByPath(path) {
     await refreshProject();
   } catch (err) {
     setProjectPath(null);
-    state.projectPath = null;
-    state.projectTitle = null;
-    state.project = null;
+    resetProjectState();
     document.title = 'Story Studio';
     showView('projects');
     state.pickerError = { text: `Could not open ${r.title}: ${String(err?.message || err)}` };
@@ -2890,10 +3024,8 @@ function closeProject() {
   if (state.view === 'editor' && !confirmDiscardIfDirty()) return;
   destroyEditor();
   setProjectPath(null);
-  state.projectPath = null;
-  state.projectTitle = null;
-  state.project = null;
   clearStoredProject();
+  resetProjectState();
   state.pickerDir = null;
   state.pickerProjects = [];
   state.createForm = { title: '', open: false, error: null, busy: false };
@@ -3059,7 +3191,10 @@ async function boot() {
 
   document.title = `Story Studio — ${state.projectTitle}`;
   try {
-    state.project = await getProject();
+    const requested = state.projectPath;
+    const freshBoot = await getProject();
+    if (requested !== state.projectPath) return; // project closed under us
+    state.project = freshBoot;
     renderBinder();
     renderCorkboard();
     renderPanel();

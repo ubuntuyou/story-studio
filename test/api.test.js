@@ -218,3 +218,81 @@ test('API: /api/version reports the server build identity', async (t) => {
     assert.ok(!Number.isNaN(Date.parse(data.startedAt)));
   });
 });
+
+test('API: newline in synopsis/status is refused with zero bytes changed', async (t) => {
+  await withServer(t, async ({ base, vaultPath, projectPath }) => {
+    const filePath = path.join(vaultPath, "Winter's Fire", 'Beats', 'Birth of a Flame.md');
+    const before = fs.readFileSync(filePath);
+    const note = await (await fetch(`${base}/api/note?path=Beats/Birth%20of%20a%20Flame.md`, { headers: { 'x-project-path': projectPath } })).json();
+    const put = await fetch(`${base}/api/note`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
+      body: JSON.stringify({ path: 'Beats/Birth of a Flame.md', mtime: note.mtimeMs, synopsis: 'line1\nline2' }),
+    });
+    assert.equal(put.status, 400);
+    const json = await put.json();
+    assert.equal(json.reason, 'invalid-value');
+    assert.equal(fs.readFileSync(filePath).toString(), before.toString(), 'zero bytes changed');
+
+    const put2 = await fetch(`${base}/api/note`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
+      body: JSON.stringify({ path: 'Beats/Birth of a Flame.md', mtime: note.mtimeMs, status: 'a\r\nb' }),
+    });
+    assert.equal(put2.status, 400);
+    const json2 = await put2.json();
+    assert.equal(json2.reason, 'invalid-value');
+    assert.equal(fs.readFileSync(filePath).toString(), before.toString(), 'zero bytes changed');
+  });
+});
+
+test('API: unchanged synopsis/status are never re-serialized', async (t) => {
+  await withServer(t, async ({ base, vaultPath, projectPath }) => {
+    const rel = 'Beats/Birth of a Flame.md';
+    const filePath = path.join(vaultPath, "Winter's Fire", 'Beats', 'Birth of a Flame.md');
+    const before = fs.readFileSync(filePath);
+    const note = await (await fetch(`${base}/api/note?path=Beats/Birth%20of%20a%20Flame.md`, { headers: { 'x-project-path': projectPath } })).json();
+    const put = await fetch(`${base}/api/note`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
+      body: JSON.stringify({ path: rel, mtime: note.mtimeMs, body: note.body + 'Same body with a trailing newline.\n', synopsis: note.frontmatter.synopsis, status: note.frontmatter.status }),
+    });
+    assert.equal(put.status, 200);
+    const after = fs.readFileSync(filePath, 'utf8');
+    const beforeParts = (await import('../server/vault.js')).splitFrontmatter(before.toString());
+    const afterParts = (await import('../server/vault.js')).splitFrontmatter(after);
+    assert.equal(afterParts.frontmatterText, beforeParts.frontmatterText, 'frontmatter bytes unchanged');
+  });
+});
+
+test('API: block synopsis — body saves 200, edit refuses with the field named', async (t) => {
+  await withServer(t, async ({ base, vaultPath, projectPath }) => {
+    const dir = path.join(vaultPath, "Winter's Fire", 'Beats');
+    const rel = 'Beats/Block Stub.md';
+    const abs = path.join(dir, 'Block Stub.md');
+    fs.writeFileSync(abs, '---\nsynopsis: |\n  folded line one\n  folded line two\nstatus: draft\n---\nBody\n');
+    const before = fs.readFileSync(abs);
+    const note = await (await fetch(`${base}/api/note?path=Beats/Block%20Stub.md`, { headers: { 'x-project-path': projectPath } })).json();
+    assert.ok(note.blockKeys.includes('synopsis'));
+
+    const bodySave = await fetch(`${base}/api/note`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
+      body: JSON.stringify({ path: rel, mtime: note.mtimeMs, body: 'Rewritten body\n' }),
+    });
+    assert.equal(bodySave.status, 200);
+    assert.ok(fs.readFileSync(abs, 'utf8').includes('Rewritten body'));
+
+    const afterBodyBytes = fs.readFileSync(abs);
+    const after = fs.statSync(abs).mtimeMs;
+    const edit = await fetch(`${base}/api/note`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
+      body: JSON.stringify({ path: rel, mtime: after, synopsis: 'new synopsis' }),
+    });
+    assert.equal(edit.status, 400);
+    const json = await edit.json();
+    assert.match(json.error, /synopsis/);
+    assert.equal(fs.readFileSync(abs).toString(), afterBodyBytes.toString(), 'zero bytes changed after refused edit');
+  });
+});
