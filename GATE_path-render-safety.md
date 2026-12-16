@@ -8,8 +8,8 @@ browser pass on a QA fixture (never the real vault).
 ## Owner approval (before build)
 
 - [x] The owner approves `TICKET-path-render-safety.md` (2026-12-16).
-- [ ] The owner approves committing the untracked `test/architecture.test.js`
-      (needed by H12 and by R-H15 in step 3).
+- [x] The owner approves committing the untracked `test/architecture.test.js`
+      (needed by H12 and by R-H15 in step 3). Approved and committed 2026-12-16.
 
 ## Behavior acceptance tests
 
