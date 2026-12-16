@@ -6,7 +6,7 @@
  * per-section add affordances, right-click remove menu, empty states.
  * Nothing here talks to the filesystem; everything goes through api.js.
  */
-import { getProject, getNote, saveNote, getManuscript, createItem, deleteItem, setSceneCharacters, reorderScenes, setWordTarget, setDailyTarget, createSnapshot, listSnapshots, getSnapshot, restoreSnapshot, setProjectPath, getConfig, openProject, browseDirectories, createProject } from './api.js';
+import { getProject, getNote, saveNote, getManuscript, createItem, deleteItem, setSceneCharacters, reorderScenes, setWordTarget, setDailyTarget, createSnapshot, listSnapshots, getSnapshot, restoreSnapshot, setProjectPath, getConfig, getVersion, openProject, browseDirectories, createProject, ensureSceneListed } from './api.js';
 import { normalizeEntry, seedEntries, fold } from './dictionary.js';
 import { renderMarkdown } from './markdown.js';
 import { isWrapped } from './format.js';
@@ -70,7 +70,17 @@ const ADD_STATIC_LABEL = { scene: '+ Add scene', plot: '+ Add plot note', charac
 
 const $ = (sel) => document.querySelector(sel);
 
-function setStatus(text) { $('#status-bar').textContent = text; }
+function setStatus(text) { const el = $('#status-text'); if (el) el.textContent = text; }
+
+async function showBuildChip() {
+  const chip = $('#build-chip');
+  if (!chip) return;
+  const b = await getVersion();
+  if (!b) return;
+  const label = [b.commit, b.dirty ? 'dirty' : 'clean'].filter(Boolean).join(' · ');
+  chip.textContent = `v${b.version} · ${label}`;
+  chip.title = b.startedAt ? `Server build — started ${new Date(b.startedAt).toLocaleString()}` : 'Server build';
+}
 
 function fmtWords(n) {
   if (!n) return '0 words';
@@ -1364,12 +1374,19 @@ async function renderEditor(path) {
       clearTimeout(state.liveRenderTimer);
       clearTimeout(state.sceneRenderTimer);
       staleBtn.hidden = true;
+      // If another tool rewrote the scenes list (e.g. Longform), stitch this
+      // scene back into the manifest and say so — the rail reflects it below.
+      if (kind === 'scene') {
+        const ensure = await ensureSceneListed(note.title).catch(() => null);
+        if (ensure && ensure.restored) setStatus('Scene list restored to block form');
+      }
       // Refresh the project model so the corkboard stays in sync.
       const fresh = await getProject().catch(() => null);
       if (fresh) state.project = fresh;
       renderBinder();
       renderCorkboard();
       renderSceneCount();
+      renderWordTarget();  // a successful save may have moved the total
       renderDailyGoal();  // a successful save may have moved today's count
     } catch (err) {
       showNotice(`Save failed: ${err.message}`, 'error');
@@ -3008,6 +3025,7 @@ window.addEventListener('resize', () => { /* unsaved input survives; nothing to 
 
 async function boot() {
   state.dictionary = loadDictionary();
+  showBuildChip().catch(() => { /* non-fatal */ });
   document.getElementById('import-dictionary')?.addEventListener('click', importFromVault);
   wirePickerEvents();
   document.getElementById('close-project')?.addEventListener('click', closeProject);

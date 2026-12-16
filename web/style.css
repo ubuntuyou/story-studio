@@ -748,6 +748,17 @@ button, .view-tab {
   color: var(--muted);
   font-size: 12px;
   min-height: 30px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.build-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 @media (prefers-color-scheme: dark) {

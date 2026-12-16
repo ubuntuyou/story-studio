@@ -204,3 +204,17 @@ test('API: characters-only PUT — add, no-op, remove, stale-mtime', async (t) =
     assert.equal(ghost.status, 400);
   });
 });
+
+test('API: /api/version reports the server build identity', async (t) => {
+  await withServer(t, async ({ base }) => {
+    const res = await fetch(`${base}/api/version`);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(typeof data.version, 'string');
+    assert.ok(data.version.length > 0);
+    assert.equal(typeof data.commit, 'string');
+    assert.ok(data.commit.length > 0);
+    assert.equal(typeof data.dirty, 'boolean');
+    assert.ok(!Number.isNaN(Date.parse(data.startedAt)));
+  });
+});

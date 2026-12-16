@@ -49,6 +49,8 @@ export function editScenesListAppend(frontmatterText, title) {
   const lines = String(frontmatterText ?? '').split('\n');
   const idx = scenesLineIndex(lines);
   if (idx === -1) throw new Error('Manifest has no scenes list.');
+  // Inline empty marker (`scenes: []`) converts to block form before items are added.
+  lines[idx] = lines[idx].replace(/\[\s*\]\s*$/, '').replace(/\s+$/, '');
   const scenesIndent = lines[idx].match(/^(\s*)/)[1];
   const itemIndent = scenesIndent + '  ';
   let lastItem = -1;
@@ -246,9 +248,13 @@ export function editWordTarget(frontmatterText, target) {
   return editManifestKey(frontmatterText, 'wordTarget', target);
 }
 
+/** Index of the scenes marker line — the block-form `scenes:` or the inline
+ * empty `scenes: []` (the only supported inline shape; any non-empty inline
+ * list stays unrecognized, and readManifest refuses it honestly). */
 function scenesLineIndex(lines) {
   for (let i = 0; i < lines.length; i++) {
     if (/^\s+scenes:\s*$/.test(lines[i])) return i;
+    if (/^\s+scenes:\s*\[\s*\]\s*$/.test(lines[i])) return i;
   }
   return -1;
 }
@@ -816,4 +822,37 @@ export function setWordTarget(dir, opts = {}) {
 /** Set (or clear) the daily word target. */
 export function setDailyTarget(dir, opts = {}) {
   return setManifestKey(dir, 'dailyTarget', opts);
+}
+
+/**
+ * Ensure `sceneTitle` is present in the manifest's scenes list, in block form.
+ * Used at save time after an external actor (e.g. the Longform plugin) has
+ * rewritten the manifest to an inline empty `scenes: []`. Returns
+ * { ok: true, restored: boolean } — restored=false when already listed (no write).
+ * Never removes entries: removal stays the explicit delete path.
+ */
+export function ensureSceneListed(dir, sceneTitle) {
+  if (typeof sceneTitle !== 'string' || sceneTitle.trim() === '') {
+    return { ok: false, reason: 'invalid-title', message: 'A scene title is required.' };
+  }
+  const manifest = readManifest(dir);
+  const target = sceneTitle.trim();
+  if (manifest.scenes.some((s) => s.toLowerCase() === target.toLowerCase())) {
+    return { ok: true, restored: false };
+  }
+  const manifestAbs = manifestPath(dir);
+  const expectedMtime = fs.statSync(manifestAbs).mtimeMs;
+  const text = fs.readFileSync(manifestAbs, 'utf8');
+  const { frontmatterText, body } = splitFrontmatter(text);
+  let newFm;
+  try {
+    newFm = editScenesListAppend(frontmatterText, target);
+  } catch (err) {
+    return { ok: false, reason: 'manifest-append-failed', message: `The scenes list could not be updated: ${err.message}` };
+  }
+  const w = writeTextAtomic(manifestAbs, joinNote(newFm, body, dominantLineEnding(text)), expectedMtime);
+  if (!w.ok) {
+    return { ok: false, reason: w.reason || 'manifest-write-failed', message: 'The manifest could not be updated right now.' };
+  }
+  return { ok: true, restored: true };
 }

@@ -7,6 +7,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- Build chip in the status bar (2026-12-16): new route `GET /api/version`
+  (`{ version, commit, dirty, startedAt }` computed once at startup — short git HEAD,
+  tracked edits flag the build dirty, untracked files ignored); the footer shows the chip
+  next to the status text so a stale browser after a server restart is visibly detectable.
+  235/235 tests (1 new `test/api.test.js` contract).
+
+- Save-time scene-list stitch (2026-12-16): when the user saves a scene, the app ensures
+  the title is in the manifest's scenes list (block form) via `ensureSceneListed()`
+  (server/project.js → `POST /api/scene-ensure`). Repeated no-op when already listed;
+  surgical byte-preserving edits; never removes. External tooling (e.g. the Longform
+  plugin) can re-clobber the manifest immediately after save — the rail matches the disk
+  state at save time only. 237/237 tests (2 new: stitch + idempotency, empty-title refusal).
+
+### Fixed
+
+- Stale Total Words after save (2026-12-16): `doSave()` re-fetched the project but never
+  called `renderWordTarget()`, so the panel showed the pre-save total while daily goal
+  updated. Now calls `renderWordTarget()` in the post-save block.
+
+### Added
+
 - Open / close / create projects (2026-12-14, `TICKET-projects.md` + `GATE_projects.md`):
   the studio now opens an existing folder (any `*.md` root with a parseable `longform:` block —
   manifest name no longer assumed; title = manifest `longform.title` else folder basename), closes

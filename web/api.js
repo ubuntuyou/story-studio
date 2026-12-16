@@ -93,6 +93,21 @@ export async function deleteItem(path, expectedMtimeMs) {
   return { ok: res.ok && data && data.ok === true, status: res.status, data };
 }
 
+/** Ensure the scene title is in the manifest list (block form), after an external actor rewrote it. Returns { ok, restored?, reason?, message? }. Callers must catch failures — never blocks the save flow. */
+export async function ensureSceneListed(title) {
+  try {
+    const { res, data } = await json(await fetch('/api/scene-ensure', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
+      body: JSON.stringify({ title }),
+    }));
+    if (!res.ok) return { ok: false, reason: (data && data.reason) || 'error', message: (data && data.message) || `POST /api/scene-ensure failed (${res.status})` };
+    return { ok: true, ...data };
+  } catch {
+    return { ok: false, reason: 'error', message: 'The scene list could not be checked.' };
+  }
+}
+
 /** Reorder scenes in the manifest. Returns { ok, changed } or { ok, reason, message }. */
 export async function reorderScenes(order, expectedMtimeMs) {
   const { res, data } = await json(await fetch('/api/scenes/order', {
@@ -180,6 +195,17 @@ export async function restoreSnapshot(relPath, sceneMtimes, scenes) {
 }
 
 // ---- projects (open a folder, browse directories, create a new project) ----
+
+/** Read the server's build identity (version, commit, dirty, startedAt). Returns null on failure. */
+export async function getVersion() {
+  try {
+    const { res, data } = await json(await fetch('/api/version'));
+    if (!res.ok || !data) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
 
 export async function getConfig() {
   const { res, data } = await json(await fetch('/api/config'));
