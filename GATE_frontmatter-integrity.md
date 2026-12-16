@@ -18,6 +18,8 @@ parallel. The agent verifies with tests and a browser pass on a QA fixture
       `invalid-value`, fixture bytes unchanged (hash before/after).
 - [ ] Browser: Enter in Synopsis inserts no line break; a pasted two-line
       synopsis saves as one line.
+- [ ] Fail proof: drop the server newline check; `npm test` fails naming
+      R-H1; reverted.
 
 ### H2 — no re-serialize of unchanged fields
 - [ ] R-H2/H3 round-trip table passes (LF, CRLF, single-quoted,

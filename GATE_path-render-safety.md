@@ -8,6 +8,8 @@ browser pass on a QA fixture (never the real vault).
 ## Owner approval (before build)
 
 - [ ] The owner approves `TICKET-path-render-safety.md`.
+- [ ] The owner approves committing the untracked `test/architecture.test.js`
+      (needed by H12 and by R-H15 in step 3).
 
 ## Behavior acceptance tests
 
@@ -28,12 +30,18 @@ browser pass on a QA fixture (never the real vault).
 - [ ] Repro attempted first; result recorded here: ______
 - [ ] R-H8 traversal corpus against restore: refused before any write.
 - [ ] Existing per-scene and whole-book restore tests still pass.
+- [ ] Fail proof: remove the restore path guard; `npm test` fails naming
+      R-H8; reverted.
 
 ### H9 — scene-ensure validation
 - [ ] Invalid title → 400, zero writes.
 - [ ] A file outside `sceneFolder` is not appended on save.
 - [ ] Normal scene save still stitches an inline `scenes: []`.
 - [ ] R-H9 traversal corpus against `ensureSceneListed`: refused.
+- [ ] Route takes `{ title, path }`; a `path` that is not
+      `sceneRelPath(manifest, title)` → 400, zero writes.
+- [ ] Fail proof: drop the `sanitizeTitle` call; `npm test` fails naming
+      R-H9; reverted.
 
 ### H10 — `sceneFolder: /`
 - [ ] Fixture with `sceneFolder: /`: open, save, delete a scene succeed;

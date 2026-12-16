@@ -2,7 +2,7 @@
 
 Status: proposed 2026-12-16 — awaiting owner approval. Not built.
 Companion gate: `GATE_path-render-safety.md`.
-Source: repo review 2026-12-16. Codes use the letter **H** shared with
+Source: repo review 2026-12-16 (`archive/reviews/review-2026-12-16.md`). Codes use the letter **H** shared with
 `TICKET-frontmatter-integrity.md` (defines H) and `TICKET-editor-state.md`.
 This ticket owns H6–H12.
 
@@ -12,7 +12,7 @@ This ticket owns H6–H12.
 | H7 | F14, F27 | C | `deleteItem` branches on the first raw path segment; `Characters/../<Title> Manuscript.md` deletes the manifest; `Characters/../Beats/x.md` deletes a scene with no mtime guard. |
 | H8 | F10, F32 | P | Snapshot restore joins `scene.path` from the snapshot payload without `resolveSafePath`. |
 | H9 | F11 | C | `ensureSceneListed` does not sanitize the title; any non-plot, non-character file opened in the editor is appended to the scenes list on save. |
-| H10 | F8 | C | `sceneFolder: /` (Longform default) yields absolute scene paths (`/X.md`) that `resolveSafePath` rejects; open, save, and delete fail. |
+| H10 | F8 | C | `sceneFolder: /` (scenes beside the manifest) yields absolute scene paths (`/X.md`) that `resolveSafePath` rejects; open, save, and delete fail. |
 | H11 | F39 | P | `new URL(req.url, host)` runs outside the `try` in `server/index.js:408`; a malformed Host may crash the server. |
 | H12 | F31 | C | `index.js`, `project.js`, `snapshots.js` import `fs`, against the CLAUDE.md ground rule. |
 
@@ -44,18 +44,29 @@ HTML." Each row above breaks one of these.
   accepts only paths that are scenes in the current manifest. Others are
   refused before any write. If the repro fails, record it in the gate and
   still add the guard (the ticket's own TICKET-snapshots clause requires it).
-- **H9** — `ensureSceneListed` runs `sanitizeTitle` and refuses an invalid
-  title (400). It appends only when the file's path is a direct child of the
-  manifest's `sceneFolder`. The client calls scene-ensure only for that case.
+- **H9** — `POST /api/scene-ensure` takes `{ title, path }` (today it takes
+  `{ title }` only; the client call is `web/app.js:1380`). The server runs
+  `sanitizeTitle` on the title and refuses an invalid one (400). It appends
+  only when `path` equals `sceneRelPath(manifest, title)` (a direct child of
+  `sceneFolder`) and that file exists. Otherwise it returns 400 with zero
+  writes. The client sends `note.path` with the title.
 - **H10** — `readManifest` normalizes `sceneFolder`: strip leading/trailing
   `/`; empty means the project root (`.`). `sceneRelPath` never returns an
   absolute path.
 - **H11** — Reproduce first: a raw socket request with `Host: a b`. Then move
   the URL parse inside the `try`; a bad Host gets 400 and the server keeps
   serving.
-- **H12** — Move the `fs` work out of `index.js`, `project.js`, and
-  `snapshots.js` behind `vault.js` (note, manifest, snapshot file operations
-  and the static asset read) and `projects.js` (project lifecycle). Fix the
+- **Build order inside this step:** H6, H10, H7, H8, H9, H11, then H12 last.
+  H12 moves code that H7–H10 edit, so it runs after them on a green suite.
+- **H12** — Precondition: `test/architecture.test.js` exists only as an
+  untracked owner file, though `ARCHITECTURE.md` § Seams cites it. The owner
+  approves committing it (gate box) before H12 starts. Then move the `fs`
+  work out of `index.js`, `project.js`, and `snapshots.js` behind `vault.js`
+  (note, manifest, snapshot file operations and the static asset read) and
+  `projects.js` (project lifecycle). This reaches the end state that
+  `ARCHITECTURE.md` § Seams already names ("Ideally only `vault.js` and
+  `projects.js` import `fs`") and matches the `CLAUDE.md` ground rule, so no
+  document conflict remains. Fix the
   stale file headers (`index.js:4`, `vault.js:2`, `project.js:6`,
   `projects.js:8-9`, `snapshots.js:4`). Update ARCHITECTURE.md's fs boundary
   section in the same change.
@@ -72,7 +83,10 @@ HTML." Each row above breaks one of these.
 ## Non-goals
 
 - Other review findings: F5–F7, F15–F25, F30, F33, F36–F38, F40–F63,
-  except the part of F43 that the H6 link mask covers. Origin/Host CSRF checks (F15/F33) and body size limits (F40) stay out.
+  except the part of F43 that the H6 link mask covers.
+- The part of review F11 where the stitch re-adds a scene the owner removed
+  in Longform. The server cannot tell that removal from a Longform
+  re-serialize. The permanent fix is the owner's Longform setting. Origin/Host CSRF checks (F15/F33) and body size limits (F40) stay out.
 - A Content-Security-Policy header (possible follow-up).
 
 ## Mechanized rules

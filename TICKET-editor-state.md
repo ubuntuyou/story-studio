@@ -2,7 +2,7 @@
 
 Status: proposed 2026-12-16 — awaiting owner approval. Not built.
 Companion gate: `GATE_editor-state.md`.
-Source: repo review 2026-12-16. Codes use the letter **H** shared with
+Source: repo review 2026-12-16 (`archive/reviews/review-2026-12-16.md`). Codes use the letter **H** shared with
 `TICKET-frontmatter-integrity.md` (defines H) and `TICKET-path-render-safety.md`.
 This ticket owns H13–H16.
 
