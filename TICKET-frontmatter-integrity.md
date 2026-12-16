@@ -1,6 +1,6 @@
 # TICKET: Frontmatter integrity on scene save
 
-Status: proposed 2026-12-16 — awaiting owner approval. Not built.
+Status: approved 2026-12-16 by the owner. Not built. Builder: Inkling (Pi); rsh reviews the build afterward.
 Companion gate: `GATE_frontmatter-integrity.md`.
 Source: repo review 2026-12-16 (`archive/reviews/review-2026-12-16.md`). Review finding numbers are
 written `review F<n>` so they do not collide with the F1–F3 writer-gap codes.

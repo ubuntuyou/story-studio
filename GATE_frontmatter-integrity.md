@@ -1,6 +1,6 @@
 # Gate: Frontmatter integrity on scene save
 
-Companion to `TICKET-frontmatter-integrity.md` (proposed 2026-12-16).
+Companion to `TICKET-frontmatter-integrity.md` (approved 2026-12-16).
 Step 1 of 3 in the review-hardening run (H1–H16). Steps run in order:
 this gate, then `GATE_path-render-safety.md`, then `GATE_editor-state.md`.
 Step 1 and step 3 both edit `doSave` in `web/app.js`, so they do not run in
@@ -9,7 +9,7 @@ parallel. The agent verifies with tests and a browser pass on a QA fixture
 
 ## Owner approval (before build)
 
-- [ ] The owner approves `TICKET-frontmatter-integrity.md`.
+- [x] The owner approves `TICKET-frontmatter-integrity.md` (2026-12-16).
 
 ## Behavior acceptance tests
 

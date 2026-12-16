@@ -1,13 +1,13 @@
 # Gate: Path and render safety
 
-Companion to `TICKET-path-render-safety.md` (proposed 2026-12-16).
+Companion to `TICKET-path-render-safety.md` (approved 2026-12-16).
 Step 2 of 3 in the review-hardening run (H1–H16). Starts after
 `GATE_frontmatter-integrity.md` closes. The agent verifies with tests and a
 browser pass on a QA fixture (never the real vault).
 
 ## Owner approval (before build)
 
-- [ ] The owner approves `TICKET-path-render-safety.md`.
+- [x] The owner approves `TICKET-path-render-safety.md` (2026-12-16).
 - [ ] The owner approves committing the untracked `test/architecture.test.js`
       (needed by H12 and by R-H15 in step 3).
 
