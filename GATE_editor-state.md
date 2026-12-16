@@ -1,13 +1,13 @@
 # Gate: Editor and project state consistency
 
-Companion to `TICKET-editor-state.md` (proposed 2026-12-16).
+Companion to `TICKET-editor-state.md` (approved 2026-12-16).
 Step 3 of 3 in the review-hardening run (H1–H16). Starts after
 `GATE_path-render-safety.md` closes. The agent verifies with a browser pass
 on a QA fixture (never the real vault).
 
 ## Owner approval (before build)
 
-- [ ] The owner approves `TICKET-editor-state.md`.
+- [x] The owner approves `TICKET-editor-state.md` (2026-12-16).
 
 ## Behavior acceptance tests
 

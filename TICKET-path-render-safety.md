@@ -1,6 +1,6 @@
 # TICKET: Path and render safety
 
-Status: proposed 2026-12-16 — awaiting owner approval. Not built.
+Status: approved 2026-12-16 by the owner. Not built. Builder: Inkling (Pi); rsh reviews the build afterward.
 Companion gate: `GATE_path-render-safety.md`.
 Source: repo review 2026-12-16 (`archive/reviews/review-2026-12-16.md`). Codes use the letter **H** shared with
 `TICKET-frontmatter-integrity.md` (defines H) and `TICKET-editor-state.md`.
