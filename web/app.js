@@ -2815,6 +2815,67 @@ function renderProjectsView() {
     return;
   }
 
+  // create section
+  const create = document.createElement('section');
+  create.className = 'picker-section';
+  const ch2 = document.createElement('h2');
+  ch2.textContent = 'Create a new project here';
+  create.appendChild(ch2);
+
+  if (!state.createForm.open) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'create-btn ghost';
+    btn.textContent = '+ New project';
+    btn.dataset.action = 'new-project';
+    create.appendChild(btn);
+  } else {
+    const form = document.createElement('form');
+    form.className = 'picker-form';
+    form.dataset.action = 'create-form';
+    const field = document.createElement('label');
+    field.className = 'field';
+    const label = document.createElement('span');
+    label.textContent = 'Title';
+    label.style.display = 'block';
+    label.style.fontSize = '12px';
+    label.style.color = 'var(--muted)';
+    label.style.marginBottom = '5px';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.name = 'title';
+    input.value = state.createForm.title;
+    input.placeholder = 'My new project';
+    input.maxLength = 80;
+    input.required = true;
+    input.autocomplete = 'off';
+    input.addEventListener('input', (e) => { state.createForm.title = e.target.value; });
+    field.append(label, input);
+    form.appendChild(field);
+    if (state.createForm.error) {
+      const err = document.createElement('div');
+      err.className = 'picker-error';
+      err.textContent = state.createForm.error;
+      form.appendChild(err);
+    }
+    const actions = document.createElement('div');
+    const submit = document.createElement('button');
+    submit.type = 'submit';
+    submit.className = 'create-btn';
+    submit.textContent = state.createForm.busy ? 'Creating…' : 'Create project';
+    submit.disabled = state.createForm.busy;
+    actions.appendChild(submit);
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'create-btn ghost';
+    cancel.textContent = 'Cancel';
+    cancel.dataset.action = 'cancel-create';
+    actions.appendChild(cancel);
+    form.appendChild(actions);
+    create.appendChild(form);
+  }
+  el.appendChild(create);
+
   // recent projects section (localStorage)
   const recents = loadRecents();
   if (recents.length) {
@@ -2926,66 +2987,6 @@ function renderProjectsView() {
   }
   el.appendChild(section);
 
-  // create section
-  const create = document.createElement('section');
-  create.className = 'picker-section';
-  const ch2 = document.createElement('h2');
-  ch2.textContent = 'Create a new project here';
-  create.appendChild(ch2);
-
-  if (!state.createForm.open) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'create-btn ghost';
-    btn.textContent = '+ New project';
-    btn.dataset.action = 'new-project';
-    create.appendChild(btn);
-  } else {
-    const form = document.createElement('form');
-    form.className = 'picker-form';
-    form.dataset.action = 'create-form';
-    const field = document.createElement('label');
-    field.className = 'field';
-    const label = document.createElement('span');
-    label.textContent = 'Title';
-    label.style.display = 'block';
-    label.style.fontSize = '12px';
-    label.style.color = 'var(--muted)';
-    label.style.marginBottom = '5px';
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.name = 'title';
-    input.value = state.createForm.title;
-    input.placeholder = 'My new project';
-    input.maxLength = 80;
-    input.required = true;
-    input.autocomplete = 'off';
-    input.addEventListener('input', (e) => { state.createForm.title = e.target.value; });
-    field.append(label, input);
-    form.appendChild(field);
-    if (state.createForm.error) {
-      const err = document.createElement('div');
-      err.className = 'picker-error';
-      err.textContent = state.createForm.error;
-      form.appendChild(err);
-    }
-    const actions = document.createElement('div');
-    const submit = document.createElement('button');
-    submit.type = 'submit';
-    submit.className = 'create-btn';
-    submit.textContent = state.createForm.busy ? 'Creating…' : 'Create project';
-    submit.disabled = state.createForm.busy;
-    actions.appendChild(submit);
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'create-btn ghost';
-    cancel.textContent = 'Cancel';
-    cancel.dataset.action = 'cancel-create';
-    actions.appendChild(cancel);
-    form.appendChild(actions);
-    create.appendChild(form);
-  }
-  el.appendChild(create);
 }
 
 async function openProjectByPath(path) {

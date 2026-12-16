@@ -152,6 +152,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- Project picker: the "+ New project" create section (button, or the inline
+  Title form when open) now sits above the Recent projects list, right under the
+  picker header — owner request 2026-12-16. Presentation-only reorder; the create
+  form opens/cancels in place as before.
+
 - Book word total + persisted target (v0.9, 2026-12-13,
   `TICKET-book-total.md` + `GATE_book-total.md`): the topbar gains a pill
   between the title and the views nav — `2,431 words` with no target,
