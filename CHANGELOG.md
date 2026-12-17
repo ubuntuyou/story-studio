@@ -6,6 +6,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Fixed
+- HANDOFF.md no longer tracked (F59, low, from the 2026-12-16 review):
+  `git rm --cached HANDOFF.md` + `HANDOFF.md` in `.gitignore` — the file
+  stays at the repo root as local session state and is never committed.
 
 - Editor error-state fixes (2026-12-16, `TICKET-editor-state.md`, H13-H16):
   H13 — panel mtime update after add/remove scene character sets the open note's
