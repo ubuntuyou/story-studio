@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-18
+
 ### Added
 - **Path and render safety (TICKET-path-render-safety.md)** — the renderer escapes `"` and `'`
   (attribute-safe wiki-link rendering; emphasis inside a link target stays out of data-link),
