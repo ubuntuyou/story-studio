@@ -1,9 +1,7 @@
 /**
- * vault.js — the only server module that touches the filesystem.
- *
- * Hides: surgical note read/write, frontmatter targeted edit, wiki link
- * resolution, word count, excerpt, and compile. Everything else calls this
- * module. See DISCOVERY_vault.md.
+ * vault.js — the only server module that touches the filesystem for notes,
+ * manifests, snapshots, and static assets (with projects.js for project
+ * lifecycle). Everything else calls this module. See DISCOVERY_vault.md.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -569,4 +567,46 @@ export function compile(project) {
     parts.push(`## ${scene.title}\n\n${stripLeadingTitleLines(scene.body || '').trimEnd()}`);
   }
   return parts.join('\n\n') + '\n';
+}
+
+/**
+ * ── Generic file primitives ─────────────────────────────────────────────
+ * The single place that translates between vault.js callers and raw fs.
+ * project.js, snapshots.js, and index.js call these instead of importing
+ * node:fs directly — the filesystem boundary stays in this module.
+ */
+
+/** True when the path exists. Never throws. */
+export function fileExists(abs) {
+  try { fs.statSync(abs); return true; } catch { return false; }
+}
+
+/** True when the path is a directory. Never throws. */
+export function isDirectory(abs) {
+  try { return fs.statSync(abs).isDirectory(); } catch { return false; }
+}
+
+/** mtimeMs of the file; throws (caller handles ENOENT honestly). */
+export function statMtimeMs(abs) {
+  return fs.statSync(abs).mtimeMs;
+}
+
+/** utf8 read of a file; throws (caller handles ENOENT honestly). */
+export function readTextFile(abs) {
+  return fs.readFileSync(abs, 'utf8');
+}
+
+/** Buffer read of a file; throws (caller handles ENOENT honestly). */
+export function readBinaryFile(abs) {
+  return fs.readFileSync(abs);
+}
+
+/** Directory entries with file types; throws (caller handles errors honestly). */
+export function listDirEntries(abs) {
+  return fs.readdirSync(abs, { withFileTypes: true });
+}
+
+/** realpath; throws (caller handles errors honestly). */
+export function realpathOf(abs) {
+  return fs.realpathSync(abs);
 }

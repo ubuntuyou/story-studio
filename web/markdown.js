@@ -80,7 +80,9 @@ function escapeHtml(s) {
   return s
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;' );
+    .replaceAll('>', '&gt;' )
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
 
 export function renderMarkdown(md) {
@@ -165,19 +167,19 @@ function inline(s) {
   // The ONE HTML unescape: source-typed <u>…</u> (SPEC D11). Everything else
   // stays escaped — the renderer never renders untrusted HTML.
   out = out.replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/g, '<u>$1</u>');
-  // Strikethrough — the one marker that must NOT fire inside a created
-  // wiki-link (attribute or alias): hide the links behind placeholders,
-  // apply the marker only to the plain parts, restore.
+  // Wiki links are masked out of every marker pass — the one rule that keeps a
+  // target from being re-parsed by the markers: hiding the anchor in a
+  // placeholder, applying strikethrough/bold/italic to the plain parts only,
+  // restoring afterward. The whole anchor (target + alias) stays literal.
   const links = [];
   out = out.replace(/<a href="#" class="wikilink" data-link="[^"]*">[\s\S]*?<\/a>/g, (m) => {
     links.push(m);
     return `\u0001${links.length - 1}\u0002`;
   });
   out = out.replaceAll(/~~([^~]+)~~/g, '<del>$1</del>');
-  out = out.replace(/\u0001(\d+)\u0002/g, (_m, i) => links[Number(i)]);
-  // Bold then italic.
   out = out.replaceAll(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   out = out.replace(/(?<!\w)\*([^*\n]+)\*(?!\w)/g, '<em>$1</em>');
+  out = out.replace(/\u0001(\d+)\u0002/g, (_m, i) => links[Number(i)]);
   // Tags — archive/specs/SPEC_tags.md. Last pass, after every construct that emits `>`
   // markup, so `#` inside an emitted <del>/<strong>/<em>/<u> wrapper is a
   // boundary and tags compose. Anchor markup is masked inside tagPass.

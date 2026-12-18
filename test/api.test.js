@@ -296,3 +296,24 @@ test('API: block synopsis — body saves 200, edit refuses with the field named'
     assert.equal(fs.readFileSync(abs).toString(), afterBodyBytes.toString(), 'zero bytes changed after refused edit');
   });
 });
+
+test('R-H11: malformed Host → 400, subsequent requests keep serving', async (t) => {
+  await withServer(t, async ({ base, projectPath }) => {
+    // raw socket request with an invalid Host — bypasses the fetch parser
+    const port = Number(new URL(base).port);
+    const bad = await new Promise((resolve) => {
+      const sock = net.connect(port, '127.0.0.1', () => {
+        sock.write('GET / HTTP/1.1\r\nHost: a b\r\n\r\n');
+      });
+      let data = '';
+      sock.on('data', d => data += d.toString());
+      sock.on('close', () => resolve(data));
+      sock.on('error', () => resolve(''));
+      setTimeout(() => { sock.destroy(); resolve(data); }, 1500);
+    });
+    assert.match(bad, /^HTTP\/1\.1 400/, `expected a 400 refusal: ${bad.slice(0, 160)}`);
+    // the server still serves afterwards
+    const res = await fetch(`${base}/api/config`, { headers: { 'x-project-path': projectPath } });
+    assert.ok(res.ok, 'server must keep serving after a malformed Host');
+  });
+});

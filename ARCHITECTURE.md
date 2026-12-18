@@ -7,15 +7,13 @@ never keeps a database.
 
 ## Seams: `vault.js` (file operations) and `projects.js` (project lifecycle)
 
-`server/vault.js` is the deep module that hides every note/manifest file-system decision, and
-`server/projects.js` is the deep module that hides every project-lifecycle decision (resolve,
-browse, scaffold). Ideally only `vault.js` and `projects.js` import `fs` — in practice a
-shrink-only baseline also allows `project.js` (manifest reads), `snapshots.js` (snapshot files)
-and `index.js` (static file serving). No new file may import `fs`; move the work behind
-`vault.js`/`projects.js` instead. `test/architecture.test.js` enforces both directions
-(allowlist is never extended; entries that drop the import are removed).
-`index.js` passes project paths from the `X-Project-Path` header and does no filesystem work
-beyond serving static files.
+`server/vault.js` is the deep module that hides every note/manifest file-system decision (including
+the static-asset read), and `server/projects.js` is the deep module that hides every project-lifecycle
+decision (resolve, browse, scaffold). Only those two import `fs`; everything else calls their helpers.
+No new file may import `fs` — move the work behind `vault.js`/`projects.js` instead.
+`test/architecture.test.js` enforces both directions (allowlist is never extended; entries that
+drop the import are removed). `index.js` passes project paths from the `X-Project-Path` header and
+does no filesystem work beyond the static asset read.
 
 `server/vault.js` keeps the file-op rules:
 

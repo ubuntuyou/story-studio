@@ -21,9 +21,8 @@
  * A snapshot is immutable once written: create is exclusive (never overwrite),
  * restore never rewrites the snapshot itself.
  */
-import fs from 'node:fs';
 import path from 'node:path';
-import { resolveSafePath, readNote, writeTextAtomic, writeNewFile, splitFrontmatter, joinNote, dominantLineEnding, countWords, compile } from './vault.js';
+import { resolveSafePath, readNote, writeTextAtomic, writeNewFile, splitFrontmatter, joinNote, dominantLineEnding, countWords, compile, fileExists, statMtimeMs, readTextFile, listDirEntries, realpathOf } from './vault.js';
 import { readManifest, sceneRelPath } from './project.js';
 
 export const SNAPSHOTS_DIR = '.snapshots';
@@ -116,7 +115,7 @@ export function createSnapshot(dir, { note } = {}) {
   for (const name of manifest.scenes) {
     const rel = sceneRelPath(manifest, name);
     const abs = path.join(dir, rel);
-    if (!fs.existsSync(abs)) { missing.push(rel); continue; }
+    if (!fileExists(abs)) { missing.push(rel); continue; }
     const noteRead = readNote(abs);
     payload.push({ title: name, path: rel, body: noteRead.body });
   }
@@ -145,14 +144,14 @@ export function createSnapshot(dir, { note } = {}) {
 /** List snapshots. Never returns payloads. */
 export function listSnapshots(dir) {
   const snapDir = snapshotDir(dir);
-  if (!fs.existsSync(snapDir)) return [];
+  if (!fileExists(snapDir)) return [];
   const out = [];
-  for (const entry of fs.readdirSync(snapDir)) {
+  for (const entry of listDirEntries(snapDir).map((e) => e.name)) {
     if (!entry.endsWith('.md')) continue;
     const rel = path.join(SNAPSHOTS_DIR, entry);
     const abs = path.join(snapDir, entry);
     let header = null;
-    try { header = parseHeader(fs.readFileSync(abs, 'utf8')); } catch {}
+    try { header = parseHeader(readTextFile(abs)); } catch {}
     out.push({
       path: rel,
       createdAt: header?.createdAt ?? null,
@@ -172,7 +171,7 @@ function resolveSnapshotRel(dir, rel) {
   const abs = resolveSafePath(dir, rel);
   // resolveSafePath returns the realpath-resolved absolute path;
   // compare it against the realpath of the project dir so symlinked temp dirs work.
-  const realProject = fs.realpathSync(dir);
+  const realProject = realpathOf(dir);
   const parts = path.relative(realProject, abs).split(path.sep);
   if (parts.length !== 2 || parts[0] !== SNAPSHOTS_DIR || !parts[1].endsWith('.md') || parts[1].includes('..')) {
     throw new Error('Snapshot path must be a .md file inside .snapshots/.');
@@ -182,8 +181,8 @@ function resolveSnapshotRel(dir, rel) {
 
 function readSnapshot(dir, rel) {
   const abs = resolveSnapshotRel(dir, rel);
-  if (!fs.existsSync(abs)) throw new Error('Snapshot not found.');
-  const text = fs.readFileSync(abs, 'utf8');
+  if (!fileExists(abs)) throw new Error('Snapshot not found.');
+  const text = readTextFile(abs);
   const payload = decodePayload(text);
   const header = parseHeader(text);
   return { abs, text, payload, header };
@@ -198,6 +197,27 @@ export function getSnapshot(dir, rel) {
 }
 
 /**
+ * Every payload path is validated before any write: it must resolve safely
+ * inside the project AND be a scene in the current manifest. A snapshot
+ * carrying an escaped or foreign path refuses the whole restore.
+ */
+function validatePayloadPaths(dir, payload) {
+  const manifest = readManifest(dir);
+  const currentPaths = new Set(manifest.scenes.map((name) => sceneRelPath(manifest, name)));
+  for (const entry of payload) {
+    try {
+      resolveSafePath(dir, entry.path);
+    } catch {
+      return { ok: false, reason: 'bad-payload', message: 'Snapshot contains a path that escapes the project — restore refused.' };
+    }
+    if (!currentPaths.has(entry.path)) {
+      return { ok: false, reason: 'bad-payload', message: `Scene "${entry.title}" is not a current manifest scene — restore refused.` };
+    }
+  }
+  return { ok: true };
+}
+
+/**
  * Restore a snapshot (all scenes, or the `scenes` subset). All-or-nothing on
  * preflight: if any in-scope scene's current mtime differs from the
  * client-sent expected value, nothing is written and the caller gets 409.
@@ -206,6 +226,9 @@ export function getSnapshot(dir, rel) {
 export function restoreSnapshot(dir, { path: rel, sceneMtimes = {}, scenes } = {}) {
   if (typeof rel !== 'string' || rel.length === 0) return { ok: false, reason: 'bad-path', message: 'path is required.' };
   const { payload } = readSnapshot(dir, rel);
+
+  const validity = validatePayloadPaths(dir, payload);
+  if (!validity.ok) return { ok: false, reason: validity.reason, message: validity.message };
 
   const inScope = scenes === undefined
     ? payload
@@ -222,7 +245,7 @@ export function restoreSnapshot(dir, { path: rel, sceneMtimes = {}, scenes } = {
     }
     const abs = path.join(dir, scene.path);
     let stat;
-    try { stat = fs.statSync(abs); } catch (err) {
+    try { stat = { mtimeMs: statMtimeMs(abs) }; } catch (err) {
       if (err.code === 'ENOENT') {
         return { ok: false, reason: 'missing-scene', message: `Scene "${scene.title}" is missing on disk — restore refused.` };
       }
@@ -238,7 +261,7 @@ export function restoreSnapshot(dir, { path: rel, sceneMtimes = {}, scenes } = {
   for (const scene of inScope) {
     const abs = path.join(dir, scene.path);
     try {
-      const original = fs.readFileSync(abs, 'utf8');
+      const original = readTextFile(abs);
       const { frontmatterText, body: originalBody } = splitFrontmatter(original);
       if (originalBody === scene.body) { restored.push(scene.title); continue; } // already identical
       const newText = joinNote(frontmatterText, scene.body, dominantLineEnding(original));

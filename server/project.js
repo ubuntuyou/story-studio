@@ -3,9 +3,9 @@
  *
  * Reads the Longform manifest for the binder order, maps scenes to their files,
  * and builds the scene list (titles, synopses, statuses, word counts, excerpts).
- * The only other deep module that touches the filesystem is vault.js.
+ * Filesystem work goes through vault.js and projects.js — this module never
+ * imports node:fs directly.
  */
-import fs from 'node:fs';
 import path from 'node:path';
 import {
   readNote,
@@ -20,6 +20,10 @@ import {
   writeTextAtomic,
   writeNewFile,
   removeFile,
+  fileExists,
+  statMtimeMs,
+  readTextFile,
+  listDirEntries,
 } from './vault.js';
 import { findManifest, sanitizeTitle, parseLongformTitle, plotSeed } from './projects.js';
 
@@ -32,7 +36,7 @@ export function manifestPath(dir) {
 
 /** Manifest file mtime — the guard value the client sends back for deletes. */
 export function manifestMtimeMs(dir) {
-  return fs.statSync(manifestPath(dir)).mtimeMs;
+  return statMtimeMs(manifestPath(dir));
 }
 
 /** Project-relative path of the plot note for a project with the given title. */
@@ -272,7 +276,7 @@ export function plotSeedTemplate() {
 /** Read the manifest: scene order, folder, title. Throws on unsupported shape. */
 export function readManifest(dir) {
   const manifestAbs = manifestPath(dir);
-  const text = fs.readFileSync(manifestAbs, 'utf8');
+  const text = readTextFile(manifestAbs);
   const { frontmatterText } = splitFrontmatter(text);
   if (!frontmatterText) throw new Error('Manifest has no frontmatter.');
   const lines = frontmatterText.split(/\r?\n/);
@@ -281,7 +285,7 @@ export function readManifest(dir) {
   const scalarTargets = { wordTarget: null, dailyTarget: null };
   for (let i = 0; i < lines.length; i++) {
     const m = lines[i].match(/^\s*sceneFolder:\s*(.+?)\s*$/);
-    if (m) sceneFolder = m[1].replace(/^["']|["']$/g, '');
+    if (m) sceneFolder = normalizeSceneFolder(m[1].replace(/^["']|["']$/g, ''));
     for (const key of Object.keys(scalarTargets)) {
       const km = lines[i].match(new RegExp(`^\\s*${key}:\\s*(.+?)\\s*$`));
       if (km && scalarTargets[key] === null) {
@@ -308,9 +312,18 @@ export function readManifest(dir) {
   return { sceneFolder, scenes, title, wordTarget: scalarTargets.wordTarget, dailyTarget: scalarTargets.dailyTarget };
 }
 
+/** Normalize a manifest sceneFolder: strip surrounding slashes and blanks;
+ *  anything empty (or '/') means the project root ('.'). Never returns an
+ *  absolute path — absolute scene paths are rejected by resolveSafePath anyway. */
+export function normalizeSceneFolder(folder) {
+  const trimmed = String(folder ?? '').trim().replace(/^\/+|\/+$/g, '');
+  return trimmed === '' ? '.' : trimmed;
+}
+
 /** Project-relative path of a scene file from the manifest. */
 export function sceneRelPath(manifest, sceneName) {
-  return path.join(manifest.sceneFolder, `${sceneName}.md`);
+  const folder = normalizeSceneFolder(manifest.sceneFolder);
+  return folder === '.' ? `${sceneName}.md` : path.join(folder, `${sceneName}.md`);
 }
 
 /**
@@ -375,7 +388,7 @@ const DAILY_GOAL_FILE = '.daily-goal.json';
  */
 export function readDailyGoal(dir) {
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(dir, DAILY_GOAL_FILE), 'utf8'));
+    const raw = JSON.parse(readTextFile(path.join(dir, DAILY_GOAL_FILE)));
     const today = localDateString();
     if (raw && raw.date === today && Number.isInteger(raw.wordsAdded) && raw.wordsAdded >= 0) {
       return { count: raw.wordsAdded, date: today };
@@ -399,7 +412,7 @@ export function recordDailyGoalWrite(dir, wordsAdded) {
     const file = path.join(dir, DAILY_GOAL_FILE);
     const today = localDateString();
     let existing = null;
-    try { existing = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+    try { existing = JSON.parse(readTextFile(file)); } catch {}
     const prior = existing && existing.date === today && Number.isInteger(existing.wordsAdded) && existing.wordsAdded >= 0
       ? existing.wordsAdded : 0;
     const count = prior + wordsAdded;
@@ -421,9 +434,9 @@ export function buildProject(dir) {
 
   const characters = [];
   const charDir = path.join(dir, 'Characters');
-  if (fs.existsSync(charDir)) {
+  if (fileExists(charDir)) {
     const walk = (cur) => {
-      for (const entry of fs.readdirSync(cur, { withFileTypes: true })) {
+      for (const entry of listDirEntries(cur)) {
         if (entry.name.startsWith('.')) continue;
         const abs = path.join(cur, entry.name);
         if (entry.isDirectory()) walk(abs);
@@ -441,7 +454,7 @@ export function buildProject(dir) {
   for (const name of manifest.scenes) {
     const rel = sceneRelPath(manifest, name);
     const abs = path.join(dir, rel);
-    if (!fs.existsSync(abs)) {
+    if (!fileExists(abs)) {
       scenes.push({ path: rel, title: name, synopsis: null, status: null, wordCount: 0, excerpt: '', mtimeMs: null, missing: true, characters: [], charactersBlock: null });
       continue;
     }
@@ -450,7 +463,7 @@ export function buildProject(dir) {
 
   const plotRel = plotRelPath(manifest.title);
   const plotAbs = path.join(dir, plotRel);
-  const plot = fs.existsSync(plotAbs)
+  const plot = fileExists(plotAbs)
     ? { path: plotRel, title: path.basename(plotAbs, '.md') }
     : null;
 
@@ -494,9 +507,9 @@ export { resolveLink };
  */
 function markdownBasenames(dir) {
   const out = new Map();
-  if (!fs.existsSync(dir)) return out;
+  if (!fileExists(dir)) return out;
   const walk = (cur) => {
-    for (const entry of fs.readdirSync(cur, { withFileTypes: true })) {
+    for (const entry of listDirEntries(cur)) {
       if (entry.name.startsWith('.')) continue;
       if (entry.isDirectory()) {
         if (entry.name === 'Snapshots') continue;
@@ -524,7 +537,7 @@ export function createItem(dir, { kind, title }) {
 
   if (kind === 'plot') {
     const rel = plotRelPath(manifest.title);
-    if (fs.existsSync(path.join(dir, rel))) {
+    if (fileExists(path.join(dir, rel))) {
       return { ok: false, reason: 'conflict', message: 'A plot note already exists.' };
     }
     writeNewFile(path.join(dir, rel), plotSeedTemplate());
@@ -560,7 +573,7 @@ export function createItem(dir, { kind, title }) {
   // the reverse leaves an orphan file no item can reach.
   const manifestAbs = manifestPath(dir);
   const mtime = manifestMtimeMs(dir);
-  const text = fs.readFileSync(manifestAbs, 'utf8');
+  const text = readTextFile(manifestAbs);
   const { frontmatterText, body } = splitFrontmatter(text);
   let newFm;
   try {
@@ -593,32 +606,64 @@ export function createItem(dir, { kind, title }) {
  * Returns { ok, removedFile, removedManifestEntry, message?, reason? }.
  */
 export function deleteItem(dir, relPath, { expectedMtimeMs } = {}) {
-  const norm = String(relPath ?? '').replace(/\\/g, '/');
+  const raw = String(relPath ?? '');
+  if (!raw) return { ok: false, reason: 'bad-path', message: 'path is required.' };
+
+  // Normalize separators/redundant segments before classification — but refuse
+  // any '..' segment outright: a path that escapes and re-enters the project
+  // is not a legitimate item path. Normalization here collapses './' and
+  // duplicate separators only, never parent-hops.
+  if (path.isAbsolute(raw)) {
+    return { ok: false, reason: 'bad-path', message: 'Path must be relative to the project.' };
+  }
+  const rawSegs = raw.replace(/\\/g, '/').split('/');
+  if (rawSegs.some((seg) => seg === '..')) {
+    return { ok: false, reason: 'bad-path', message: 'Path must be inside this project.' };
+  }
+  const norm = path.posix.normalize(raw.replace(/\\/g, '/'));
+  if (norm === '' || norm === '.' || norm.startsWith('../') || norm === '..') {
+    return { ok: false, reason: 'bad-path', message: 'Path must be inside this project.' };
+  }
   const first = norm.split('/')[0];
-  if (!norm) return { ok: false, reason: 'bad-path', message: 'path is required.' };
 
-  if (first === 'Plot') {
-    const abs = path.join(dir, norm);
-    if (!fs.existsSync(abs)) return { ok: false, reason: 'not-found', message: 'Plot note is missing.' };
-    const removedFile = removeFile(abs);
-    return { ok: true, removedFile, removedManifestEntry: false };
-  }
-
-  if (first === 'Characters') {
-    const abs = path.join(dir, norm);
-    if (!fs.existsSync(abs)) return { ok: false, reason: 'not-found', message: 'Character note is missing.' };
-    const removedFile = removeFile(abs);
-    return { ok: true, removedFile, removedManifestEntry: false };
-  }
-
-  // Scene — the manifest is required, and the mtime guard is required.
+  // Plot: exactly the manifest's own plot note (Plot/<Title>.md).
   let manifest;
   try {
     manifest = readManifest(dir);
   } catch (err) {
     return { ok: false, reason: 'manifest-unreadable', message: `The manifest could not be read: ${err.message}` };
   }
-  if (first !== manifest.sceneFolder) {
+
+  if (first === 'Plot') {
+    // Exactly the manifest's plot note — anything else is refused.
+    if (norm !== plotRelPath(manifest.title)) {
+      return { ok: false, reason: 'unknown-item', message: 'Path is not the manifest’s plot note.' };
+    }
+    const abs = path.join(dir, norm);
+    if (!fileExists(abs)) return { ok: false, reason: 'not-found', message: 'Plot note is missing.' };
+    const removedFile = removeFile(abs);
+    return { ok: true, removedFile, removedManifestEntry: false };
+  }
+
+  // Character: a direct .md child of Characters/.
+  if (first === 'Characters') {
+    const segs = norm.split('/');
+    if (segs.length !== 2 || segs[1] === '' || !segs[1].toLowerCase().endsWith('.md')) {
+      return { ok: false, reason: 'unknown-item', message: 'Path is not a character note.' };
+    }
+    const abs = path.join(dir, norm);
+    if (!fileExists(abs)) return { ok: false, reason: 'not-found', message: 'Character note is missing.' };
+    const removedFile = removeFile(abs);
+    return { ok: true, removedFile, removedManifestEntry: false };
+  }
+
+  // Scene — the manifest is required, and the mtime guard is required.
+  if (manifest.sceneFolder === '.') {
+    // scenes live at the project root: exactly one segment ending in .md
+    if (norm.includes('/') || !norm.toLowerCase().endsWith('.md')) {
+      return { ok: false, reason: 'unknown-item', message: 'Path is not a scene in the project root.' };
+    }
+  } else if (first !== manifest.sceneFolder) {
     return { ok: false, reason: 'unknown-item', message: 'Path is not a scene, plot note, or character.' };
   }
 
@@ -652,7 +697,7 @@ export function deleteItem(dir, relPath, { expectedMtimeMs } = {}) {
   }
 
   const manifestAbs = manifestPath(dir);
-  const text = fs.readFileSync(manifestAbs, 'utf8');
+  const text = readTextFile(manifestAbs);
   const { frontmatterText, body } = splitFrontmatter(text);
   let newFm;
   try {
@@ -703,7 +748,7 @@ export function reorderScenes(dir, { order, expectedMtimeMs } = {}) {
   const manifestAbs = manifestPath(dir);
   let text;
   try {
-    text = fs.readFileSync(manifestAbs, 'utf8');
+    text = readTextFile(manifestAbs);
   } catch (err) {
     return { ok: false, reason: 'manifest-unreadable', message: `The manifest could not be read: ${err.message}` };
   }
@@ -767,7 +812,7 @@ export function setManifestKey(dir, key, { target, expectedMtimeMs } = {}) {
   const manifestAbs = manifestPath(dir);
   let text;
   try {
-    text = fs.readFileSync(manifestAbs, 'utf8');
+    text = readTextFile(manifestAbs);
   } catch (err) {
     return { ok: false, reason: 'manifest-unreadable', message: `The manifest could not be read: ${err.message}` };
   }
@@ -831,18 +876,39 @@ export function setDailyTarget(dir, opts = {}) {
  * { ok: true, restored: boolean } — restored=false when already listed (no write).
  * Never removes entries: removal stays the explicit delete path.
  */
-export function ensureSceneListed(dir, sceneTitle) {
-  if (typeof sceneTitle !== 'string' || sceneTitle.trim() === '') {
+export function ensureSceneListed(dir, { title, path: rel } = {}) {
+  if (typeof title !== 'string' || title.trim() === '') {
     return { ok: false, reason: 'invalid-title', message: 'A scene title is required.' };
   }
+  // Sanitize before any use — a newline or forbidden character in a title
+  // would inject manifest lines or break the scenes list.
+  const s = sanitizeTitle(title);
+  if (!s.ok) {
+    return { ok: false, reason: 'invalid-title', message: s.detail };
+  }
+  if (typeof rel !== 'string' || rel.trim() === '') {
+    return { ok: false, reason: 'bad-path', message: 'A scene path is required.' };
+  }
+  const normalized = path.posix.normalize(rel.replace(/\\/g, '/'));
+  if (normalized === '' || normalized === '.' || normalized.startsWith('../') || normalized === '..') {
+    return { ok: false, reason: 'bad-path', message: 'A scene path is required.' };
+  }
   const manifest = readManifest(dir);
-  const target = sceneTitle.trim();
-  if (manifest.scenes.some((s) => s.toLowerCase() === target.toLowerCase())) {
+  const target = s.title;
+  // Only a scene file in the manifest's scene folder may be stitched in.
+  if (normalized !== sceneRelPath(manifest, target)) {
+    return { ok: false, reason: 'unknown-item', message: 'Path is not a scene in the manifest’s scene folder.' };
+  }
+  const abs = path.join(dir, normalized);
+  if (!fileExists(abs)) {
+    return { ok: false, reason: 'not-found', message: 'Scene file does not exist.' };
+  }
+  if (manifest.scenes.some((sc) => sc.toLowerCase() === target.toLowerCase())) {
     return { ok: true, restored: false };
   }
   const manifestAbs = manifestPath(dir);
-  const expectedMtime = fs.statSync(manifestAbs).mtimeMs;
-  const text = fs.readFileSync(manifestAbs, 'utf8');
+  const expectedMtime = statMtimeMs(manifestAbs);
+  const text = readTextFile(manifestAbs);
   const { frontmatterText, body } = splitFrontmatter(text);
   let newFm;
   try {

@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+- **Path and render safety (TICKET-path-render-safety.md)** — the renderer escapes `"` and `'`
+  (attribute-safe wiki-link rendering; emphasis inside a link target stays out of data-link),
+  delete paths pass one contract (absolute refuses, raw `..` refuses, normalize, then exactly one
+  classification), snapshot restore validates every payload path as a current manifest scene before
+  writing, `sceneFolder: /` normalizes to scenes at project root, the URL/Host parse is inside the
+  guarded section (malformed Host → 400, server keeps serving), and the
+  fs-boundary is shrinks to `{vault.js, projects.js}` (all fs work behind those two).
+
 ### Fixed
 - HANDOFF.md no longer tracked (F59, low, from the 2026-12-16 review):
   `git rm --cached HANDOFF.md` + `HANDOFF.md` in `.gitignore` — the file

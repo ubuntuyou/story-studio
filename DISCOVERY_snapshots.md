@@ -43,6 +43,8 @@ through; the realpath check catches symlink tricks.
 
 ## Restore
 
+- Every payload path is resolved inside the project AND must be a current manifest
+  scene (H8 guard); anything else refuses the whole restore before any write.
 - Preflights **all** targets against `sceneMtimes[path]` before touching anything.
   Unknown scene or stale mtime → refuse everything, **zero writes** (409).
   Sending `sceneMtimes: {}` from the client would silently skip every file — the

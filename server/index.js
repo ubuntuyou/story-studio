@@ -1,22 +1,22 @@
 /**
  * index.js — the Story Studio HTTP server.
  *
- * Serves the static frontend from web/ and a small JSON API. Only vault.js
- * touches the filesystem directly. The server is stateless about which
+ * Serves the static frontend from web/ and a small JSON API. The server
+ * routes all filesystem work through vault.js and projects.js. The server is
+ * stateless about which
  * project is open: every project route requires an `X-Project-Path` header
  * naming the absolute project directory (validated per request in
  * projects.js); the configured vault root supplies only the default create
  * location exposed via GET /api/config.
  */
 import http from 'node:http';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execSync } from 'node:child_process';
 import { buildProject, compileManuscript, reorderScenes, setWordTarget, setDailyTarget, recordDailyGoalWrite, createItem, deleteItem, ensureSceneListed, manifestMtimeMs } from './project.js';
 import { createSnapshot, listSnapshots, getSnapshot, restoreSnapshot } from './snapshots.js';
 import { resolveProject, createProject, browseDir } from './projects.js';
-import { resolveSafePath, readNote, writeNote } from './vault.js';
+import { resolveSafePath, readNote, writeNote, fileExists, isDirectory, readBinaryFile, readTextFile } from './vault.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -31,7 +31,7 @@ const PORT = Number(process.env.PORT || 4599);
 function buildInfo() {
   let version = 'unknown';
   try {
-    version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version ?? 'unknown';
+    version = JSON.parse(readTextFile(path.join(ROOT, 'package.json'))).version ?? 'unknown';
   } catch { /* no package.json — leave unknown */ }
   let commit = 'unknown';
   let dirty = false;
@@ -127,7 +127,7 @@ async function handleApi(req, res, url) {
       if (!dir) return;
       const rel = projectRelFromQuery(url.searchParams.get('path'));
       const abs = resolveSafePath(dir, rel);
-      if (!fs.existsSync(abs)) return sendJson(res, 404, { error: 'Note not found.' });
+      if (!fileExists(abs)) return sendJson(res, 404, { error: 'Note not found.' });
       const note = readNote(abs);
       return sendJson(res, 200, {
         path: rel,
@@ -149,7 +149,7 @@ async function handleApi(req, res, url) {
       if (!dir) return;
       const rel = projectRelFromQuery(payload.path);
       const abs = resolveSafePath(dir, rel);
-      if (!fs.existsSync(abs)) return sendJson(res, 404, { error: 'Note not found.' });
+      if (!fileExists(abs)) return sendJson(res, 404, { error: 'Note not found.' });
       const { body, synopsis, status, mtime, characters } = payload;
       if (typeof mtime !== 'number') return sendJson(res, 400, { error: 'mtime (number) is required.' });
       if (body === undefined && synopsis === undefined && status === undefined && characters === undefined) {
@@ -192,13 +192,16 @@ async function handleApi(req, res, url) {
       const dir = projectDirFromRequest(req, res);
       if (!dir) return;
       const payload = JSON.parse(await readBody(req) || '{}');
-      const { title } = payload;
+      const { title, path: scenePath } = payload;
       if (typeof title !== 'string' || title.trim() === '') {
         return sendJson(res, 400, { ok: false, reason: 'invalid-title', message: 'title is required.' });
       }
-      const result = ensureSceneListed(dir, title);
+      const result = ensureSceneListed(dir, { title, path: scenePath });
       if (result.ok) return sendJson(res, 200, result);
-      const status = result.reason === 'manifest-append-failed' ? 409 : 500;
+      const status = result.reason === 'manifest-append-failed' ? 409
+        : result.reason === 'stale-mtime' ? 409
+        : result.reason === 'invalid-title' || result.reason === 'bad-path' || result.reason === 'unknown-item' || result.reason === 'not-found' ? 400
+        : 500;
       return sendJson(res, status, result);
     } catch (err) {
       return sendJson(res, 400, { ok: false, reason: 'bad-request', message: String(err) });
@@ -396,15 +399,10 @@ function serveStatic(res, pathname) {
     return sendText(res, 400, 'Bad request');
   }
   let file = abs;
-  try {
-    const st = fs.statSync(file);
-    if (st.isDirectory()) file = path.join(file, 'index.html');
-    fs.statSync(file); // throw if missing
-  } catch {
-    return sendText(res, 404, 'Not found');
-  }
+  if (isDirectory(file)) file = path.join(file, 'index.html');
+  if (!fileExists(file)) return sendText(res, 404, 'Not found');
   const type = TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
-  const content = fs.readFileSync(file);
+  const content = readBinaryFile(file);
   res.writeHead(200, {
     'Content-Type': type,
     'Content-Length': content.length,
@@ -414,7 +412,13 @@ function serveStatic(res, pathname) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  let url;
+  try {
+    url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  } catch {
+    sendJson(res, 400, { error: 'Malformed URL or Host header.' });
+    return;
+  }
   try {
     if (url.pathname.startsWith('/api/')) {
       await handleApi(req, res, url);
