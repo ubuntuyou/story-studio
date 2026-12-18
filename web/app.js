@@ -1487,7 +1487,7 @@ async function renderEditor(path) {
       // If another tool rewrote the scenes list (e.g. Longform), stitch this
       // scene back into the manifest and say so — the rail reflects it below.
       if (kind === 'scene') {
-        const ensure = await ensureSceneListed(note.title).catch(() => null);
+        const ensure = await ensureSceneListed(note.title, note.path).catch(() => null);
         if (ensure && ensure.restored) setStatus('Scene list restored to block form');
       }
       // Only clear the dirty flag when the live body still equals what

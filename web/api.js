@@ -94,12 +94,12 @@ export async function deleteItem(path, expectedMtimeMs) {
 }
 
 /** Ensure the scene title is in the manifest list (block form), after an external actor rewrote it. Returns { ok, restored?, reason?, message? }. Callers must catch failures — never blocks the save flow. */
-export async function ensureSceneListed(title) {
+export async function ensureSceneListed(title, path) {
   try {
     const { res, data } = await json(await fetch('/api/scene-ensure', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
-      body: JSON.stringify({ title }),
+      body: JSON.stringify({ title, path }),
     }));
     if (!res.ok) return { ok: false, reason: (data && data.reason) || 'error', message: (data && data.message) || `POST /api/scene-ensure failed (${res.status})` };
     return { ok: true, ...data };

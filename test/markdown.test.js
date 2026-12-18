@@ -75,7 +75,7 @@ test('tags: all-digit content is never a tag (Example 52)', () => {
 test('tags: tags cut at punctuation (Example 53)', () => {
   assert.equal(
     renderMarkdown("#tag. And #bob's."),
-    "<p><span class=\"tag\" data-tag=\"tag\">#tag</span>. And <span class=\"tag\" data-tag=\"bob\">#bob</span>'s.</p>",
+    "<p><span class=\"tag\" data-tag=\"tag\">#tag</span>. And <span class=\"tag\" data-tag=\"bob\">#bob</span>&#39;s.</p>",
   );
 });
 
@@ -190,4 +190,61 @@ test('tags: never fire inside a wiki link (target or alias)', () => {
     renderMarkdown('[[plain|#alias]]'),
     '<p><a href="#" class="wikilink" data-link="plain">#alias</a></p>',
   );
+});
+
+// ── R-H6: render-attribute rule (ticket H6) ────────────────────────────
+// Hostile corpus: every attribute in the output must be in the allowlist
+// {href, class, data-link, data-tag}, and no attribute value may contain an
+// unescaped `"`. New renderer constructs extend this corpus.
+const ALLOWED_ATTRS = ['href', 'class', 'data-link', 'data-tag'];
+
+// Properly walk a tag's text: quoted values are skipped as opaque spans so
+// `onmouseover=` appearing inside a data-link value is not read as an attribute.
+function attrNamesOf(tag) {
+  const found = [];
+  for (let i = 1; i < tag.length; i++) {
+    if (tag[i] === '"') { const end = tag.indexOf('"', i + 1); if (end === -1) break; i = end; continue; }
+    const m = /^\s*([a-zA-Z-]+)="/.exec(tag.slice(i));
+    if (m) { found.push(m[1]); i += m[0].length - 1; }
+  }
+  return found;
+}
+
+const HOSTILE_CASES = [
+  '[[x" onmouseover="alert(1)]]',
+  '[[a\'b\'c|d"e]]',
+  '[[<script>alert(1)</script>]]',
+  '[[x" onmouseover="alert(1)|hover me]]',
+  '[[bad\'target|&<>`]]',
+  '[[y#x" onclick="evil]]',
+  '[[x**y*]] *z*',
+  '<u>x" onmouseover="alert(1)</u>',
+  '<u><span class="evil">inner</span></u>',
+  '#tag" onmouseover="evil]',
+  '[[a|b]] with *bold inside alias*',
+  'plain &amp; &lt; &gt; "quotes" \'apostrophes\'',
+  'x" onclick="alert(1)"',
+  '**bold "q"** and *em \'e\'*',
+];
+
+test('R-H6: hostile corpus — every attribute allowlisted, no attribute value contains a raw quote', () => {
+  for (const input of HOSTILE_CASES) {
+    const html = renderMarkdown(input);
+    const tags = html.match(/<[a-zA-Z][^>]*>/g) ?? [];
+    for (const tag of tags) {
+      for (const name of attrNamesOf(tag)) {
+        assert.ok(ALLOWED_ATTRS.includes(name), `disallowed attribute "${name}" in ${tag} (input: ${input})`);
+      }
+    }
+  }
+});
+
+test('R-H6: the exact probe renders an inert data-link value', () => {
+  const html = renderMarkdown('[[x" onmouseover="alert(1)]]');
+  assert.ok(html.includes('data-link="x&quot; onmouseover=&quot;alert(1)"'), html);
+  assert.ok(!/<script/i.test(html), html);
+  const tags = html.match(/<[a-zA-Z][^>]*>/g) ?? [];
+  const attrNames = tags.flatMap(t => attrNamesOf(t));
+  assert.ok(!attrNames.includes('onmouseover'), `event handler attribute leaked: ${tags.join(' ')}`);
+  assert.ok(attrNames.every(a => ALLOWED_ATTRS.includes(a)), html);
 });

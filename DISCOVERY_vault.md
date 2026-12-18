@@ -111,3 +111,20 @@ notes keep CRLF on any change — both the edited line and every line around it.
 The vault tests build a temp copy of Winter's Fire under `/tmp/` and must
 never reference the real project folder. The API tests spawn the server
 against a temp copy on a random free port.
+
+## Traversal and sceneFolder: / gotchas (2026-12-18)
+
+- **All item paths pass `deleteItem` through one contract**: absolute paths and any
+  raw `..` segment are refused outright (`bad-path`); only then is `path.posix.
+  normalize` applied, and the single normalized path is classified once. A path that
+  escapes and re-enters the project is never a legitimate item.
+- **Plot**: exactly `Plot/<Title>.md` (the manifest's own plot note). Nothing else
+  under `Plot/` is deletable.
+- **Characters**: exactly two segments ending in `.md` under `Characters/`. A
+  nested path (`Characters/Sub/x.md`) is refused.
+- **Scenes**: sceneFolder `'.'` (a manifest with `sceneFolder: /`) means scenes
+  live beside the manifest — exactly one segment, never a path. Any other folder
+  must match the normalized `sceneFolder` exactly. `normalizeSceneFolder` collapses
+  surrounding slashes and turns the empty string (`/`) into `.`.
+- **Snapshot restore**: every payload path is resolved inside the project AND must
+  be a current manifest scene (H8). Any other path refuses the whole restore.

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
@@ -392,24 +393,113 @@ test('API: DELETE /api/item — ok, stale-mtime (409), unknown-item (400)', asyn
 });
 
 test('ensureSceneListed: stitches a missing scene back into the manifest (block form)', () => {
-  const dir = tempFixture();
+  const dir = path.join(tempFixture(), "Winter's Fire");
   // Simulate the Longform-style clobber: rewrite the manifest as inline empty.
   const fmPath = manifestAbs(dir);
   fs.writeFileSync(fmPath, `---\nlongform:\n  format: scenes\n  title: Winter's Fire\n  sceneFolder: Beats\n  scenes: []\n  ignoredFiles: []\n---\n`);
-  const result = ensureSceneListed(dir, 'The Hunt');
+  const huntPath = 'Beats/The Hunt.md';
+  const result = ensureSceneListed(dir, { title: 'The Hunt', path: huntPath });
   assert.equal(result.ok, true);
   assert.equal(result.restored, true);
   const text = fs.readFileSync(fmPath, 'utf8');
   assert.match(text, /scenes:\n(?=\s*- The Hunt\n)/);
   assert.match(text, /scenes:\n(?!\s*\[)/); // no inline empty form
   // Idempotent: already listed → restored=false, no change.
-  const again = ensureSceneListed(dir, 'The Hunt');
+  const again = ensureSceneListed(dir, { title: 'The Hunt', path: huntPath });
   assert.deepEqual(again, { ok: true, restored: false });
 });
 
 test('ensureSceneListed: refuses empty title honestly', () => {
-  const dir = tempFixture();
-  const result = ensureSceneListed(dir, '   ');
+  const dir = path.join(tempFixture(), "Winter's Fire");
+  const result = ensureSceneListed(dir, { title: '   ', path: 'Beats/The Hunt.md' });
   assert.equal(result.ok, false);
   assert.equal(result.reason, 'invalid-title');
+});
+// ── R-H7: deleteItem path-hygiene corpus (ticket H7) ───────────────────
+function hashTree(dir) {
+  const hash = crypto.createHash('sha256');
+  const walk = (cur) => {
+    for (const entry of fs.readdirSync(cur, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const abs = path.join(cur, entry.name);
+      if (entry.isDirectory()) walk(abs);
+      else hash.update(`${path.relative(dir, abs)}:${fs.readFileSync(abs).toString('hex')}\n`);
+    }
+  };
+  walk(dir);
+  return hash.digest('hex');
+}
+
+test('R-H7: traversal corpus — refused before any write (whole-tree hash unchanged)', () => {
+  const dir = path.join(tempFixture(), "Winter's Fire");
+  try {
+    const before = hashTree(dir);
+    const mtime = manifestMtimeMs(dir);
+    const manifest = fs.readFileSync(manifestAbs(dir), 'utf8');
+    const manifestName = "Winter's Fire Manuscript.md";
+    const corpus = [
+      '../x.md',
+      `Characters/../${manifestName}`,
+      'Plot/../Beats/Birth of a Flame.md',
+      '/absolute/path.md',
+      'Beats/../Beats/Birth of a Flame.md',
+      'Plot/Not the Manifest.md',
+      'Characters/Nested/Deep.md',
+      'Characters/not-a-note.txt',
+      '%2e%2e/x.md',
+      'Plot/../Beats/%2e%2e/Birth of a Flame.md',
+    ];
+    for (const rel of corpus) {
+      const res = deleteItem(dir, rel, { expectedMtimeMs: mtime });
+      assert.ok(!res.ok, `must refuse ${JSON.stringify(rel)}: ${JSON.stringify(res)}`);
+    }
+    const after = hashTree(dir);
+    assert.equal(after, before, 'no input may write anything');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ── R-H9: ensureSceneListed contract (ticket H9) ───────────────────────
+test('R-H9: rejects an unsanitizable title with 400-class refusal', () => {
+  const dir = path.join(tempFixture(), "Winter's Fire");
+  try {
+    const res = ensureSceneListed(dir, { title: 'bad\x01title', path: 'Beats/bad.md' });
+    assert.equal(res.ok, false);
+    assert.equal(res.reason, 'invalid-title');
+    // A title whose newlines collapse to a space is accepted by the shared title
+    // contract — the refusal that matters here comes from the path check below.
+    const fm = fs.readFileSync(manifestAbs(dir), 'utf8');
+    assert.ok(!fm.includes('bad\x01title'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('R-H9: refuses a path that is not this title\'s scene in the scene folder', () => {
+  const dir = path.join(tempFixture(), "Winter's Fire");
+  const before = hashTree(dir);
+  try {
+    // Title sanitizes fine, path resolves to a different scene file.
+    let res = ensureSceneListed(dir, { title: 'The Hunt', path: 'Beats/Portent.md' });
+    assert.equal(res.ok, false);
+    assert.equal(res.reason, 'unknown-item');
+    // A character note opened via the editor is not stitched in either.
+    res = ensureSceneListed(dir, { title: 'The Hunt', path: 'Characters/Alice.md' });
+    assert.equal(res.ok, false);
+    assert.equal(res.reason, 'unknown-item');
+    // A correctly-resolved scene path whose file is missing refuses as not-found.
+    const huntAbs = path.join(dir, 'Beats/The Hunt.md');
+    const huntBackup = `${huntAbs}.bak`;
+    fs.renameSync(huntAbs, huntBackup);
+    try {
+      res = ensureSceneListed(dir, { title: 'The Hunt', path: 'Beats/The Hunt.md' });
+      assert.equal(res.ok, false);
+      assert.equal(res.reason, 'not-found');
+    } finally {
+      fs.renameSync(huntBackup, huntAbs);
+    }
+    assert.equal(hashTree(dir), before, 'no writes may occur');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

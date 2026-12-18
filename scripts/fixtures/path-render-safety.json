@@ -1,0 +1,13 @@
+{
+  "description": "Path-render-safety fixture — a scene note carrying hostile wiki-link payloads that must render inertly (R-H6), plus a scene that keeps the project loadable.",
+  "files": [
+    {
+      "path": "Winter's Fire Manuscript.md",
+      "content": "---\nlongform:\n  title: Winter's Fire\n  sceneFolder: Beats\n  scenes:\n    - Hostile Scene\n---\n"
+    },
+    {
+      "path": "Beats/Hostile Scene.md",
+      "content": "---\ntags: [Beats]\n---\n\nThe hostile scene.\n\n[[x\" onmouseover=\"alert(1)]]\n\n[[a'b'c|d\"e]] and [[<script>alert(1)</script>]]\n\nplain quotes \"and'both\".\n"
+    }
+  ]
+}

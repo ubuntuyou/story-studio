@@ -257,3 +257,39 @@ test('API: restore stale-mtime → 409 with zero writes', async (t) => {
     assert.equal(restore.reason, 'stale-mtime');
   });
 });
+
+// ── R-H8: crafted payload — every path validated before any write ─────
+// A snapshot carrying a path outside the manifest is refused whole (all-or-
+// nothing): no file is created/deleted and existing scenes are untouched.
+test('R-H8: snapshot with an out-of-project payload path refuses before any write', () => {
+  const vault = path.join(minimalFixture(), "Winter's Fire");
+  const absAlpha = path.join(vault, 'Beats', 'Alpha.md');
+  const alphaBefore = fs.readFileSync(absAlpha, 'utf8');
+  const payload = [{ title: 'Alpha', path: '../outside.md', body: 'hijacked' }];
+  const b64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
+  const header = '# Snapshot — Winter\'s Fire\nCreated: 2026-12-18T00:00:00.000Z\nScenes: 1\nWords: 1\nNote: \n\n';
+  fs.mkdirSync(path.join(vault, '.snapshots'), { recursive: true });
+  fs.writeFileSync(path.join(vault, '.snapshots', 'crafted.md'), `${header}<!-- story-studio:payload -->\n${b64}\n<!-- /story-studio:payload -->\n`);
+  const absOutside = path.join(vault, 'outside.md');
+  const before = fs.existsSync(absOutside);
+  const res = restoreSnapshot(vault, { path: '.snapshots/crafted.md', sceneMtimes: { '../outside.md': fs.statSync(absAlpha).mtimeMs } });
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, 'bad-payload');
+  assert.equal(fs.existsSync(absOutside), before, 'no file may be created at the escaped path');
+  assert.equal(fs.readFileSync(absAlpha, 'utf8'), alphaBefore, 'existing scenes must not be written');
+});
+
+test('R-H8: snapshot with a foreign (non-manifest) scene path refuses before any write', () => {
+  const vault = path.join(minimalFixture(), "Winter's Fire");
+  const absAlpha = path.join(vault, 'Beats', 'Alpha.md');
+  const alphaBefore = fs.readFileSync(absAlpha, 'utf8');
+  const payload = [{ title: 'Alpha', path: 'Beats/Nonexistent.md', body: 'hijacked' }];
+  const b64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
+  const header = '# Snapshot — Winter\'s Fire\nCreated: 2026-12-18T00:00:00.000Z\nScenes: 1\nWords: 1\nNote: \n\n';
+  fs.mkdirSync(path.join(vault, '.snapshots'), { recursive: true });
+  fs.writeFileSync(path.join(vault, '.snapshots', 'crafted2.md'), `${header}<!-- story-studio:payload -->\n${b64}\n<!-- /story-studio:payload -->\n`);
+  const res = restoreSnapshot(vault, { path: '.snapshots/crafted2.md', sceneMtimes: { 'Beats/Nonexistent.md': fs.statSync(absAlpha).mtimeMs } });
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, 'bad-payload');
+  assert.equal(fs.readFileSync(absAlpha, 'utf8'), alphaBefore);
+});

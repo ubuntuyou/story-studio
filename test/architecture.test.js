@@ -6,11 +6,10 @@ import { fileURLToPath } from 'node:url';
 
 const serverDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'server');
 
-// Shrink-only baseline. These server files import node:fs today because the
-// filesystem boundary lives in vault.js/projects.js and these are the
-// known exceptions. NEVER add a file here — the fix is to move the fs work
-// behind vault.js/projects.js (or index.js's documented static-file serving).
-const FS_ALLOWED = new Set(['index.js', 'project.js', 'projects.js', 'snapshots.js', 'vault.js']);
+// Shrink-only baseline. These server files import node:fs — the filesystem
+// boundary lives here. NEVER add a file here — the fix is to move the fs work
+// behind vault.js/projects.js. The current baseline is exactly those two.
+const FS_ALLOWED = new Set(['projects.js', 'vault.js']);
 
 function filesImportingFs() {
   const importers = [];
