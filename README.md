@@ -21,6 +21,22 @@ Environment variables:
 
 Open the URL in a current Chrome or Safari.
 
+## Quickstart — five minutes
+
+You do not need any experience with this app. Here is the whole loop, start to finish:
+
+1. **Run it** — `npm install` once, then `npm run build`, then `npm start`. Open the URL in
+   Chrome or Safari.
+2. **Create a project** — pick *Create a new project* and give it a name. Optionally pick a
+   preset: **Novel** (~80,000 words), **Short story** (~12,000 words), or **Series**
+   (~120,000 words). A preset only sets the word target; no prose, scenes, or synopsis is
+   written.
+3. **Write one scene** — open the project, click *+ Add scene* in the binder and give it a title,
+   then start typing in the editor. Your words stay in your vault.
+4. **Compile** — open the Compile tab to read everything together in a single manuscript.
+
+That is the whole thing. Everything else — corkboard, timeline, snapshots — is optional.
+
 ## Layout
 
 | Path | Contents |

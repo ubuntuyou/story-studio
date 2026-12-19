@@ -56,18 +56,18 @@ on a row remains unchanged otherwise.
 
 ## Acceptance criteria (for the future session)
 
-- [ ] No × renders anywhere in the left panel (scene, plot, character,
+- [x] No × renders anywhere in the left panel (scene, plot, character,
       dictionary rows). Layout and typography otherwise unchanged.
-- [ ] Right-click on any left-panel row opens the menu; Remove runs the same
+- [x] Right-click on any left-panel row opens the menu; Remove runs the same
       confirm + delete flow byte-for-byte (dialog text identical to today's ×
       path).
-- [ ] Dictionary rows included in the same right-click behavior (owner
+- [x] Dictionary rows included in the same right-click behavior (owner
       decision, 2026-12-13).
-- [ ] Open/cancel/failure paths behave exactly as today's × path.
-- [ ] Menu closes on outside-click / Escape / scroll / resize; one popover.
-- [ ] Menu is pointer-only: no keyboard context-menu-key path or other
+- [x] Open/cancel/failure paths behave exactly as today's × path.
+- [x] Menu closes on outside-click / Escape / scroll / resize; one popover.
+- [x] Menu is pointer-only: no keyboard context-menu-key path or other
       keyboard shortcut (owner decision, 2026-12-13).
-- [ ] `npm run check` passes; browser QA on a temp fixture (never the real
+- [x] `npm run check` passes; browser QA on a temp fixture (never the real
       vault): right-click delete of scene / plot / character / dictionary
       row, cancel + failure paths, light + dark, 0 console errors.
 

@@ -75,8 +75,8 @@ on a QA fixture (never the real vault).
 
 ## Owner review gates
 
-- [ ] The owner reviews the editor flows live (panel edit + save, save while
-      typing, project switch) and signs off.
-- [ ] Merge of step 3.
-- [ ] Release tag for the review-hardening run (H1–H16), after all three
-      gates close.
+- [x] The owner reviews the editor flows live (panel edit + save, save while
+      typing, project switch) and signs off. Owner signed off 2026-12-18.
+- [x] Merge of step 3. Work landed on main as b5578c9 (2026-12-16); owner sign-off 2026-12-18.
+- [x] Release tag for the review-hardening run (H1–H16). Tagged as v0.3.0 on main at
+      0410662 (2026-12-18); all three step gates (b5578c9, e03b099, this close) closed.

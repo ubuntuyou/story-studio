@@ -14,6 +14,9 @@
       <button type="button" data-view="corkboard" class="view-tab is-active" title="Corkboard" aria-label="Corkboard">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="7.5" y="3.5" width="9" height="3.5" rx="1.2"/><path d="M10 7h4l-1 8h-2L10 7z"/><line x1="12" y1="15" x2="12" y2="20.5"/></svg>
       </button>
+      <button type="button" data-view="timeline" class="view-tab" title="Timeline" aria-label="Timeline">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><line x1="3" y1="12" x2="21" y2="12"/><line x1="7" y1="8" x2="7" y2="12"/><rect x="5.4" y="3.6" width="3.2" height="4" rx="1"/><line x1="16.5" y1="12" x2="16.5" y2="16"/><rect x="14.9" y="16" width="3.2" height="4" rx="1"/></svg>
+      </button>
       <button type="button" data-view="editor" class="view-tab" title="Editor" aria-label="Editor">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>
       </button>
@@ -21,7 +24,13 @@
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
       </button>
     </nav>
-    <button id="close-project" class="close-project-btn" type="button" hidden>Close Project</button>
+    <div class="topbar-right">
+      <span class="growth-zone">
+        <button id="growth-pill" class="growth-pill" type="button" hidden aria-expanded="false" aria-controls="growth-popover"></button>
+        <div id="growth-popover" class="growth-popover" role="dialog" aria-label="Word growth" hidden></div>
+      </span>
+      <button id="close-project" class="close-project-btn" type="button" hidden>Close Project</button>
+    </div>
   </header>
 
   <main class="layout">
@@ -51,14 +60,23 @@
       <article id="view-compile" class="view" hidden></article>
       <article id="view-note" class="view manuscript" hidden></article>
       <article id="view-snapshot" class="view" hidden></article>
+      <div id="view-timeline" class="view timeline-view" hidden></div>
     </section>
 
     <aside class="panel" aria-label="Right panel" id="panel">
-      <div id="panel-word-target"></div>
-      <div id="panel-scene"></div>
-      <div id="panel-daily-goal"></div>
-      <div id="panel-snapshots"></div>
-      <div id="panel-sections"></div>
+      <div class="panel-tabs" role="tablist" aria-label="Panel sections">
+        <button type="button" role="tab" id="panel-tab-metrics" class="panel-tab is-active" aria-selected="true" aria-controls="panel-panel-metrics">Metrics</button>
+        <button type="button" role="tab" id="panel-tab-characters" class="panel-tab" aria-selected="false" aria-controls="panel-panel-characters">Characters</button>
+      </div>
+      <div id="panel-panel-metrics" class="panel-tab-panel" role="tabpanel" aria-labelledby="panel-tab-metrics" tabindex="0">
+        <div id="panel-word-target"></div>
+        <div id="panel-scene"></div>
+        <div id="panel-daily-goal"></div>
+        <div id="panel-snapshots"></div>
+      </div>
+      <div id="panel-panel-characters" class="panel-tab-panel" role="tabpanel" aria-labelledby="panel-tab-characters" hidden tabindex="0">
+        <div id="panel-sections"></div>
+      </div>
     </aside>
   </main>
 

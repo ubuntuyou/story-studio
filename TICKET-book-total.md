@@ -1,6 +1,6 @@
 # TICKET: Book word total + persisted target
 
-Status: approved 2026-12-13 — spec signed off by the owner. Not built yet.
+Status: **done** — built, verified, and owner-signed off 2026-12-13 (`GATE_book-total.md` all boxes checked).
 Companion gate: `GATE_book-total.md` (live owner review of the built flow is a gate box here).
 
 Scope: server (`server/project.js` for the model + a new surgical manifest
@@ -78,20 +78,20 @@ cannot answer today.
 
 ## Acceptance criteria (for the future session)
 
-- [ ] Header pill renders total word count on every view, refreshed from the
+- [x] Header pill renders total word count on every view, refreshed from the
       project model (no client-side cache).
-- [ ] Target set/cleared via inline input; surgical manifest edit
+- [x] Target set/cleared via inline input; surgical manifest edit
       (byte-preserving); persists across reload; no other manifest bytes
       change (fixture byte-diff verified).
-- [ ] Invalid targets rejected (400) before any write; unchanged target →
+- [x] Invalid targets rejected (400) before any write; unchanged target →
       `changed: false` with no write.
-- [ ] 409 stale-mtime → status-bar notice + "Reload from disk" affordance; pill
+- [x] 409 stale-mtime → status-bar notice + "Reload from disk" affordance; pill
       keeps the pre-write total and target.
-- [ ] Tests: unit for `editWordTarget` (replace in place, insert missing key,
+- [x] Tests: unit for `editWordTarget` (replace in place, insert missing key,
       unchanged → changed:false, invalid → throw, byte-preservation), API
       round-trip (200 changed / 200 changed:false / 409 / 400), browser pass
       (pill render, edit flow, stale path, light + dark).
-- [ ] No dependency added; other views unchanged.
+- [x] No dependency added; other views unchanged.
 
 ## Decisions (owner, 2026-12-13 — live review still pending)
 

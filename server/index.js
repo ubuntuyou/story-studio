@@ -13,10 +13,12 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execSync } from 'node:child_process';
-import { buildProject, compileManuscript, reorderScenes, setWordTarget, setDailyTarget, recordDailyGoalWrite, createItem, deleteItem, ensureSceneListed, manifestMtimeMs } from './project.js';
-import { createSnapshot, listSnapshots, getSnapshot, restoreSnapshot } from './snapshots.js';
+import { buildProject, buildProjectWithBodies, compileManuscript, reorderScenes, setWordTarget, setDailyTarget, recordDailyGoalWrite, createItem, deleteItem, ensureSceneListed, manifestMtimeMs } from './project.js';
+import { lintBook } from './lint.js';
+import { createSnapshot, listSnapshots, getSnapshot, restoreSnapshot, compareSnapshot } from './snapshots.js';
+import { getTimeline, putTimeline } from './timeline.js';
 import { resolveProject, createProject, browseDir } from './projects.js';
-import { resolveSafePath, readNote, writeNote, fileExists, isDirectory, readBinaryFile, readTextFile } from './vault.js';
+import { resolveSafePath, readNote, writeNote, countWords, fileExists, isDirectory, readBinaryFile, readTextFile } from './vault.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -265,6 +267,32 @@ async function handleApi(req, res, url) {
       return sendJson(res , 400, { ok: false, reason: 'bad-request', message: String(err) });
     }
   }
+  if (req.method === 'GET' && url.pathname === '/api/timeline') {
+    try {
+      const dir = projectDirFromRequest(req, res);
+      if (!dir) return;
+      const result = await getTimeline(dir);
+      if (!result.ok) return sendJson(res, 400, { ok: false, reason: result.reason, message: result.message });
+      return sendJson(res, 200, { ok: true, items: result.items, mtimeMs: result.mtimeMs });
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, reason: 'error', message: String(err) });
+    }
+  }
+  if (req.method === 'PUT' && url.pathname === '/api/timeline') {
+    try {
+      const payload = JSON.parse(await readBody(req) || '{}');
+      const dir = projectDirFromRequest(req, res);
+      if (!dir) return;
+      const result = await putTimeline(dir, { items: payload.items, expectedMtimeMs: payload.expectedMtimeMs });
+      if (result.ok) return sendJson(res, 200, result);
+      const status = result.reason === 'stale-mtime' ? 409
+        : result.reason === 'bad-items' || result.reason === 'bad-request' || result.reason === 'expected-mtime-required' ? 400
+        : 500;
+      return sendJson(res, status, { ok: false, reason: result.reason, message: result.message });
+    } catch (err) {
+      return sendJson(res , 400, { ok: false, reason: 'bad-request', message: String(err) });
+    }
+  }
   if (req.method === 'PUT' && url.pathname === '/api/project/word-target') {
     try {
       const payload = JSON.parse(await readBody(req) || '{}');
@@ -345,6 +373,52 @@ async function handleApi(req, res, url) {
       return sendJson(res, 400, { ok: false, reason: 'bad-request', message: String(err) });
     }
   }
+  if (req.method === 'GET' && url.pathname === '/api/snapshots/diff') {
+    try {
+      const rel = url.searchParams.get('rel');
+      const vs = url.searchParams.get('vs') || 'current';
+      if (vs !== 'current' && vs !== 'previous') {
+        return sendJson(res, 400, { ok: false, reason: 'bad-mode', message: 'vs must be "current" or "previous".' });
+      }
+      const dir = projectDirFromRequest(req, res);
+      if (!dir) return;
+      let currentCounts = [];
+      let baselineLabel = 'current';
+      let baselineCreatedAt = null;
+      if (vs === 'previous') {
+        const list = listSnapshots(dir);
+        const idx = list.findIndex((s) => s.path === rel);
+        if (idx < 0) {
+          return sendJson(res, 400, { ok: false, reason: 'unknown-snapshot', message: 'Snapshot not found in the list.' });
+        }
+        const prev = list[idx - 1];
+        if (!prev) {
+          return sendJson(res, 400, { ok: false, reason: 'no-previous', message: 'No earlier snapshot exists — nothing to diff against.' });
+        }
+        const prevSnapshot = getSnapshot(dir, prev.path);
+        currentCounts = prevSnapshot.scenes.map((s) => ({ title: s.title, path: s.path, words: countWords(s.body) }));
+        baselineLabel = 'previous';
+        baselineCreatedAt = prev.createdAt ?? null;
+      } else {
+        const project = buildProjectWithBodies(dir);
+        currentCounts = project.scenes.filter((s) => !s.missing).map((s) => ({ title: s.title, path: s.path, words: countWords(s.body) }));
+      }
+      const result = compareSnapshot(dir, rel, { currentCounts, mode: vs });
+      return sendJson(res, 200, { ...result, baseline: { label: baselineLabel, createdAt: baselineCreatedAt } });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, reason: 'bad-path', message: String(err) });
+    }
+  }
+  if (req.method === 'GET' && url.pathname === '/api/report') {
+    try {
+      const dir = projectDirFromRequest(req, res);
+      if (!dir) return;
+      const project = buildProjectWithBodies(dir);
+      return sendJson(res, 200, { ok: true, ...lintBook(project.scenes) });
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String(err) });
+    }
+  }
   if (req.method === 'GET' && url.pathname === '/api/manuscript') {
     try {
       const dir = projectDirFromRequest(req, res);
@@ -374,11 +448,11 @@ async function handleApi(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/projects') {
     try {
       const payload = JSON.parse(await readBody(req) || '{}');
-      const { title, location } = payload;
-      const result = createProject({ title, location, defaultLocation: VAULT });
+      const { title, location, preset } = payload;
+      const result = createProject({ title, location, defaultLocation: VAULT, preset });
       if (result.ok) return sendJson(res, 201, result);
       const status = result.reason === 'collision' ? 409
-        : result.reason === 'invalid-title' || result.reason === 'invalid-location' ? 400
+        : result.reason === 'invalid-title' || result.reason === 'invalid-location' || result.reason === 'invalid-preset' ? 400
         : 500;
       return sendJson(res, status, result);
     } catch (err) {

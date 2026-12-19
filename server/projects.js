@@ -5,8 +5,8 @@
  * browsed, and created. A project is a folder on disk holding exactly one
  * root `*.md` whose frontmatter carries a `longform:` block; the folder name
  * is not the title (the manifest's `longform.title` wins, else the folder
- * basename). Filesystem access stays in vault.js for notes/manifests/
- * snapshots; this module resolves and guards every project path itself.
+ * basename). Filesystem access stays in this module and vault.js; notes,
+ * manifests, snapshots, and static files go through vault.js.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -153,17 +153,18 @@ function yamlQuote(value) {
   return `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 
-export function manifestSeed(title) {
-  return [
+export function manifestSeed(title, preset) {
+  const lines = [
     '---',
     'longform:',
     '  format: scenes',
     `  title: ${yamlQuote(title)}`,
     '  sceneFolder: Beats',
     '  scenes:',
-    '---',
-    '',
-  ].join('\n');
+  ];
+  if (preset !== undefined && preset !== null) lines.push(`  wordTarget: ${preset.wordTarget}`);
+  lines.push('---', '');
+  return lines.join('\n');
 }
 
 export function plotSeed() {
@@ -174,11 +175,25 @@ export function plotSeed() {
  * Create a new project: fresh folder `<location>/<Title>/` holding the
  * manifest, a Plot note, and empty Characters/ + Beats/. Exclusive create —
  * refuses with reason 'collision' when the folder exists. Never overwrites.
+ *
+ * Optional `preset: { name, wordTarget }` writes the manifest's wordTarget
+ * line only — no scenes, prose, or synopsis text is invented, and no other
+ * key is touched. Default (no preset) is byte-identical to the no-preset seed.
  * Returns { ok: true, dir, title, manifestPath } or { ok: false, reason, message }.
  */
-export function createProject({ title, location, defaultLocation } = {}) {
+export function createProject({ title, location, defaultLocation, preset } = {}) {
   const s = sanitizeTitle(title);
   if (!s.ok) return { ok: false, reason: 'invalid-title', message: s.detail };
+
+  if (preset !== undefined && preset !== null) {
+    const valid = preset !== null && typeof preset === 'object' && !Array.isArray(preset)
+      && typeof preset.name === 'string' && preset.name.trim() !== ''
+      && typeof preset.wordTarget === 'number' && Number.isInteger(preset.wordTarget)
+      && preset.wordTarget >= 1 && preset.wordTarget <= 1_000_000;
+    if (!valid) {
+      return { ok: false, reason: 'invalid-preset', message: 'preset must be { name: string, wordTarget: a positive integer (≤ 1,000,000) }.' };
+    }
+  }
 
   const loc = location === undefined || location === null || String(location).trim() === ''
     ? defaultLocation
@@ -220,7 +235,7 @@ export function createProject({ title, location, defaultLocation } = {}) {
 
   const manifestAbs = path.join(dir, `${s.title} Manuscript.md`);
   try {
-    writeNewFile(manifestAbs, manifestSeed(s.title));
+    writeNewFile(manifestAbs, manifestSeed(s.title, preset ?? null));
     writeNewFile(path.join(dir, 'Plot', `${s.title}.md`), plotSeed());
     fs.mkdirSync(path.join(dir, 'Characters'), { recursive: true });
     fs.mkdirSync(path.join(dir, 'Beats'), { recursive: true });

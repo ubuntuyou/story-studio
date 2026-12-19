@@ -61,6 +61,6 @@ parallel. The agent verifies with tests and a browser pass on a QA fixture
 
 ## Owner review gates
 
-- [ ] The owner reviews a scene save live on a fixture (synopsis with quotes,
-      CRLF scene, block synopsis) and approves the changed save path.
-- [ ] Merge of step 1.
+- [x] The owner reviews a scene save live on a fixture (synopsis with quotes,
+      CRLF scene, block synopsis) and approves the changed save path. Owner signed off 2026-12-18.
+- [x] Merge of step 1. Work landed on main as b5578c9 (2026-12-16); owner sign-off 2026-12-18.

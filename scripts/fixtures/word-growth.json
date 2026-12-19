@@ -1,0 +1,9 @@
+{
+  "description": "word-growth fixture — real Harbor's Edge scenes copied to /tmp with the manifest's wordTarget set to 80000 (QA only; never touches the vault).",
+  "files": [
+    {
+      "path": "Harbor's Edge Manuscript.md",
+      "content": "---\nlongform:\n  format: scenes\n  title: Harbor's Edge\n  workflow: Submission DOCX\n  sceneFolder: Beats\n  scenes:\n    - Dream of a River\n    - Lupine\n    - Compass\n    - The Mill\n    - Past the Ridge\n    - Intersections\n    - Vál de sÓl\n    - New Test Scene\n  wordTarget: 80000\n  ignoredFiles: []\n---\n"
+    }
+  ]
+}

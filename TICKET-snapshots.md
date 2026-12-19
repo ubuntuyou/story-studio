@@ -1,6 +1,6 @@
 # TICKET: Snapshots (create, list, browse, restore)
 
-Status: approved 2026-12-13 — spec signed off by the owner. Not built yet.
+Status: **done** — built, verified, and owner-signed off 2026-12-15 (`GATE_snapshots.md` all boxes checked).
 Companion gate: `GATE_snapshots.md` (live owner review of the built flow is a gate box here).
 Restore is a new write path of the same guarantee class as scene
 create/delete/reorder — owner sign-off required (see gate).
@@ -98,22 +98,22 @@ Storage (Q2, owner to confirm at review):
 
 ## Acceptance criteria (for the future session)
 
-- [ ] Create: one snapshot file per action, exclusive (`wx`), never an
+- [x] Create: one snapshot file per action, exclusive (`wx`), never an
       overwrite; exclusive failure is honest, not silent.
-- [ ] List: metadata only (timestamp, words, scenes, note); sorted; no payload
+- [x] List: metadata only (timestamp, words, scenes, note); sorted; no payload
       crosses the API except on browse/restore.
-- [ ] Browse: restores the manuscript to a read-only view using the same
+- [x] Browse: restores the manuscript to a read-only view using the same
       renderer as the compile view; no editor or buttons.
-- [ ] Restore — per-scene: confirmed flow; mtime preflight for that scene only;
+- [x] Restore — per-scene: confirmed flow; mtime preflight for that scene only;
       409 refuses with zero writes; the restored body is byte-identical to the
       payload (verified by diff); reload after restore shows the restored scene.
-- [ ] Restore — whole-book: same guarantees across every scene in the snapshot.
-- [ ] Every route guarded by the existing resolveSafePath boundary; restore
+- [x] Restore — whole-book: same guarantees across every scene in the snapshot.
+- [x] Every route guarded by the existing resolveSafePath boundary; restore
       and browse never touch a path outside `.snapshots/`.
-- [ ] Tests: create/list/browse/restore unit tests + API round-trip against a
+- [x] Tests: create/list/browse/restore unit tests + API round-trip against a
       temp fixture (never the real vault); byte-exact restore verified by
       diff.
-- [ ] Light + dark verified in the browser (snapshot section + buttons).
+- [x] Light + dark verified in the browser (snapshot section + buttons).
 
 ## Decisions (owner, 2026-12-13 — live review still pending)
 

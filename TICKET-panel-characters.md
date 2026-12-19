@@ -1,8 +1,8 @@
 # TICKET: Right panel — inline add/remove for characters in scene
 
 Status: approved 2026-12-13 — spec signed off. Built 2026-12-13
-(tests + browser QA on a temp fixture); owner review OPEN —
-`GATE_panel-characters.md`.
+(tests + browser QA on a temp fixture); owner signed off 2026-12-13
+(`GATE_panel-characters.md` all boxes checked).
 
 Scope: frontend (`web/app.js` + `web/api.js`), server (`server/vault.js` +
 the `PUT /api/note` write path). No editor, rail, manifest, compile-view, or
@@ -121,16 +121,16 @@ UI —
 
 ## Acceptance criteria (for the future session)
 
-- [ ] Add via inline picker, existing characters only; order preserved;
+- [x] Add via inline picker, existing characters only; order preserved;
       absent-block insert works; no re-serialization (fixture diffed).
-- [ ] Remove per row; remaining bytes byte-preserved; missing rows removable.
-- [ ] mtime guard: stale write → 409 + UI notice, no silent overwrite.
-- [ ] Row click still opens the read-only note view; × is never a nav target.
-- [ ] Affordances hidden when no scene is active or the scene file is missing.
-- [ ] Picker excludes already-listed names (case-insensitive).
-- [ ] No character creation, no deletion, no reordering, no name-scan hints.
-- [ ] Unit + integration tests pass; browser QA on a temp fixture.
-- [ ] No server restart required after a write.
+- [x] Remove per row; remaining bytes byte-preserved; missing rows removable.
+- [x] mtime guard: stale write → 409 + UI notice, no silent overwrite.
+- [x] Row click still opens the read-only note view; × is never a nav target.
+- [x] Affordances hidden when no scene is active or the scene file is missing.
+- [x] Picker excludes already-listed names (case-insensitive).
+- [x] No character creation, no deletion, no reordering, no name-scan hints.
+- [x] Unit + integration tests pass; browser QA on a temp fixture.
+- [x] No server restart required after a write.
 
 ## Out of scope
 
