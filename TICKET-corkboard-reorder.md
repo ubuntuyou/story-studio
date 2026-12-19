@@ -1,6 +1,6 @@
 # TICKET: Corkboard — full-width single-column cards + drag-to-reorder
 
-Status: approved 2026-12-13 — spec signed off. Not built yet — GATE_corkboard-reorder.md
+Status: **done** — built, verified, and owner-signed off 2026-12-13 (`GATE_corkboard-reorder.md` all boxes checked).
 
 Scope: frontend (`web/app.js` + `web/style.css`) and server
 (`server/project.js` + `server/index.js` + `web/api.js`) for the reorder
@@ -84,22 +84,22 @@ Reorder:
 
 ## Acceptance criteria (for the future session)
 
-- [ ] Single-column full-width cards; 24px stage padding and 190px card
+- [x] Single-column full-width cards; 24px stage padding and 190px card
       height preserved; internal layout unchanged; light + dark verified in
       the browser.
-- [ ] Drag-reorder commits the new order to the manifest; rail + corkboard
+- [x] Drag-reorder commits the new order to the manifest; rail + corkboard
       re-render in the new order; the order persists across a reload.
-- [ ] Manifest rewrite is surgical (temp fixture diffed): other keys,
+- [x] Manifest rewrite is surgical (temp fixture diffed): other keys,
       body, and every other line byte-identical.
-- [ ] 409 stale-mtime → notice + reload path; pre-write order kept, no
+- [x] 409 stale-mtime → notice + reload path; pre-write order kept, no
       silent overwrite or partial render.
-- [ ] Missing scenes draggable.
-- [ ] No reorder of plot/character entries (the manifest is scenes-only).
-- [ ] Tests: `editScenesListOrder` unit tests (first/middle/last moves,
+- [x] Missing scenes draggable.
+- [x] No reorder of plot/character entries (the manifest is scenes-only).
+- [x] Tests: `editScenesListOrder` unit tests (first/middle/last moves,
       no-op, bad permutation, unknown titles, duplicate entries, missing
       entries), API round-trip (200 changed / 200 changed:false / 409 /
       400), fixture byte-diff after a reorder write.
-- [ ] No dependency added; no editor/vault/panel changes.
+- [x] No dependency added; no editor/vault/panel changes.
 
 ## Out of scope
 

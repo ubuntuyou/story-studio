@@ -1,6 +1,6 @@
 # TICKET: Topbar tabs with icons, centered in the top bar
 
-Status: approved (built 2026-12-15). Companion gate: `GATE_topbar-tabs.md`
+Status: approved (built 2026-12-15; `GATE_topbar-tabs.md` all boxes checked). Companion gate: `GATE_topbar-tabs.md`
 
 Revision (owner, 2026-12-15): the three-tab group is CENTERED in the top bar
 instead of right-aligned to the panel's left edge. The alignment change
@@ -48,11 +48,11 @@ right-aligned to the panel's left edge).
 
 ## Acceptance criteria (gate)
 
-- [ ] Three equally sized tabs in the top bar; only icons, centered; no text.
-- [ ] Pushpin / fountain pen / open book from left to right.
-- [ ] The three-tab group is centered in the top bar (owner-approved revision);
+- [x] Three equally sized tabs in the top bar; only icons, centered; no text.
+- [x] Pushpin / fountain pen / open book from left to right.
+- [x] The three-tab group is centered in the top bar (owner-approved revision);
       brand and close-project remain at the left/right edges.
-- [ ] Native hover tooltip + `aria-label` per tab ("Corkboard" / "Editor" /
+- [x] Native hover tooltip + `aria-label` per tab ("Corkboard" / "Editor" /
       "Compile"); visible `:focus-visible` ring.
-- [ ] Active/hover styling, `is-active`, `Alt+1/2/3` switching, hash routing,
+- [x] Active/hover styling, `is-active`, `Alt+1/2/3` switching, hash routing,
       and picker-mode hiding all behave exactly as before.

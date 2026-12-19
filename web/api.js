@@ -71,6 +71,13 @@ export async function getManuscript() {
   return data;
 }
 
+/** Local self-editing report — per-scene + book stats from GET /api/report. */
+export async function getReport() {
+  const { res, data } = await json(await fetch('/api/report', { headers: defaultHeaders() }));
+  if (!res.ok) throw new Error((data && data.error) || `GET /api/report failed (${res.status})`);
+  return data;
+}
+
 /** Create an item. Returns { ok, status, data } — data holds { ok, path, title, message? }. */
 export async function createItem(kind, title) {
   const body = title !== undefined ? { kind, title } : { kind };
@@ -124,6 +131,29 @@ export async function reorderScenes(order, expectedMtimeMs) {
   return { ok: true, ...data };
 }
 
+/** Read the timeline sidecar. Returns { items, mtimeMs }. */
+export async function getTimeline() {
+  const { res, data } = await json(await fetch('/api/timeline', { headers: defaultHeaders() }));
+  if (!res.ok) throw new Error((data && data.message) || `GET /api/timeline failed (${res.status})`);
+  return { items: data.items ?? [], mtimeMs: data.mtimeMs ?? null };
+}
+
+/** Write the timeline sidecar. Returns { ok, changed?, items?, mtimeMs?, reason?, message? }. */
+export async function putTimeline(items, expectedMtimeMs) {
+  const { res, data } = await json(await fetch('/api/timeline', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
+    body: JSON.stringify({ items, expectedMtimeMs }),
+  }));
+  if (res.status === 409) {
+    return { ok: false, reason: 'stale-mtime', message: (data && data.message) || 'The timeline changed since it was read. Reload before saving.' };
+  }
+  if (!res.ok) {
+    return { ok: false, reason: (data && data.reason) || 'error', message: (data && data.message) || `PUT /api/timeline failed (${res.status})` };
+  }
+  return { ok: true, changed: data.changed ?? true, items: data.items, mtimeMs: data.mtimeMs };
+}
+
 /** Set (or clear) the daily word target in the manifest. Returns
  *  { ok, changed, dailyTarget } or { ok: false, reason, message }. */
 export async function setDailyTarget(target, expectedMtimeMs) {
@@ -173,6 +203,15 @@ export async function listSnapshots() {
   const { res, data } = await json(await fetch('/api/snapshots', { headers: defaultHeaders() }));
   if (!res.ok) throw new Error((data && data.message) || `GET /api/snapshots failed (${res.status})`);
   return data.snapshots;
+}
+
+/** Diff a snapshot against the current project or the previous snapshot. */
+export async function diffSnapshot(relPath, vs) {
+  const params = new URLSearchParams({ rel: relPath });
+  if (vs) params.set('vs', vs);
+  const { res, data } = await json(await fetch(`/api/snapshots/diff?${params}`, { headers: defaultHeaders() }));
+  if (!res.ok) throw new Error((data && data.message) || `GET /api/snapshots/diff failed (${res.status})`);
+  return data;
 }
 
 /** Browse one snapshot — { ok, header, manuscript }. */
@@ -225,10 +264,14 @@ export async function browseDirectories(path) {
   return res.ok && data ? { ok: true, ...data } : { ok: false, error: (data && data.error) || 'Directory unreadable.' };
 }
 
-/** Create a project in a location. Returns { ok, reason?, message?, dir?, title?, manifestPath? }. */
-export async function createProject(title, location) {
+/** Create a project in a location. Returns { ok, reason?, message?, dir?, title?, manifestPath? }.
+ * `preset` is optional: `{ name, wordTarget }` — sets the manifest wordTarget only. */
+export async function createProject(title, location, preset) {
   const body = { title };
   if (location !== undefined && location !== null && String(location).trim() !== '') body.location = location;
+  if (preset && typeof preset === 'object' && typeof preset.wordTarget === 'number') {
+    body.preset = { name: typeof preset.name === 'string' ? preset.name.trim() : '', wordTarget: preset.wordTarget };
+  }
   const { res, data } = await json(await fetch('/api/projects', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

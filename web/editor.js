@@ -15,7 +15,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import { EditorState, Prec } from '@codemirror/state';
 import { history, defaultKeymap, historyKeymap } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
-import { createDictionary, matchAt } from './dictionary.js';
+import { createDictionary, matchAt, correctPastedText } from './dictionary.js';
 import { tokenAt, toggleWrap } from './format.js';
 
 /** A boundary character is any single char that is not a Unicode letter or number. */
@@ -44,6 +44,33 @@ export function initEditor(container, { initialBody = '', onChange, getDictionar
       if (event.ctrlKey || event.metaKey || event.altKey) return false;
       if (event.isComposing || event.keyCode === 229) return false;
       return enabled() ? tryAutocorrect(view, event) : false;
+    },
+  }));
+
+  /**
+   * Paste autocorrect (TICKET-dictionary-paste). The fragment is evaluated
+   * standalone via correctPastedText; when the toggle is on and the
+   * correction differs, the selection is replaced in one dispatch (one
+   * undo step, caret after the inserted text). Empty, missing, or
+   * multi-line pastes return `false` so CodeMirror's default insertion
+   * runs. Only `text/plain` is read — never the document around the
+   * caret.
+   */
+  const pasteHandler = Prec.highest(EditorView.domEventHandlers({
+    paste: (event, view) => {
+      if (!enabled()) return false;
+      const text = event.clipboardData?.getData?.('text/plain');
+      if (!text || /[\r\n]/.test(text)) return false;
+      const { index } = createDictionary(readEntries());
+      const corrected = correctPastedText(index, text);
+      if (corrected === text) return false;
+      const from = Math.min(view.state.selection.main.from, view.state.selection.main.to);
+      const to = Math.max(view.state.selection.main.from, view.state.selection.main.to);
+      view.dispatch({
+        changes: { from, to, insert: corrected },
+        selection: { anchor: from + corrected.length },
+      });
+      return true; // handled — corrected text already inserted
     },
   }));
 
@@ -77,6 +104,7 @@ export function initEditor(container, { initialBody = '', onChange, getDictionar
       keymap.of([...defaultKeymap, ...historyKeymap]),
       EditorView.lineWrapping,
       autocorrectHandler,
+      pasteHandler,
       updateListener,
       EditorView.theme({
         '&': { height: '100%', outline: 'none' },

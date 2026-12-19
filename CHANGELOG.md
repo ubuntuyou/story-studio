@@ -5,6 +5,79 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+- **Dictionary paste (TICKET-dictionary-paste.md)** — pasting a trigger word into the editor now
+  autocorrects like typing. Pure `correctPastedText(index, text)` in `web/dictionary.js` evaluates
+  the pasted fragment standalone via `matchAt` (left-boundary rule plus a right-boundary rule, so
+  `ainex`/`xaine` stay put while `aine's`/`aine...` correct; multi-word triggers match as one unit).
+  `web/editor.js` gains a `Prec.highest` paste handler beside the keydown handler: toggle-gated,
+  `text/plain` only, empty/multi-line pastes fall through to default insertion, and a differing
+  correction replaces the selection in one dispatch (one undo step). Unit tests:
+  test/dictionary.test.js (+8). QA on temp fixture (light + dark).
+- **Word-growth visual (TICKET-word-growth.md)** — Topbar pill + popover showing the book
+  target vs current total and the arc over snapshots (Option A, client-derived — zero server changes).
+  `web/growth.js` owns the pure derivation: current total, optional target (integer 1–1,000,000 or null),
+  fill clamped at 100%, snapshot points sorted by createdAt ascending (no calendar bucketing), skipped
+  unreadable/invalid snapshots counted honestly and never charted. The popover renders a headline
+  ("N of M words"), the target fill bar (only when a target is set), an SVG strip chart with a dashed
+  target line, the current point highlighted at the right edge, and an "events" footnote documenting
+  that Studio-external writes (Obsidian) are invisible. No snapshots → honest "No snapshot yet" empty
+  state (never a fake line); target unset → no fill bar, no target line. Chart re-fetches on open and
+  on refresh (no client cache). Unit tests: test/growth.test.js (7). QA on temp fixture (light + dark).
+- **First-project flow (TICKET-first-project-flow.md)** — presets + onboarding on the New project form.
+  Server: `createProject` takes an optional `{ name, wordTarget }` preset; no-preset create is byte-identical.
+  The preset writes a single `wordTarget:` line at scaffold time (Novel ~80,000 / Short story ~12,000 / Series ~120,000) —
+  no fabricated prose, scenes, or synopsis text. API: `POST /api/projects` accepts `preset`; invalid preset → 400.
+  Frontend: preset select with live word-target hint under the picker, 3-step "First steps" onboarding note
+  (one line per step) beneath the form, dismissible via `localStorage` (`story-studio.onboarding-dismissed`).
+  README gains a 5-minute quickstart (run → create → write one scene → compile, aspiring-author voice).
+  Unit + API round-trip tests green; QA on temp fixture (light + dark).
+- **Snapshot diff (F2, TICKET-snapshot-diff.md)** — Modal diff over the snapshot list:
+  `GET /api/snapshots/diff?rel=<rel>&vs=current|previous` compares word counts in a snapshot
+  against current files or against the previous snapshot. Both affordances per row ("Compare"
+  on every row; "vs prev" on the latest). Per-scene table (Scene / Δ / Snapshot / Now-or-Previous /
+  Note) with delta column first, whole-book total line (with missing-scene count), `missing` scenes
+  shown honestly, and zero writes to anything. Pure logic in `server/snapshots.js` (`compareSnapshot`
+  / `comparePayloads`); QA on temp fixture (light + dark screenshots in docs/evidence/).
+  Heuristic notes: DISCOVERY_snapshots.md.
+- **Prose lint (F1, TICKET-prose-lint.md)** — Local self-editing report on the compile view:
+  `GET /api/report` reads scene bodies fresh per request and returns per-scene and book-level
+  stats (words, sentences, mean sentence length, top-15 stopword-filtered words, adverb `-ly`
+  hits excluding really/very/just/even, passive markers, really/very/just/even hits). Missing
+  scenes contribute zeros and are marked, never invented; the frontend shows honest zeros, a
+  `(missing)` marker, and nothing fabricated. No write path, no verdict — numbers only.
+  Heuristics + failure modes: DISCOVERY_lint.md. Pure logic module `server/lint.js` (no fs).
+- **Character continuity index (TICKET-character-continuity.md)** — The right panel gains two tabs
+  (Metrics | Characters), real `tablist`/`tab`/`tabpanel` semantics + arrow-key nav. Metrics tab:
+  Total Words, Scene count, Daily Goal, Snapshots (exact assignment is the owner's build-time call).
+  Characters tab: characters-in-scene above a new **global continuity index** — one row per existing
+  character note (`N / M scenes`, clickable scene chips opening the scene, honest "Not listed in any scene"
+  rows — zero-scene characters never drop). Derived client-side from `GET /api/project`
+  (`web/continuity.js`, pure — zero server changes, zero dependency, no vault writes). No text scanning;
+  only frontmatter `characters:` lists. Unit tests: test/continuity.test.js (6).
+
+- **Reading path (TICKET-reading-path.md)** — The compile view gains a Compilation | Reading toggle.
+  Reading renders the compiled manuscript display-only: per-scene header (title + word count),
+  `break-before: page` scene break, and a per-scene beat strip of timeline notes matched by scene
+  title (notes sorted by x; missing/absent matches degrade to no strip — scenes never invent data).
+  Unmatched notes (only when zero scene items exist) render as an honest "Unlocated notes" section.
+  Empty project → honest empty state. No editor chrome, no export buttons, no report, no topbar/Alt+5/overlay changes.
+  `web/reading.js` (pure — no DOM/i/o) owns manuscript split (heading lines only consumed for an
+  unconsumed scene title) and beat assignment (nearest anchor by |Δx|); QA on temp fixture light + dark
+  (toggles both ways, strips, missing-file note, unlocated notes). 9 unit tests: test/reading.test.js.
+
+### Changed
+- Right panel is split into the Metrics and Characters tabs; both tabs render live on every
+  `refreshProject()` / view switch (no client cache). Tab order: Metrics | Characters. Default tab: Metrics.
+- Timeline topbar tab moved to right after the Corkboard tab (order: Corkboard / Timeline / Editor / Compile). The Alt-key mapping now matches tab order — Alt+1 corkboard, Alt+2 timeline, Alt+3 editor, Alt+4 compile (Alt+4 was previously advertised in the overlay but never implemented). Shortcuts overlay row updated to "Corkboard / Timeline / Editor / Compile". No other behavior changed; 270/270 tests green; browser-verified (tab order + Alt+1..4).
+
+### Fixed
+- Timeline: Scenes removed from the line could not be re-added without creating a duplicate file.
+  `Add scene…` now first lists the project's scenes that are not on the line — picking one re-adds it
+  in place (side 'above') with no new file — and the existing New-scene prompt remains for creating
+  genuinely new scene files (`Create scene`). Verified in QA fixture browser pass (remove + re-add,
+  sidecar committed, scene file untouched).
+
 ## [0.3.0] — 2026-12-18
 
 ### Added

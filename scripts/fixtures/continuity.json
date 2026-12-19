@@ -1,0 +1,29 @@
+{
+  "description": "continuity fixture — 3 manifest scenes (Gamma Scene missing on disk); Áine in Alpha+Beta, Ulf in Alpha, Nobody in 0 scenes (throwaway copy under /tmp).",
+  "files": [
+    {
+      "path": "Winter's Fire Manuscript.md",
+      "content": "---\nlongform:\n  title: Winter's Fire\n  sceneFolder: Beats\n  scenes:\n    - Alpha Scene\n    - Beta Scene\n    - Gamma Scene\n---\n"
+    },
+    {
+      "path": "Beats/Alpha Scene.md",
+      "content": "---\ncharacters:\n  - Áine Ó Faoláin\n  - Ulf\n---\n\nAlpha body text here.\n"
+    },
+    {
+      "path": "Beats/Beta Scene.md",
+      "content": "---\ncharacters:\n  - Áine Ó Faoláin\n---\n\nBeta body text here.\n"
+    },
+    {
+      "path": "Characters/Áine Ó Faoláin.md",
+      "content": "A Dubgaill-born seamstress of Rian's household.\n"
+    },
+    {
+      "path": "Characters/Ulf.md",
+      "content": "A Dubgaill Viking in Rian's retinue.\n"
+    },
+    {
+      "path": "Characters/Nobody.md",
+      "content": "Never appears in any scene.\n"
+    }
+  ]
+}

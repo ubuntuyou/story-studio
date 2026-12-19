@@ -6,10 +6,15 @@
  * per-section add affordances, right-click remove menu, empty states.
  * Nothing here talks to the filesystem; everything goes through api.js.
  */
-import { getProject, getNote, saveNote, getManuscript, createItem, deleteItem, setSceneCharacters, reorderScenes, setWordTarget, setDailyTarget, createSnapshot, listSnapshots, getSnapshot, restoreSnapshot, setProjectPath, getConfig, getVersion, openProject, browseDirectories, createProject, ensureSceneListed } from './api.js';
+import { deriveContinuityIndex } from './continuity.js';
+import { deriveGrowth } from './growth.js';
+import { getProject, getNote, saveNote, getManuscript, getReport, createItem, deleteItem, setSceneCharacters, reorderScenes, setWordTarget, setDailyTarget, createSnapshot, listSnapshots, getSnapshot, restoreSnapshot, diffSnapshot, setProjectPath, getConfig, getVersion, openProject, browseDirectories, createProject, ensureSceneListed } from './api.js';
+import { getTimeline, putTimeline } from './api.js';
+import { mountTimeline, seedTimeline } from './timeline.js';
 import { normalizeEntry, seedEntries, fold } from './dictionary.js';
 import { renderMarkdown } from './markdown.js';
 import { isWrapped } from './format.js';
+import { splitManuscriptByScenes, assignBeats } from './reading.js';
 
 const state = {
   // Session-level keys (not per-project): view, autocorrectEnabled, dictionary,
@@ -21,11 +26,16 @@ const state = {
   dictAddOpen: false,        // is the + Add prompt open?
   dictError: null,           // inline error message in the dictionary section
   overlayOpen: false,       // is the shortcuts overlay open?
+  growthOpen: false,        // is the word-growth popover open?
+  growthSeq: 0,              // fetch-sequencing guard for the growth popover
+  diffOpen: false,         // is the snapshot-diff modal open?
+  panelTab: 'metrics',     // right-panel tab (session-level; not reset with the project)
+  compileMode: 'compilation',  // compile view mode: 'compilation' | 'reading' (session-level)
   pickerDir: null,          // directory currently browsed in the picker
   pickerProjects: [],       // [{ name, path, isProject }] of the browsed dir
   pickerError: null,        // { text } inline picker error (null = none)
   pickerLoading: false,
-  createForm: { title: '', open: false, error: null, busy: false },  // new-project form
+  createForm: { title: '', open: false, error: null, busy: false, preset: '' },  // new-project form
   pickerParent: null,      // parent dir of the browsed dir (from the server)
   // per-project keys — resetProjectState() must assign each of these:
   project: null,
@@ -66,6 +76,10 @@ const state = {
   snapshotNotice: null,     // { kind: 'info' | 'error', text } — last snapshot action result
   snapshotList: null,       // cached list from the last fetch (null = not yet fetched)
   restoreBusy: false,       // true while a restore is in flight
+  timelineItems: null,      // per-project timeline layer (null = not loaded yet → seed on mount)
+  timelineMtimeMs: null,    // sidecar mtime the client last saw (null = no file on disk)
+  timelineZoom: 1,          // kept across view switches within a project (reset on close)
+  timelinePan: { x: 0, y: 0 },
 };
 
 const DICT_STORAGE_KEY = 'story-studio.dictionary';
@@ -108,6 +122,9 @@ async function refreshProject() {
   renderWordTarget();
   renderDailyGoal();
   renderSnapshotsPanel();
+  renderGrowthPill();
+  if (state.growthOpen) renderGrowthPopover();
+  if (state.view === 'compile') renderCompile();
 }
 
 function kindFromPath(path) {
@@ -134,11 +151,44 @@ function activeScene() {
   return state.project.scenes.find((sc) => sc.path === path) ?? null;
 }
 
+function setPanelTab(name) {
+  state.panelTab = name;
+  for (const t of ['metrics', 'characters']) {
+    const btn = document.getElementById(`panel-tab-${t}`);
+    const panel = document.getElementById(`panel-panel-${t}`);
+    const on = t === name;
+    if (btn) {
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', String(on));
+    }
+    if (panel) panel.hidden = !on;
+  }
+}
+
+function wirePanelTabs() {
+  const tablist = document.querySelector('.panel-tabs');
+  if (!tablist) return;
+  for (const name of ['metrics', 'characters']) {
+    const btn = document.getElementById(`panel-tab-${name}`);
+    btn?.addEventListener('click', () => setPanelTab(name));
+  }
+  tablist.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const order = ['metrics', 'characters'];
+    const idx = order.indexOf(state.panelTab);
+    const next = order[(idx + (e.key === 'ArrowRight' ? 1 : -1) + order.length) % order.length];
+    setPanelTab(next);
+    document.getElementById(`panel-tab-${next}`)?.focus();
+  });
+}
+
 function renderPanel() {
   const root = document.getElementById('panel-sections');
   if (!root) return;
   renderSceneCount();
   root.innerHTML = '';
+  const finish = () => renderContinuityIndex(root);
 
   const section = document.createElement('section');
   section.className = 'panel-section';
@@ -154,6 +204,7 @@ function renderPanel() {
     empty.textContent = 'Open a scene to see who is in it.';
     section.append(empty);
     root.append(section);
+    finish();
     return;
   }
 
@@ -169,6 +220,7 @@ function renderPanel() {
     missing.textContent = 'This scene is missing on disk. Its characters are not reachable.';
     section.append(missing);
     root.append(section);
+    finish();
     return;
   }
 
@@ -273,6 +325,72 @@ function renderPanel() {
   }
 
   root.append(section);
+  finish();
+}
+
+/** The global continuity index (Characters tab): one row per character note,
+ *  derived fresh from state.project on every render — never cached. */
+function renderContinuityIndex(root) {
+  const section = document.createElement('section');
+  section.className = 'panel-section continuity-section';
+  const heading = document.createElement('h2');
+  heading.className = 'panel-heading';
+  heading.textContent = 'Character continuity';
+  section.append(heading);
+
+  const rows = deriveContinuityIndex(state.project);
+  if (rows.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'panel-empty';
+    empty.textContent = 'No character notes yet.';
+    section.append(empty);
+  } else {
+    const list = document.createElement('div');
+    list.className = 'continuity-list';
+    for (const row of rows) list.append(buildContinuityRow(row));
+    section.append(list);
+  }
+  root.append(section);
+}
+
+function buildContinuityRow(row) {
+  const el = document.createElement('div');
+  el.className = 'continuity-row';
+
+  const head = document.createElement('div');
+  head.className = 'continuity-head';
+  const name = document.createElement('button');
+  name.type = 'button';
+  name.className = 'continuity-name';
+  name.textContent = row.title;
+  name.title = `Open ${row.title}`;
+  name.addEventListener('click', () => openNote(row.path));
+  const count = document.createElement('span');
+  count.className = 'continuity-count';
+  count.textContent = `${row.sceneCount} / ${row.totalScenes} scenes`;
+  head.append(name, count);
+  el.append(head);
+
+  if (row.sceneCount > 0) {
+    const chips = document.createElement('div');
+    chips.className = 'continuity-chips';
+    for (const scene of row.scenesUsed) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'scene-chip';
+      chip.textContent = scene.title;
+      chip.title = scene.missing ? `${scene.title} (missing on disk)` : scene.title;
+      chip.addEventListener('click', () => openItem(scene.path));
+      chips.append(chip);
+    }
+    el.append(chips);
+  } else {
+    const note = document.createElement('p');
+    note.className = 'continuity-note';
+    note.textContent = 'Not listed in any scene';
+    el.append(note);
+  }
+  return el;
 }
 
 /** The inline picker: existing character notes not yet in the scene, wired
@@ -637,6 +755,182 @@ async function commitWordTarget(rawValue) {
     state.targetBusy = false;
     renderWordTarget();
   }
+}
+
+// ---------- Word growth (topbar pill + popover) ----------------------------------
+
+/* Compact word label for the pill — "48,230 / 80k" style. The full figures
+ * live in the popover headline and the title attribute. */
+function fmtCompactWords(n) {
+  if (n >= 10000) return `${Math.round(n / 1000)}k`;
+  return n.toLocaleString('en-US');
+}
+
+function fmtGrowthAxisTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function closeGrowthPopover({ restoreFocus = false } = {}) {
+  state.growthOpen = false;
+  state.growthSeq++; // invalidate any in-flight snapshot fetch
+  const pop = document.getElementById('growth-popover');
+  if (pop) { pop.hidden = true; pop.innerHTML = ''; }
+  const pill = document.getElementById('growth-pill');
+  if (pill) pill.setAttribute('aria-expanded', 'false');
+  if (restoreFocus && pill) pill.focus();
+}
+
+function openGrowthPopover() {
+  const pop = document.getElementById('growth-popover');
+  if (!pop) return;
+  state.growthOpen = true;
+  pop.hidden = false;
+  renderGrowthPill();
+  renderGrowthPopover();
+}
+
+function renderGrowthPill() {
+  const pill = document.getElementById('growth-pill');
+  if (!pill) return;
+  const open = Boolean(state.projectPath && state.project);
+  if (!open) {
+    pill.hidden = true;
+    closeGrowthPopover();
+    return;
+  }
+  const g = deriveGrowth(state.project, null);
+  pill.hidden = false;
+  pill.setAttribute('aria-expanded', String(state.growthOpen));
+  pill.title = g.hasTarget ? `Total vs target — ${fmtWords(g.total)} of ${fmtWords(g.target)}` : `Total words — ${fmtWords(g.total)}`;
+  pill.textContent = g.hasTarget ? `${fmtCompactWords(g.total)} / ${fmtCompactWords(g.target)}` : fmtCompactWords(g.total);
+}
+
+/* Pure numbers → a compact SVG strip chart: snapshot points left→right by
+ * createdAt (no calendar bucketing), the current total appended as the final
+ * highlighted point, and a dashed target line when a target is set. */
+function growthChartSvg(gm) {
+  const W = 264, H = 68, PAD = 8;
+  const vals = [...gm.points.map((p) => p.words), gm.total];
+  const n = vals.length;
+  const maxV = Math.max(gm.target ?? 0, ...vals, 1);
+  const xs = vals.map((_, i) => PAD + (n === 1 ? (W - 2 * PAD) / 2 : i * ((W - 2 * PAD) / (n - 1))));
+  const y = (v) => H - PAD - (v / maxV) * (H - 2 * PAD);
+  const pts = xs.map((x, i) => `${x.toFixed(1)},${y(vals[i]).toFixed(1)}`).join(' ');
+  const area = `M${xs[0].toFixed(1)},${y(vals[0]).toFixed(1)} `
+    + xs.slice(1).map((x, i) => `L${x.toFixed(1)},${y(vals[i + 1]).toFixed(1)}`).join(' ')
+    + ` L${xs[n - 1].toFixed(1)},${(H - PAD).toFixed(1)} L${xs[0].toFixed(1)},${(H - PAD).toFixed(1)} Z`;
+  const dots = xs.slice(0, n - 1).map((x, i) => `<circle cx="${x.toFixed(1)}" cy="${y(vals[i]).toFixed(1)}" r="2.5" class="growth-dot"/>`).join('');
+  const curX = xs[n - 1], curY = y(gm.total);
+  const targetLine = gm.hasTarget ? `<line x1="${PAD}" x2="${W - PAD}" y1="${y(gm.target).toFixed(1)}" y2="${y(gm.target).toFixed(1)}" class="growth-target-line"/>` : '';
+  return `<svg viewBox="0 0 ${W} ${H}" class="growth-chart-svg" aria-hidden="true" focusable="false">
+  <line x1="${PAD}" x2="${W - PAD}" y1="${(H - PAD).toFixed(1)}" y2="${(H - PAD).toFixed(1)}" class="growth-baseline"/>
+  ${targetLine}
+  <path d="${area}" class="growth-area"/>
+  <polyline points="${pts}" class="growth-line"/>
+  ${dots}
+  <circle cx="${curX.toFixed(1)}" cy="${curY.toFixed(1)}" r="4" class="growth-dot-current"/>
+</svg>`;
+}
+
+async function renderGrowthPopover() {
+  const pop = document.getElementById('growth-popover');
+  const seq = ++state.growthSeq;
+  if (!pop || !state.growthOpen) return;
+  pop.innerHTML = '';
+
+  const head = document.createElement('div');
+  head.className = 'growth-head';
+  const title = document.createElement('span');
+  title.className = 'growth-title';
+  title.textContent = 'Progress';
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'growth-close';
+  closeBtn.textContent = '×';
+  closeBtn.setAttribute('aria-label', 'Close progress');
+  closeBtn.addEventListener('click', (e) => { e.stopPropagation(); closeGrowthPopover({ restoreFocus: true }); });
+  head.append(title, closeBtn);
+  pop.append(head);
+
+  const g0 = deriveGrowth(state.project, null);
+
+  const headline = document.createElement('div');
+  headline.className = 'growth-headline';
+  headline.textContent = g0.hasTarget
+    ? `${g0.total.toLocaleString('en-US')} of ${g0.target.toLocaleString('en-US')} words`
+    : `${g0.total.toLocaleString('en-US')} words`;
+  pop.append(headline);
+
+  if (g0.hasTarget) {
+    const bar = document.createElement('div');
+    bar.className = 'progress growth-fill';
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', String(g0.target));
+    bar.setAttribute('aria-valuenow', String(g0.total));
+    const fill = document.createElement('div');
+    fill.className = 'progress-fill';
+    fill.style.width = `${Math.round(g0.fillPct * 100)}%`;
+    bar.append(fill);
+    pop.append(bar);
+  }
+
+  const chartHost = document.createElement('div');
+  chartHost.className = 'growth-chart';
+  pop.append(chartHost);
+
+  const axisRow = document.createElement('div');
+  axisRow.className = 'growth-axis';
+  pop.append(axisRow);
+
+  const sr = document.createElement('p');
+  sr.className = 'sr-only growth-sr';
+  sr.textContent = g0.hasTarget ? `${g0.total.toLocaleString('en-US')} of ${g0.target.toLocaleString('en-US')} words` : `${g0.total.toLocaleString('en-US')} words`;
+  pop.append(sr);
+
+  const foot = document.createElement('p');
+  foot.className = 'growth-foot';
+  foot.textContent = 'Studio-external writes (e.g. Obsidian) are invisible — only Studio snapshots and your current total.';
+  pop.append(foot);
+
+  // Fresh snapshot list every open/refresh — no client cache.
+  let snaps = [];
+  try { snaps = await listSnapshots(); } catch { snaps = []; }
+  if (seq !== state.growthSeq || !state.growthOpen) return; // superseded
+  const gm = deriveGrowth(state.project, snaps);
+
+  chartHost.innerHTML = '';
+  if (!gm.hasSnapshots) {
+    const empty = document.createElement('p');
+    empty.className = 'growth-empty';
+    empty.textContent = 'No snapshot yet — save one (Snapshots panel) to see the arc.';
+    chartHost.append(empty);
+    axisRow.textContent = '';
+  } else {
+    chartHost.innerHTML = growthChartSvg(gm);
+    axisRow.innerHTML = '';
+    const first = document.createElement('span');
+    first.textContent = fmtGrowthAxisTime(gm.points[0].createdAt);
+    const now = document.createElement('span');
+    now.textContent = 'now';
+    axisRow.append(first, now);
+  }
+  if (gm.skipped > 0) {
+    const skipped = document.createElement('p');
+    skipped.className = 'growth-skipped';
+    skipped.textContent = `${gm.skipped} snapshot file${gm.skipped === 1 ? '' : 's'} unreadable / skipped.`;
+    pop.append(skipped);
+  }
+  sr.textContent = g0.hasTarget && gm.hasSnapshots
+    ? `${gm.total.toLocaleString('en-US')} of ${gm.target.toLocaleString('en-US')} words across ${gm.points.length} snapshot${gm.points.length === 1 ? '' : 's'}.`
+    : g0.hasTarget
+      ? `${gm.total.toLocaleString('en-US')} of ${gm.target.toLocaleString('en-US')} words; no snapshot yet.`
+      : gm.hasSnapshots
+        ? `${gm.total.toLocaleString('en-US')} words across ${gm.points.length} snapshot${gm.points.length === 1 ? '' : 's'}.`
+        : `${gm.total.toLocaleString('en-US')} words; no snapshot yet.`;
 }
 
 // ---------- Daily goal (right panel) -------------------------------------------
@@ -1056,6 +1350,7 @@ function hashForState() {
   if (v === 'editor') return state.scenePath ? `#/editor/${encodeURIComponent(state.scenePath)}` : '#/editor';
   if (v === 'note') return state.notePath ? `#/note/${encodeURIComponent(state.notePath)}` : '#/note';
   if (v === 'compile') return '#/compile';
+  if (v === 'timeline') return '#/timeline';
   if (v === 'snapshot') return state.snapshotPath ? `#/snapshot/${encodeURIComponent(state.snapshotPath)}` : '#/corkboard';
   return '#/corkboard';
 }
@@ -1065,7 +1360,7 @@ function parseHash() {
   const m = raw.match(/^\/?([a-z]+)(?:\/(.*))?$/);
   if (!m) return { view: 'corkboard', path: null };
   const view = m[1];
-  if (view !== 'corkboard' && view !== 'editor' && view !== 'note' && view !== 'compile' && view !== 'snapshot' && view !== 'projects') {
+  if (view !== 'corkboard' && view !== 'editor' && view !== 'note' && view !== 'compile' && view !== 'snapshot' && view !== 'timeline' && view !== 'projects') {
     return { view: 'projects', path: null };
   }
   let path = null;
@@ -1109,7 +1404,7 @@ function restoreFromHash() {
     } else if (route.view === 'projects') {
       showView('projects');
     } else {
-      // corkboard, compile, note-without-path (meaningless) → render the target view.
+      // corkboard, compile, timeline, note-without-path (meaningless) → render the target view.
       showView(route.view === 'note' ? 'corkboard' : route.view);
     }
   } finally {
@@ -1137,7 +1432,9 @@ function showView(view) {
     for (const btn of document.querySelectorAll('[data-view]')) btn.hidden = true;
     const closeBtn = document.getElementById('close-project');
     if (closeBtn) closeBtn.hidden = !state.projectPath;
-    for (const id of ['view-corkboard', 'view-editor', 'view-compile', 'view-note', 'view-snapshot']) {
+    closeGrowthPopover();
+    renderGrowthPill();
+    for (const id of ['view-corkboard', 'view-editor', 'view-compile', 'view-note', 'view-snapshot', 'view-timeline']) {
       document.getElementById(id).hidden = true;
     }
     document.getElementById('view-projects').hidden = false;
@@ -1159,14 +1456,115 @@ function showView(view) {
   $('#view-compile').hidden = view !== 'compile';
   document.getElementById('view-note').hidden = view !== 'note';
   document.getElementById('view-snapshot').hidden = view !== 'snapshot';
+  document.getElementById('view-timeline').hidden = view !== 'timeline';
   document.getElementById('view-projects').hidden = true;
   if (view !== 'editor') destroyEditor();
+  if (view === 'timeline') mountTimelineView();
+  else destroyTimelineInstance();
   renderBinder(); // keep the rail highlight in sync (the editor is untouched)
   if (view === 'compile') renderCompile();
   renderPanel();
   renderDailyGoal(); // a view switch may have killed an unsaved preview
   renderSnapshotsPanel();
   setRoute();
+}
+
+// ---- Timeline view ----
+let timelineInstance = null;
+let timelineMountId = 0;
+let timelineReady = null; // Promise resolved with the fresh-GET swap (or null)
+
+function destroyTimelineInstance() {
+  if (timelineInstance) {
+    try { timelineInstance.destroy(); } catch {}
+    timelineInstance = null;
+  }
+}
+
+function missingTitlesFor(project) {
+  return new Set((project && project.scenes || [])
+    .filter((s) => s.missing).map((s) => String(s.title).toLowerCase()));
+}
+
+function timelineScenePathFor(title) {
+  const q = String(title).trim().toLowerCase();
+  const sc = (state.project && state.project.scenes || [])
+    .find((s) => String(s.title).toLowerCase() === q);
+  return sc ? sc.path : null;
+}
+
+function mountTimelineView() {
+  const view = document.getElementById('view-timeline');
+  if (!view) return;
+  destroyTimelineInstance();
+  view.innerHTML = '';
+  timelineMountId += 1;
+  const myId = timelineMountId;
+  timelineReady = null;
+
+  // Provisional in-memory seed keeps the canvas visible instantly; the GET
+  // below replaces it when the sidecar resolves.
+  if (state.timelineItems === null) {
+    state.timelineItems = seedTimeline(state.project?.scenes || []);
+  }
+
+  const instance = mountTimeline(view, {
+    missingTitles: missingTitlesFor(state.project),
+    items: state.timelineItems.map((i) => ({ ...i })),
+    zoom: state.timelineZoom ?? 1,
+    pan: state.timelinePan ? { ...state.timelinePan } : { x: 0, y: 0 },
+    onPanZoom: ({ zoom, pan }) => { state.timelineZoom = zoom; state.timelinePan = pan; },
+    onCommit: timelineCommit,
+    onAddScene: timelineAddScene,
+    existingSceneTitles: (state.project ? state.project.scenes : []).map((s) => s.title),
+    onOpenScene: (path) => openItem(path),
+    scenePathFor: timelineScenePathFor,
+    setStatus,
+    onReload: () => mountTimelineView(),
+  });
+  timelineInstance = instance;
+
+  timelineReady = (async () => {
+    try {
+      const payload = await getTimeline();
+      if (myId !== timelineMountId) return; // stale mount
+      const hasFile = payload.mtimeMs !== null || (payload.items && payload.items.length > 0);
+      state.timelineMtimeMs = payload.mtimeMs ?? null;
+      if (hasFile) {
+        state.timelineItems = payload.items || [];
+        instance.setItems(state.timelineItems);
+      }
+      // else: no sidecar yet — keep the provisional seed.
+    } catch (err) {
+      if (myId !== timelineMountId) return;
+      // Non-fatal: keep the provisional seed; commits will report their own errors.
+      state.timelineMtimeMs = null;
+    }
+  })();
+}
+
+async function timelineCommit(items) {
+  if (timelineReady) await timelineReady;
+  const result = await putTimeline(items, state.timelineMtimeMs ?? null);
+  if (result.ok) {
+    state.timelineItems = items.map((i) => ({ ...i }));
+    state.timelineMtimeMs = result.mtimeMs ?? state.timelineMtimeMs;
+  }
+  return result;
+}
+
+async function timelineAddScene(title) {
+  try {
+    const result = await createItem('scene', title);
+    if (result.ok) {
+      await refreshProject();
+      setStatus(`Scene added — ${result.data.title}.`);
+      return result;
+    }
+    return { ok: false, message: (result.data && result.data.message) || 'The scene could not be added.' };
+  } catch (err) {
+    return { ok: false, message: err && err.message ? err.message : 'The scene could not be added.' };
+  }
 }
 
 let editorRenderToken = 0;
@@ -1261,6 +1659,12 @@ function resetProjectState() {
   state.snapshotNotice = null;
   state.snapshotList = null;
   state.restoreBusy = false;
+  state.timelineItems = null;
+  state.timelineMtimeMs = null;
+  state.timelineZoom = 1;
+  state.timelinePan = { x: 0, y: 0 };
+  state.growthOpen = false;
+  state.growthSeq++;
 }
 
 async function renderEditor(path) {
@@ -1606,6 +2010,20 @@ async function renderCompile() {
   // Export bar — above the manuscript, same .btn idiom as the rest of the app.
   const bar = document.createElement('div');
   bar.className = 'export-bar';
+  bar.append(renderCompileToggle());
+
+  const card = document.createElement('div');
+
+  if (state.compileMode === 'reading') {
+    // Display-only reading path: no export buttons, no report.
+    el.append(bar);
+    card.className = 'manuscript reading-card';
+    card.innerHTML = '<div class="empty-state">Reading…</div>';
+    el.append(card);
+    await renderReadingCard(card);
+    return;
+  }
+
   const printBtn = document.createElement('button');
   printBtn.type = 'button';
   printBtn.className = 'btn primary';
@@ -1619,7 +2037,6 @@ async function renderCompile() {
   bar.append(printBtn, downloadBtn);
   el.append(bar);
 
-  const card = document.createElement('div');
   card.className = 'manuscript';
   card.innerHTML = '<div class="empty-state">Compiling…</div>';
   el.append(card);
@@ -1635,6 +2052,246 @@ async function renderCompile() {
     card.innerHTML = '';
     card.append(emptyState(`Could not compile: ${err.message}`));
   }
+
+  renderReport(el);
+}
+
+/** Compilation | Reading segmented toggle. Session-level mode, default Compilation. */
+function renderCompileToggle() {
+  const group = document.createElement('div');
+  group.className = 'segmented';
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', 'Compile view mode');
+  for (const mode of ['compilation', 'reading']) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `segmented-btn${state.compileMode === mode ? ' is-active' : ''}`;
+    btn.setAttribute('aria-pressed', String(state.compileMode === mode));
+    btn.textContent = mode === 'compilation' ? 'Compilation' : 'Reading';
+    btn.addEventListener('click', () => {
+      state.compileMode = mode;
+      renderCompile();
+    });
+    group.append(btn);
+  }
+  return group;
+}
+
+/**
+ * Reading mode — the compiled manuscript with per-scene headers and beat
+ * strips, display-only. Fresh fetch per render; never caches.
+ */
+async function renderReadingCard(card) {
+  try {
+    const [project, { markdown }, timeline] = await Promise.all([getProject(), getManuscript(), getTimeline()]);
+    card.innerHTML = '';
+    const scenes = Array.isArray(project?.scenes) ? project.scenes : [];
+    if (scenes.length === 0) {
+      card.append(emptyState('No scenes yet — nothing to read.'));
+      return;
+    }
+    const bodies = splitManuscriptByScenes(markdown, scenes);
+    const items = timeline && Array.isArray(timeline.items) ? timeline.items : [];
+    const { perScene, unlocated } = assignBeats(items, scenes);
+
+    scenes.forEach((scene, i) => {
+      card.append(buildReadingScene(scene, bodies[i] ?? '', perScene[i] ?? [], i));
+    });
+
+    if (unlocated.length > 0) {
+      card.append(buildUnlocatedNotes(unlocated));
+    }
+  } catch (err) {
+    card.innerHTML = '';
+    card.append(emptyState(`Could not load reading view: ${err.message}`));
+  }
+}
+
+function buildReadingScene(scene, body, beats, index) {
+  const section = document.createElement('section');
+  section.className = 'reading-scene' + (index > 0 ? ' reading-scene-break' : '');
+
+  const header = document.createElement('div');
+  header.className = 'reading-scene-header';
+  const title = document.createElement('span');
+  title.className = 'reading-scene-title';
+  title.textContent = scene.title;
+  const words = document.createElement('span');
+  words.className = 'reading-scene-words';
+  words.textContent = fmtWords(scene.wordCount ?? 0);
+  header.append(title, words);
+  section.append(header);
+
+  if (beats.length > 0) {
+    const strip = document.createElement('aside');
+    strip.className = 'reading-beats';
+    strip.setAttribute('aria-label', 'Timeline notes');
+    for (const note of beats) {
+      const item = document.createElement('div');
+      item.className = 'reading-beat-note';
+      item.textContent = note.text;
+      strip.append(item);
+    }
+    section.append(strip);
+  }
+
+  if (scene.missing) {
+    const note = document.createElement('p');
+    note.className = 'reading-missing';
+    note.textContent = 'Scene file missing — nothing to read here.';
+    section.append(note);
+  } else if (body) {
+    const prose = document.createElement('div');
+    prose.className = 'reading-body';
+    prose.innerHTML = renderMarkdown(body);
+    section.append(prose);
+  } else {
+    const note = document.createElement('p');
+    note.className = 'reading-missing';
+    note.textContent = 'Scene has no body yet.';
+    section.append(note);
+  }
+  return section;
+}
+
+function buildUnlocatedNotes(notes) {
+  const section = document.createElement('section');
+  section.className = 'reading-scene reading-unlocated';
+  const header = document.createElement('div');
+  header.className = 'reading-scene-header';
+  const title = document.createElement('span');
+  title.className = 'reading-scene-title';
+  title.textContent = 'Unlocated notes';
+  const words = document.createElement('span');
+  words.className = 'reading-scene-words';
+  words.textContent = `${notes.length} note${notes.length === 1 ? '' : 's'}`;
+  header.append(title, words);
+  section.append(header);
+  for (const note of notes) {
+    const item = document.createElement('div');
+    item.className = 'reading-beat-note';
+    item.textContent = note.text;
+    section.append(item);
+  }
+  return section;
+}
+
+/** The report section hangs off the compile view — fresh fetch per render,
+ *  never cached client-side. Zeros are rendered as zeros, never hidden. */
+async function renderReport(root) {
+  const section = document.createElement('section');
+  section.className = 'report';
+  section.setAttribute('aria-label', 'Prose report');
+  section.innerHTML = '<div class="empty-state">Loading report…</div>';
+  root.append(section);
+  try {
+    const data = await getReport();
+    renderReportSection(section, data);
+  } catch (err) {
+    section.innerHTML = '';
+    section.append(emptyState(`Could not load report: ${err.message}`));
+  }
+}
+
+function renderReportSection(section, data) {
+  const book = data?.book ?? {};
+  const scenes = Array.isArray(data?.scenes) ? data.scenes : [];
+  section.innerHTML = '';
+
+  const head = document.createElement('div');
+  head.className = 'report-head';
+  const title = document.createElement('h2');
+  title.className = 'report-title';
+  title.textContent = 'Report';
+  const note = document.createElement('span');
+  note.className = 'report-note';
+  note.textContent = 'Local self-editing numbers — not proofreading';
+  head.append(title, note);
+  section.append(head);
+
+  const grid = document.createElement('div');
+  grid.className = 'report-book';
+  const stats = [
+    [fmtWords(book.words ?? 0), 'words'],
+    [String(book.sentences ?? 0), 'sentences'],
+    [`${(book.meanSentenceLen ?? 0).toFixed(1)}`, 'mean words / sentence'],
+    [String(book.adverbs ?? 0), 'adverb hits'],
+    [String(book.passives ?? 0), 'passive markers'],
+    [String(book.justWords ?? 0), 'really / very / just / even'],
+    [`${book.present ?? 0}/${book.scenes ?? 0}`, book.missing > 0 ? `scenes (${book.missing} missing)` : 'scenes'],
+  ];
+  for (const [num, label] of stats) {
+    const cell = document.createElement('div');
+    cell.className = 'report-stat';
+    const n = document.createElement('span');
+    n.className = 'report-stat-num';
+    n.textContent = num;
+    const l = document.createElement('span');
+    l.className = 'report-stat-label';
+    l.textContent = label;
+    cell.append(n, l);
+    grid.append(cell);
+  }
+  section.append(grid);
+
+  if (book.topWords && book.topWords.length > 0) {
+    const top = document.createElement('div');
+    top.className = 'report-top';
+    const h3 = document.createElement('h3');
+    h3.className = 'report-subhead';
+    h3.textContent = 'Most used words';
+    top.append(h3);
+    const chips = document.createElement('div');
+    chips.className = 'report-chips';
+    for (const { word, count } of book.topWords) {
+      const chip = document.createElement('span');
+      chip.className = 'report-chip';
+      chip.textContent = `${word} ×${count}`;
+      chips.append(chip);
+    }
+    top.append(chips);
+    section.append(top);
+  }
+
+  if (scenes.length === 0) {
+    section.append(emptyState('No scenes yet — nothing to report.'));
+    return;
+  }
+
+  const table = document.createElement('table');
+  table.className = 'report-table';
+  const thead = document.createElement('thead');
+  const tr = document.createElement('tr');
+  for (const [label, numeric] of [['Scene', 0], ['Words', 1], ['Sentences', 1], ['Mean', 1], ['Adverbs', 1], ['Passives', 1], ['Just', 1]]) {
+    const th = document.createElement('th');
+    th.textContent = label;
+    if (numeric) th.className = 'num';
+    tr.append(th);
+  }
+  thead.append(tr);
+  table.append(thead);
+  const tbody = document.createElement('tbody');
+  for (const scene of scenes) {
+    const row = document.createElement('tr');
+    if (scene.missing) row.className = 'missing';
+    const titleCell = document.createElement('td');
+    titleCell.textContent = scene.missing ? `${scene.title} (missing)` : scene.title;
+    row.append(titleCell);
+    const values = [
+      String(scene.words ?? 0), String(scene.sentences ?? 0),
+      `${(scene.meanSentenceLen ?? 0).toFixed(1)}`,
+      String(scene.adverbs ?? 0), String(scene.passives ?? 0), String(scene.justWords ?? 0),
+    ];
+    for (const value of values) {
+      const td = document.createElement('td');
+      td.className = 'num';
+      td.textContent = value;
+      row.append(td);
+    }
+    tbody.append(row);
+  }
+  table.append(tbody);
+  section.append(table);
 }
 
 // ---------- Snapshots ----------
@@ -1688,6 +2345,8 @@ function renderSnapshotsPanel() {
           state.snapshotList = null;
           state.snapshotNotice = { kind: 'info', text: `Snapshot created — ${data.scenes} scenes, ${fmtWords(data.words)}.` };
           setStatus('Snapshot created.');
+          renderGrowthPill();
+          if (state.growthOpen) renderGrowthPopover();
         } else {
           state.snapshotNotice = { kind: 'error', text: (data && data.message) || 'Snapshot failed.' };
           setStatus('Snapshot failed.');
@@ -1751,13 +2410,17 @@ function renderSnapshotsPanel() {
       current.append(empty);
       return;
     }
+    const latest = snaps[snaps.length - 1];
     for (const snap of snaps) {
-      const item = document.createElement('button');
-      item.type = 'button';
+      const item = document.createElement('div');
       item.className = 'panel-row snapshot-row';
-      const title = document.createElement('span');
+      const title = document.createElement('button');
+      title.type = 'button';
       title.className = 'panel-row-title';
       title.textContent = snap.unreadable ? '(unreadable)' : fmtSnapshotTime(snap.createdAt);
+      title.disabled = Boolean(snap.unreadable);
+      title.title = snap.unreadable ? 'Snapshot file could not be parsed' : `Browse snapshot (${snap.path})`;
+      title.addEventListener('click', () => openSnapshot(snap.path));
       item.append(title);
       const meta = document.createElement('div');
       meta.className = 'panel-empty snapshot-meta';
@@ -1768,9 +2431,27 @@ function renderSnapshotsPanel() {
       if (snap.note) metaText += (metaText ? ' · ' : '') + snap.note;
       meta.textContent = metaText;
       item.append(meta);
-      item.disabled = Boolean(snap.unreadable);
-      item.title = snap.unreadable ? 'Snapshot file could not be parsed' : `Browse snapshot (${snap.path})`;
-      item.addEventListener('click', () => openSnapshot(snap.path));
+      const actions = document.createElement('div');
+      actions.className = 'snapshot-actions';
+      const compareBtn = document.createElement('button');
+      compareBtn.type = 'button';
+      compareBtn.className = 'btn clean small';
+      compareBtn.textContent = 'Compare';
+      compareBtn.disabled = Boolean(snap.unreadable);
+      compareBtn.title = 'Compare this snapshot against the current files';
+      compareBtn.addEventListener('click', (e) => { e.stopPropagation(); openDiffModal(snap.path, 'current'); });
+      actions.append(compareBtn);
+      if (latest && latest.path === snap.path) {
+        const prevBtn = document.createElement('button');
+        prevBtn.type = 'button';
+        prevBtn.className = 'btn clean small';
+        prevBtn.textContent = 'vs prev';
+        prevBtn.disabled = Boolean(snap.unreadable);
+        prevBtn.title = 'Diff this snapshot against the previous one';
+        prevBtn.addEventListener('click', (e) => { e.stopPropagation(); openDiffModal(snap.path, 'previous'); });
+        actions.append(prevBtn);
+      }
+      item.append(actions);
       current.append(item);
     }
   })();
@@ -2650,7 +3331,7 @@ function openOverlay() {
     const list = document.createElement('dl');
     list.className = 'shortcuts-list';
     const rows = [
-      ['Alt + 1 / 2 / 3', 'Corkboard / Editor / Compile'],
+      ['Alt + 1 / 2 / 3 / 4', 'Corkboard / Timeline / Editor / Compile'],
       ['Cmd / Ctrl + S', 'Save the open editor'],
       ['Escape', 'Close picker/prompt — otherwise back to Corkboard'],
       ['?', 'Close this overlay'],
@@ -2680,6 +3361,169 @@ function closeOverlay() {
   if (!state.overlayOpen) return;
   if (overlayEl) overlayEl.hidden = true;
   state.overlayOpen = false;
+}
+
+// ── Snapshot diff modal — per-scene deltas vs current files or a previous snapshot ──
+
+let diffEl = null;
+
+function closeDiffModal() {
+  if (!state.diffOpen) return;
+  if (diffEl) diffEl.hidden = true;
+  state.diffOpen = false;
+}
+
+function fmtDelta(n) {
+  if (n === 0) return '±0';
+  return n > 0 ? `+${fmtWords(n)}` : `−${fmtWords(-n)}`;
+}
+
+function signedDeltaCell(delta) {
+  const span = document.createElement('span');
+  span.className = 'diff-delta';
+  if (delta === 0) span.classList.add('delta-flat');
+  else if (delta > 0) span.classList.add('delta-grew');
+  else span.classList.add('delta-shrunk');
+  span.textContent = fmtDelta(delta);
+  return span;
+}
+
+function renderDiffResult(body, data) {
+  const snap = data.snapshot || {};
+  const baselineLabel = data.baseline?.label === 'previous' ? 'previous' : 'current';
+  const baselineTitle = baselineLabel === 'previous' ? 'Previous' : 'Now';
+  body.innerHTML = '';
+
+  const metaLine = document.createElement('p');
+  metaLine.className = 'diff-meta';
+  const metaBits = [];
+  if (snap.createdAt) metaBits.push(fmtSnapshotTime(snap.createdAt));
+  metaBits.push(`${fmtWords(snap.words ?? data.total.snapshotWords)} at snapshot`);
+  if (snap.note) metaBits.push(`“${snap.note}”`);
+  if (baselineLabel === 'previous' && data.baseline?.createdAt) metaBits.push(`vs ${fmtSnapshotTime(data.baseline.createdAt)}`);
+  metaLine.textContent = metaBits.join(' · ');
+  body.append(metaLine);
+
+  const table = document.createElement('table');
+  table.className = 'diff-table';
+  const head = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  for (const label of ['Scene', 'Δ', 'Snapshot', baselineTitle, 'Note']) {
+    const th = document.createElement('th');
+    th.textContent = label;
+    headRow.append(th);
+  }
+  head.append(headRow);
+  table.append(head);
+  const tbody = document.createElement('tbody');
+  for (const rowData of data.scenes) {
+    const row = document.createElement('tr');
+    if (rowData.status === 'missing') row.classList.add('diff-missing');
+    const sceneCell = document.createElement('td');
+    sceneCell.className = 'diff-scene';
+    sceneCell.textContent = rowData.title;
+    row.append(sceneCell);
+    const deltaCell = document.createElement('td');
+    deltaCell.className = 'diff-delta-cell';
+    if (rowData.delta === null) deltaCell.textContent = '—';
+    else deltaCell.append(signedDeltaCell(rowData.delta));
+    row.append(deltaCell);
+    const snapCell = document.createElement('td');
+    snapCell.className = 'num';
+    snapCell.textContent = rowData.snapshotWords > 0 ? fmtWords(rowData.snapshotWords) : '—';
+    row.append(snapCell);
+    const curCell = document.createElement('td');
+    curCell.className = 'num';
+    curCell.textContent = rowData.currentWords == null ? '—' : fmtWords(rowData.currentWords);
+    row.append(curCell);
+    const noteCell = document.createElement('td');
+    noteCell.className = 'diff-note';
+    noteCell.textContent = rowData.status === 'missing'
+      ? (baselineLabel === 'current' ? 'missing' : 'not in snapshot')
+      : rowData.status === 'added'
+        ? 'added'
+        : rowData.status === 'unchanged'
+          ? 'unchanged'
+          : (rowData.delta > 0 ? `+${fmtWords(rowData.delta)}` : `−${fmtWords(-rowData.delta)}`);
+    row.append(noteCell);
+    tbody.append(row);
+  }
+  table.append(tbody);
+  body.append(table);
+
+  const totalRow = document.createElement('tr');
+  totalRow.className = 'diff-total-row';
+  const totalCell = document.createElement('td');
+  totalCell.colSpan = 5;
+  totalCell.textContent = data.missing > 0
+    ? `Whole book · ${fmtWords(data.total.currentWords)} ${baselineLabel === 'current' ? 'now' : 'at previous'} vs ${fmtWords(data.total.snapshotWords)} at snapshot (${fmtDelta(data.total.delta)}) — ${data.missing} scene${data.missing === 1 ? '' : 's'} missing`
+    : `Whole book · ${fmtWords(data.total.currentWords)} ${baselineLabel === 'current' ? 'now' : 'at previous'} vs ${fmtWords(data.total.snapshotWords)} at snapshot (${fmtDelta(data.total.delta)})`;
+  totalRow.append(totalCell);
+  table.querySelector('tbody').append(totalRow);
+
+  const noChange = data.scenes.length > 0 && data.scenes.every((s) => s.status === 'unchanged');
+  if (noChange) {
+    const note = document.createElement('p');
+    note.className = 'diff-empty';
+    note.textContent = 'Nothing changed since this snapshot.';
+    body.append(note);
+  }
+}
+
+function openDiffModal(rel, vs = 'current') {
+  closeMenu();
+  closeItemMenu();
+  if (!diffEl) {
+    diffEl = document.createElement('div');
+    diffEl.className = 'diff-overlay';
+    diffEl.setAttribute('role', 'dialog');
+    diffEl.setAttribute('aria-modal', 'true');
+    diffEl.addEventListener('click', (e) => { if (e.target === diffEl) closeDiffModal(); });
+    document.body.append(diffEl);
+  }
+  state.diffOpen = true;
+  diffEl.innerHTML = '';
+  const card = document.createElement('div');
+  card.className = 'diff-card';
+  const titleRow = document.createElement('div');
+  titleRow.className = 'diff-title-row';
+  const title = document.createElement('h2');
+  title.className = 'diff-title';
+  title.textContent = vs === 'previous' ? 'Diff vs previous snapshot' : 'Diff vs current files';
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'btn clean small';
+  closeBtn.textContent = 'Close';
+  closeBtn.addEventListener('click', closeDiffModal);
+  titleRow.append(title, closeBtn);
+  const body = document.createElement('div');
+  body.className = 'diff-body';
+  const loading = document.createElement('p');
+  loading.className = 'diff-loading';
+  loading.textContent = 'Loading diff…';
+  body.append(loading);
+  card.append(titleRow, body);
+  diffEl.append(card);
+  diffEl.hidden = false;
+  requestAnimationFrame(() => closeBtn.focus());
+  (async () => {
+    try {
+      const data = await diffSnapshot(rel, vs);
+      // The user may have closed or re-opened the modal while we were fetching.
+      const currentBody = diffEl.querySelector('.diff-body');
+      if (!currentBody || !state.diffOpen) return;
+      renderDiffResult(currentBody, data);
+    } catch (err) {
+      const currentBody = diffEl.querySelector('.diff-body');
+      if (!currentBody || !state.diffOpen) return;
+      currentBody.innerHTML = '';
+      const errp = document.createElement('p');
+      errp.className = 'diff-error';
+      errp.setAttribute('role', 'alert');
+      errp.textContent = err.message || 'Could not load the diff.';
+      currentBody.append(errp);
+    }
+  })();
 }
 
 // ── beforeunload: guard unsaved editor text against accidental refresh/tab close ──
@@ -2727,6 +3571,18 @@ function resolveWikiLinkName(name) {
 const PROJECT_STORAGE_KEY = 'story-studio.project';
 const RECENT_KEY = 'story-studio.recents';
 const RECENT_MAX = 5;
+// Preset targets are provisional values, owner-confirmed at sign-off — the
+// preset only sets the manifest wordTarget; it never invents prose or scenes.
+const PRESETS = [
+  { name: 'Novel', wordTarget: 80000 },
+  { name: 'Short story', wordTarget: 12000 },
+  { name: 'Series', wordTarget: 120000 },
+];
+const ONBOARDING_KEY = 'story-studio.onboarding-dismissed';
+
+function onboardingDismissed() {
+  try { return localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { return true; }
+}
 
 function loadRecents() {
   try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch { return []; }
@@ -2852,6 +3708,42 @@ function renderProjectsView() {
     input.addEventListener('input', (e) => { state.createForm.title = e.target.value; });
     field.append(label, input);
     form.appendChild(field);
+
+    // Preset picker — just sets the manifest wordTarget; no prose, scenes,
+    // or synopsis is written.
+    const presetField = document.createElement('div');
+    presetField.className = 'field';
+    const presetLabel = document.createElement('span');
+    presetLabel.textContent = 'Preset';
+    presetLabel.style.display = 'block';
+    presetLabel.style.fontSize = '12px';
+    presetLabel.style.color = 'var(--muted)';
+    presetLabel.style.marginBottom = '5px';
+    const select = document.createElement('select');
+    select.name = 'preset';
+    select.setAttribute('aria-label', 'Preset');
+    const blank = document.createElement('option');
+    blank.value = '';
+    blank.textContent = 'Blank — no word target';
+    select.appendChild(blank);
+    for (const preset of PRESETS) {
+      const opt = document.createElement('option');
+      opt.value = preset.name;
+      opt.textContent = `${preset.name} — ~${preset.wordTarget.toLocaleString()} words`;
+      select.appendChild(opt);
+    }
+    select.value = state.createForm.preset || '';
+    select.addEventListener('change', (e) => { state.createForm.preset = e.target.value; renderProjectsView(); });
+    presetField.append(presetLabel, select);
+    form.appendChild(presetField);
+    const chosen = PRESETS.find((p) => p.name === state.createForm.preset) ?? null;
+    if (chosen) {
+      const hint = document.createElement('p');
+      hint.className = 'preset-hint';
+      hint.textContent = `Target ≈ ${chosen.wordTarget.toLocaleString()} words — only a manifest key; no prose, scenes, or synopsis are written.`;
+      form.appendChild(hint);
+    }
+
     if (state.createForm.error) {
       const err = document.createElement('div');
       err.className = 'picker-error';
@@ -2873,6 +3765,30 @@ function renderProjectsView() {
     actions.appendChild(cancel);
     form.appendChild(actions);
     create.appendChild(form);
+
+    if (!onboardingDismissed()) {
+      const note = document.createElement('div');
+      note.className = 'onboarding-note';
+      const noteTitle = document.createElement('strong');
+      noteTitle.textContent = 'First steps';
+      const steps = document.createElement('ol');
+      for (const step of [
+        'Name it — the title above.',
+        'Pick a preset — Novel / Short story / Series just sets a word target.',
+        'Write — open the project and start your first scene.',
+      ]) {
+        const li = document.createElement('li');
+        li.textContent = step;
+        steps.appendChild(li);
+      }
+      const dismiss = document.createElement('button');
+      dismiss.type = 'button';
+      dismiss.className = 'onboarding-dismiss';
+      dismiss.dataset.action = 'dismiss-onboarding';
+      dismiss.textContent = 'Dismiss';
+      note.append(noteTitle, steps, dismiss);
+      create.appendChild(note);
+    }
   }
   el.appendChild(create);
 
@@ -3029,7 +3945,7 @@ function closeProject() {
   resetProjectState();
   state.pickerDir = null;
   state.pickerProjects = [];
-  state.createForm = { title: '', open: false, error: null, busy: false };
+  state.createForm = { title: '', open: false, error: null, busy: false, preset: '' };
   document.title = 'Story Studio';
   showView('projects');
 }
@@ -3043,10 +3959,11 @@ async function createProjectFromPicker() {
   }
   state.createForm.busy = true;
   renderProjectsView();
-  const r = await createProject(title, state.pickerDir);
+  const chosen = PRESETS.find((p) => p.name === state.createForm.preset) ?? null;
+  const r = await createProject(title, state.pickerDir, chosen ? { name: chosen.name, wordTarget: chosen.wordTarget } : null);
   state.createForm.busy = false;
   if (r.ok) {
-    state.createForm = { title: '', open: false, error: null, busy: false };
+    state.createForm = { title: '', open: false, error: null, busy: false, preset: '' };
     await openProjectByPath(r.dir);
     return;
   }
@@ -3070,6 +3987,11 @@ function wirePickerEvents() {
     if (action === 'open') { openProjectByPath(target.dataset.path); return; }
     if (action === 'new-project') { state.createForm.open = true; state.createForm.error = null; renderProjectsView(); return; }
     if (action === 'cancel-create') { state.createForm.open = false; state.createForm.error = null; renderProjectsView(); return; }
+    if (action === 'dismiss-onboarding') {
+      try { localStorage.setItem(ONBOARDING_KEY, '1'); } catch { /* storage unavailable — the note stays */ }
+      renderProjectsView();
+      return;
+    }
   });
   el.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -3100,15 +4022,23 @@ document.querySelectorAll('[data-view]').forEach((btn) => {
 document.addEventListener('click', async (e) => {
   const link = e.target.closest('a.wikilink');
   if (!link) return;
+  // Reading mode is display-only — wikilinks never navigate there.
+  if (state.compileMode === 'reading' && link.closest('#view-compile')) { e.preventDefault(); return; }
   e.preventDefault();
   const target = resolveWikiLinkName(link.dataset.link);
   if (target) openNote(target);
   else setStatus(`No note matches [[${link.dataset.link}]].`);
 });
 
+document.addEventListener('click', (e) => {
+  if (!state.growthOpen) return;
+  const zone = document.querySelector('.growth-zone');
+  if (zone && !zone.contains(e.target)) closeGrowthPopover();
+});
+
 document.addEventListener('keydown', (e) => {
-  // Alt+1/2/3 switch views; Escape returns to the corkboard; ? opens the
-  // shortcuts overlay; Cmd/Ctrl+S saves. Guard rules:
+  // Alt+1/2/3/4 switch views (corkboard / timeline / editor / compile); Escape returns to
+  // the corkboard; ? opens the shortcuts overlay; Cmd/Ctrl+S saves. Guard rules:
   // - INPUT/TEXTAREA/SELECT own their keys (fields: Escape/`?` must not
   //   fire, and save must not fire from a field); .cm-content is editable
   //   for those too — but the editor is the one surface where save must work.
@@ -3118,6 +4048,16 @@ document.addEventListener('keydown', (e) => {
     || (document.activeElement && document.activeElement.closest && document.activeElement.closest('.cm-content'));
   const inFieldOnly = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
   const mod = e.metaKey || e.ctrlKey;
+
+  if (state.diffOpen) {
+    if (e.key === 'Escape') { closeDiffModal(); e.preventDefault(); }
+    return;
+  }
+
+  if (state.growthOpen) {
+    if (e.key === 'Escape') { closeGrowthPopover({ restoreFocus: true }); e.preventDefault(); }
+    return;
+  }
 
   if (state.overlayOpen) {
     if (e.key === 'Escape' || e.key === '?') { closeOverlay(); e.preventDefault(); }
@@ -3133,11 +4073,13 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  // Alt+1/2/3 switch views; Escape returns to the corkboard.
+  // Alt+1/2/3/4 switch views (corkboard / timeline / editor / compile — the
+  // topbar tab order); Escape returns to the corkboard.
   if (e.altKey && !e.ctrlKey && !e.metaKey) {
     if (e.key === '1') { goToView('corkboard'); return; }
-    if (e.key === '2') { goToView('editor'); return; }
-    else if (e.key === '3') { goToView('compile'); return; }
+    if (e.key === '2') { goToView('timeline'); return; }
+    else if (e.key === '3') { goToView('editor'); return; }
+    else if (e.key === '4') { goToView('compile'); return; }
   }
 
   // ? opens the shortcuts overlay (not while typing in a field/editor).
@@ -3160,8 +4102,12 @@ async function boot() {
   state.dictionary = loadDictionary();
   showBuildChip().catch(() => { /* non-fatal */ });
   document.getElementById('import-dictionary')?.addEventListener('click', importFromVault);
+  wirePanelTabs();
+  setPanelTab(state.panelTab);
   wirePickerEvents();
   document.getElementById('close-project')?.addEventListener('click', closeProject);
+  const growthPill = document.getElementById('growth-pill');
+  growthPill?.addEventListener('click', () => { state.growthOpen ? closeGrowthPopover() : openGrowthPopover(); });
   renderDictionary(); // dictionary rail does not depend on the project model
 
   const hashRoute = parseHash();
@@ -3202,6 +4148,7 @@ async function boot() {
     renderWordTarget();
     renderDailyGoal();
     renderSnapshotsPanel();
+    renderGrowthPill();
     setStatus('Ready.');
     restoreFromHash();  // reload restores the page: corkboard, editor item, note, compile
   } catch (err) {

@@ -570,6 +570,36 @@ export function compile(project) {
 }
 
 /**
+ * Timeline sidecar — raw file IO. The timeline module owns the format
+ * ({ version, items }) and its validation; this module hides the disk
+ * placement and the at-disk contract (missing file is a fresh start, never
+ * an error). The file lives in a hidden dotdir (`.story-studio/`) so Obsidian
+ * never renders it.
+ */
+export function statTimelineMtime(absPath) {
+  try {
+    return fs.statSync(absPath).mtimeMs;
+  } catch (err) {
+    if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return null;
+    throw err;
+  }
+}
+
+export function readTimelineRaw(absPath) {
+  try {
+    return fs.readFileSync(absPath, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return null;
+    throw err;
+  }
+}
+
+export function writeTimelineFile(absPath, newContent, expectedMtimeMs) {
+  fs.mkdirSync(path.dirname(absPath), { recursive: true });
+  return writeTextAtomic(absPath, newContent, expectedMtimeMs);
+}
+
+/**
  * ── Generic file primitives ─────────────────────────────────────────────
  * The single place that translates between vault.js callers and raw fs.
  * project.js, snapshots.js, and index.js call these instead of importing

@@ -1,0 +1,13 @@
+{
+  "description": "Dictionary paste fixture — one scene with pre-existing body text; dictionary entries seeded via localStorage in QA (story-studio.dictionary).",
+  "files": [
+    {
+      "path": "Winter's Fire Manuscript.md",
+      "content": "---\nlongform:\n  title: Winter's Fire\n  sceneFolder: Beats\n  scenes:\n    - Paste Scene\n---\n"
+    },
+    {
+      "path": "Beats/Paste Scene.md",
+      "content": "---\ncharacters: []\n---\n\nThe morning was quiet.\n"
+    }
+  ]
+}

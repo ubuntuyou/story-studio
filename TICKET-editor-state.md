@@ -1,6 +1,6 @@
 # TICKET: Editor and project state consistency
 
-Status: approved 2026-12-16 by the owner. Not built. Builder: Inkling (Pi); rsh reviews the build afterward.
+Status: **done** — built, verified, merged to main as b5578c9 (2026-12-16); owner signed off 2026-12-18 (`GATE_editor-state.md` all boxes checked).
 Companion gate: `GATE_editor-state.md`.
 Source: repo review 2026-12-16 (`archive/reviews/review-2026-12-16.md`). Codes use the letter **H** shared with
 `TICKET-frontmatter-integrity.md` (defines H) and `TICKET-path-render-safety.md`.

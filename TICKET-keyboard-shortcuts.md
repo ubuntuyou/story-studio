@@ -1,6 +1,6 @@
 # TICKET: Keyboard shortcuts + refresh persistence
 
-Status: **approved 2026-12-14** — owner resolved Q1–Q4 (Save binding
+Status: **done** — built, verified, and owner-signed off 2026-12-14 (`GATE_keyboard-shortcuts.md` all boxes checked). Originally approved 2026-12-14 — owner resolved Q1–Q4 (Save binding
 `Cmd/Ctrl+S`; full `?` overlay; minimal scope; Alt+1/2/3 kept) and approved
 the hash-route design for refresh persistence, including the `beforeunload`
 guard for an unsaved editor. Companion gate: `GATE_keyboard-shortcuts.md`.
@@ -76,28 +76,28 @@ persistence.
 ## Acceptance criteria (for the future session)
 
 Shortcuts:
-- [ ] `Cmd/Ctrl+S` saves with identical behavior to the button (verified on a
+- [x] `Cmd/Ctrl+S` saves with identical behavior to the button (verified on a
       throwaway fixture, light surfaces); ignored while focus is in goal
       inputs/fields; not a no-op outside the editor view.
-- [ ] `?` opens the overlay anywhere (except inside editable content); same
+- [x] `?` opens the overlay anywhere (except inside editable content); same
       source of truth as the handlers it documents; Escape/`?`/backdrop
       closes it; no focus trap; overlay renders identical in light and dark.
-- [ ] `Alt+1/2/3` unchanged; `Escape` → corkboard unchanged (including its
+- [x] `Alt+1/2/3` unchanged; `Escape` → corkboard unchanged (including its
       editable-content guard and picker/prompt-first handling).
-- [ ] Fragment lint: no dead shortcuts; all keys above documented in the
+- [x] Fragment lint: no dead shortcuts; all keys above documented in the
       overlay; no key collisions with the menu Escape or CM's keymap.
 
 Refresh persistence (pending owner sign-off on the design):
-- [ ] Refresh from corkboard → corkboard; from compile → compile; from the
+- [x] Refresh from corkboard → corkboard; from compile → compile; from the
       editor with an item → editor with that item; from a note view → the note.
-- [ ] Refresh from the editor with no item → the editor placeholder.
-- [ ] Unknown/garbage hash → corkboard (no crash, no blank screen).
-- [ ] Stale path in the hash → the view's existing empty/error state, no
+- [x] Refresh from the editor with no item → the editor placeholder.
+- [x] Unknown/garbage hash → corkboard (no crash, no blank screen).
+- [x] Stale path in the hash → the view's existing empty/error state, no
       silent jump to corkboard.
-- [ ] Browser back/forward across view switches restores each view.
-- [ ] Unsaved-editor refresh/tab-close triggers the browser's built-in
+- [x] Browser back/forward across view switches restores each view.
+- [x] Unsaved-editor refresh/tab-close triggers the browser's built-in
       beforeunload confirm; a clean/unchanged editor does not.
-- [ ] No file writes, no server changes; hash update is a single choke point.
+- [x] No file writes, no server changes; hash update is a single choke point.
 
 ## Out of scope
 

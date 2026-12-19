@@ -46,6 +46,9 @@ npm run check   # npm test + node --check web/markdown.js
 
 - Load and follow the `browser-qa` skill before any playwright work. Describe
   the tool with `mcp describe <tool_name>` before the first call of a session.
+- On any schema error ('required property' / 'additional properties'), stop,
+  `mcp describe` the exact tool, then retry with exactly its documented
+  parameters. Never retry with the same payload.
 - `take_screenshot` requires `scale`; `console_messages` requires `level`;
   `wait_for` takes `time`.
 - Snapshot before every ref-based click; re-snapshot after any DOM change
@@ -74,7 +77,9 @@ npm run check   # npm test + node --check web/markdown.js
 
 Do not re-read large files (`HANDOFF.md`, `ARCHITECTURE.md`, specs, tests)
 after a compaction or when context is pressured — the harness injects the
-handoff; read targeted sections instead.
+handoff; read targeted sections instead. File reads go through the `read` tool
+(or targeted `sed`/`grep`), not dozens of one-liner bash calls; a grep with no
+match is a valid answer (`|| true`), not a failure.
 
 ## v0.2 rail editing
 
@@ -181,6 +186,26 @@ handoff; read targeted sections instead.
 - Obsidian CLI and Remotely Save sync are owner-run (`obsidian command id=remotely-save:start-sync`)
   after a batch of writes — they need Obsidian running. Do not trigger them
   from the app.
+
+## v0.11 word growth — topbar pill + popover (2026-12-18)
+
+- Topbar right cell: **growth pill** (`6,967 / 80k` style — full figures in the title attribute) + **popover** ("Progress"). Hidden in picker mode; popover closes on outside-click/Escape; the popover re-fetches snapshots every open/refresh — no client cache.
+- **Chart data is client-derived** from `GET /api/project` + `GET /api/snapshots` (Option A, zero server changes) — pure module `web/growth.js` (`deriveGrowth`). Snapshot points sort by createdAt ascending; unreadable/invalid points skipped and counted, never plotted; current total appended as the highlighted right-most point; dashed target line only when a target is set; fill bar only with a target; empty state is honest.
+- Unit tests: test/growth.test.js (7). QA fixture: scripts/fixtures/word-growth.json (real scenes + `wordTarget: 80000`). Screenshot evidence: docs/evidence/word-growth-{light,dark}.png.
+
+## v0.10 right panel — Metrics | Characters tabs + continuity index (2026-12-18)
+
+- Right panel split into two tabs: **Metrics** (Total Words, Scene count, Daily Goal, Snapshots)
+  and **Characters** (characters-in-scene + global continuity index). Tabs are pure visibility —
+  both panels render live from the same `renderPanel()`/`renderWordTarget()`/`renderDailyGoal()`/
+  `renderSnapshotsPanel()` call sites; switching never touches project state. Default tab: Metrics.
+- The **continuity index** is client-derived from `GET /api/project` (`web/continuity.js`, pure —
+  zero server changes): one row per existing character note, `N / M scenes`, scene chips that open
+  the scene via `openItem()` (same as binder rows), missing-scene chips carry a title hint only,
+  zero-scene characters render honestly with "Not listed in any scene" and never drop.
+- Matching is by character note path; missing entries never claim a note; same scene never counts
+  twice. No text scanning — only frontmatter `characters:` lists.
+- Unit tests: test/continuity.test.js. QA fixture: scripts/fixtures/continuity.json.
 
 ## Keeping docs alive
 

@@ -160,6 +160,39 @@ test('createProject: default location used when none given', () => {
   assert.equal(r.dir, path.join(fs.realpathSync(parent), 'Default Place'));
 });
 
+// ---- createProject with a preset (unit) ----
+
+test('createProject: preset writes wordTarget only — default path unchanged', () => {
+  const parentA = tempParent();
+  const parentB = tempParent();
+  const plain = createProject({ title: 'Same Project', location: parentA });
+  const withPreset = createProject({ title: 'Same Project', location: parentB, preset: { name: 'Novel', wordTarget: 80000 } });
+  assert.equal(plain.ok, true);
+  assert.equal(withPreset.ok, true);
+  const plainManifest = fs.readFileSync(path.join(parentA, 'Same Project', 'Same Project Manuscript.md'), 'utf8');
+  const presetManifest = fs.readFileSync(path.join(parentB, 'Same Project', 'Same Project Manuscript.md'), 'utf8');
+  assert.ok(!plainManifest.includes('wordTarget'), 'default scaffold has no wordTarget line');
+  assert.ok(presetManifest.includes('  wordTarget: 80000\n'), 'preset writes the wordTarget line');
+  // byte-identical apart from the wordTarget line itself
+  const plainLines = plainManifest.split('\n');
+  const presetLines = presetManifest.split('\n');
+  assert.equal(presetLines.length, plainLines.length + 1);
+  const presetWithoutTarget = presetLines.filter((l) => l !== '  wordTarget: 80000');
+  assert.deepEqual(presetWithoutTarget, plainLines);
+  assert.equal(parseLongformTitle(presetManifest), 'Same Project');
+});
+
+test('createProject: invalid preset refused before the folder is created', () => {
+  const parent = tempParent();
+  assert.equal(createProject({ title: 'Bad Preset', location: parent, preset: { name: '', wordTarget: 80000 } }).reason, 'invalid-preset');
+  assert.equal(createProject({ title: 'Bad Preset', location: parent, preset: { name: 'Novel', wordTarget: 0 } }).reason, 'invalid-preset');
+  assert.equal(createProject({ title: 'Bad Preset', location: parent, preset: { name: 'Novel', wordTarget: '80000' } }).reason, 'invalid-preset');
+  assert.equal(createProject({ title: 'Bad Preset', location: parent, preset: { name: 'Novel', wordTarget: 1_000_001 } }).reason, 'invalid-preset');
+  assert.equal(createProject({ title: 'Bad Preset', location: parent, preset: { name: 'Novel' } }).reason, 'invalid-preset');
+  assert.equal(createProject({ title: 'Bad Preset', location: parent, preset: 'Novel' }).reason, 'invalid-preset');
+  assert.ok(!fs.existsSync(path.join(parent, 'Bad Preset')), 'refused create leaves no folder');
+});
+
 // ---- browseDir (unit) ----
 
 test('browseDir: lists immediate child dirs only, sorted, hidden skipped', () => {
@@ -217,6 +250,32 @@ test('API: create + open round trip; collision refused', async (t) => {
       body: JSON.stringify({ title: 'New Novel', location: loc }),
     });
     assert.equal(collision.status, 409);
+  });
+});
+
+test('API: create with a preset writes wordTarget; invalid preset refused', async (t) => {
+  await withServer(t, async ({ base, loc }) => {
+    const createRes = await fetch(`${base}/api/projects`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'Preset Novel', location: loc, preset: { name: 'Novel', wordTarget: 80000 } }),
+    });
+    assert.equal(createRes.status, 201);
+    const created = await createRes.json();
+    assert.equal(created.ok, true);
+    const manifest = fs.readFileSync(path.join(created.dir, 'Preset Novel Manuscript.md'), 'utf8');
+    assert.match(manifest, /^  wordTarget: 80000$/m);
+    const openRes = await fetch(`${base}/api/projects/open?path=${encodeURIComponent(created.dir)}`);
+    assert.equal(openRes.status, 200);
+
+    const bad = await fetch(`${base}/api/projects`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'Bad Preset Novel', location: loc, preset: { name: 'Novel', wordTarget: 0 } }),
+    });
+    assert.equal(bad.status, 400);
+    const badBody = await bad.json();
+    assert.equal(badBody.reason, 'invalid-preset');
   });
 });
 

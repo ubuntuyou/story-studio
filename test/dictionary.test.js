@@ -5,6 +5,7 @@ import {
   normalizeEntry,
   createDictionary,
   matchAt,
+  correctPastedText,
   seedEntries,
 } from '../web/dictionary.js';
 
@@ -155,6 +156,60 @@ test('matchAt: returns null for empty line or caret 0', () => {
   assert.equal(matchAt(idx, '', 0), null);
   assert.equal(Number.isNaN(matchAt(idx, 'aine', 0)), false);
   assert.equal(Boolean(matchAt(idx, '', 'nope') === null), true);
+});
+
+// ── correctPastedText ───────────────────────────────────────────────────
+
+const pasteDict = () => dictionary([
+  { typed: 'aine', spelling: 'Áine' },
+  { typed: 'tir na nog', spelling: 'Tír na nÓg' },
+  { typed: 'o faolain', spelling: 'Ó Faoláin' },
+]);
+
+test('correctPastedText: bare trigger word corrects', () => {
+  assert.equal(correctPastedText(pasteDict(), 'aine'), 'Áine');
+  assert.equal(correctPastedText(pasteDict(), 'AINE'), 'Áine');
+});
+
+test('correctPastedText: multiple trigger words correct independently', () => {
+  assert.equal(correctPastedText(pasteDict(), 'aine and o faolain'), 'Áine and Ó Faoláin');
+  assert.equal(correctPastedText(pasteDict(), 'aine aine'), 'Áine Áine');
+});
+
+test('correctPastedText: multi-word trigger corrects as one unit', () => {
+  assert.equal(correctPastedText(pasteDict(), 'tir na nog'), 'Tír na nÓg');
+  assert.equal(correctPastedText(pasteDict(), 'the one she trusts is aine, in tir na nog'),
+    'the one she trusts is Áine, in Tír na nÓg');
+});
+
+test('correctPastedText: punctuation preserved byte-for-byte', () => {
+  assert.equal(correctPastedText(pasteDict(), "aine's"), "Áine's");
+  assert.equal(correctPastedText(pasteDict(), 'aine...'), 'Áine...');
+  assert.equal(correctPastedText(pasteDict(), '(aine)'), '(Áine)');
+  assert.equal(correctPastedText(pasteDict(), 'aine, aine!'), 'Áine, Áine!');
+});
+
+test('correctPastedText: mid-token text is not corrected', () => {
+  assert.equal(correctPastedText(pasteDict(), 'ainex'), 'ainex');
+  assert.equal(correctPastedText(pasteDict(), 'xaine'), 'xaine');
+  assert.equal(correctPastedText(pasteDict(), 'aineaine'), 'aineaine');
+  assert.equal(correctPastedText(pasteDict(), 'the ainex stayed'), 'the ainex stayed');
+});
+
+test('correctPastedText: already-correct text is unchanged', () => {
+  assert.equal(correctPastedText(pasteDict(), 'Áine'), 'Áine');
+  assert.equal(correctPastedText(pasteDict(), 'Áine Ó Faoláin'), 'Áine Ó Faoláin');
+});
+
+test('correctPastedText: no match returns input unchanged', () => {
+  assert.equal(correctPastedText(pasteDict(), 'plain prose, nothing to see'), 'plain prose, nothing to see');
+  assert.equal(correctPastedText(pasteDict(), ''), '');
+  assert.equal(correctPastedText([], 'aine'), 'aine');
+});
+
+test('correctPastedText: trailing whitespace does not block or duplicate', () => {
+  assert.equal(correctPastedText(pasteDict(), 'aine '), 'Áine ');
+  assert.equal(correctPastedText(pasteDict(), ' aine'), ' Áine');
 });
 
 // ── seedEntries ─────────────────────────────────────────────────────────

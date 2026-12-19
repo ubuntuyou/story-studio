@@ -1,0 +1,17 @@
+{
+  "description": "prose-lint fixture \u2014 replaces the copied manifest with 2 known scenes + 1 missing scene (throwaway copy under /tmp). Known scene-1 numbers: 6 sentences; adverbs softly/quickly/gently/slowly (4); really x2 + just x1 + even x1 (4); 1 passive (was sent); quiet x2, really x2 as the top overused words.",
+  "files": [
+    {
+      "path": "Winter's Fire Manuscript.md",
+      "content": "---\nlongform:\n  title: Winter's Fire\n  sceneFolder: Beats\n  scenes:\n    - First Report Scene\n    - Second Report Scene\n    - Missing Report Scene\n---\n"
+    },
+    {
+      "path": "Beats/First Report Scene.md",
+      "content": "---\ntags: [Beats]\n---\n\nThe rain was falling softly on the quiet street. It was warm, and she really felt like staying.\n\nHe had been waiting for a long time, really hoping that she would come. There were just so many things to look at, and even the light seemed different.\n\nQuickly, gently, slowly \u2014 she moved through the quiet room. The letter was sent.\n"
+    },
+    {
+      "path": "Beats/Second Report Scene.md",
+      "content": "---\ntags: [Beats]\n---\n\nOne quiet sentence here. She wrote it down slowly and left. It was heavy, always heavy, like never cradled.\n"
+    }
+  ]
+}

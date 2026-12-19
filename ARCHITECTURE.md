@@ -15,6 +15,22 @@ No new file may import `fs` — move the work behind `vault.js`/`projects.js` in
 drop the import are removed). `index.js` passes project paths from the `X-Project-Path` header and
 does no filesystem work beyond the static asset read.
 
+`server/timeline.js` is the new timeline logic module: validation, normalization, serialization,
+`seedTimeline(scenes)` (manifest-ordered scenes, x = 300 + i*340, alternating sides, in memory only),
+and whole-file `getTimeline` / `putTimeline` with the exact-mtime stale guard. It is logic-only — no imports
+of `fs`, no direct file I/O: all sidecar files live behind `vault.js` (`statTimelineMtime`, `readTimelineRaw`,
+`writeTimelineFile`). Sidecar path is `.story-studio/timeline.json` inside the project folder (dotdir, like
+`.snapshots/`).
+
+`server/lint.js` is the prose-report logic module: `lintScene(body)` / `lintBook(scenes)` —
+sentence split, word counting, top-15 stopword-filtered words (min 4 chars), adverb `-ly` hits
+(excluding the really/very/just/even set), passive markers (`was/were/been` + participle-like
+follow-word) and really/very/just/even hits — pure text heuristics with no fs, mirroring
+`timeline.js`'s logic-only discipline. Book-level figures are sums plus weighted `words/sentences`.
+Missing scenes contribute zeros and are marked, never invented. One contract caller: the route,
+`GET /api/report` — bodies are read fresh per request (`buildProjectWithBodies`), no cache.
+Heuristics, stopword list and failure modes: `DISCOVERY_lint.md`.
+
 `server/vault.js` keeps the file-op rules:
 
 - split frontmatter from body, join them back **byte-identically**
@@ -109,6 +125,7 @@ JSON API:
 - `GET /api/note?path=<rel>` — frontmatter, body, mtime, word count
 - `PUT /api/note` — atomic save; 409 on stale mtime
 - `GET /api/manuscript` — compiled manuscript string
+- `GET /api/report` — per-scene and book-level prose-lint stats (`ok: true`, `scenes` with zeros + `missing` flags for absent files, `book` with sums); bodies re-read per request
 - `POST /api/item` — `{ kind, title? }` → 200 / 409 conflict / 400
   invalid-title or bad-kind / 500
 - `DELETE /api/item?path=<rel>` with `{ expectedMtimeMs? }` — 200 (including
@@ -120,6 +137,9 @@ JSON API:
 - `PUT /api/project/word-target` with `{ target, expectedMtimeMs }` — 200
   (`{ ok, changed, wordTarget }`) / 409 stale-mtime / 400 bad-target,
   expected-mtime-required, bad-request
+- `GET /api/timeline` and `PUT /api/timeline` with `{ items, expectedMtimeMs }` — 200
+  (`{ ok, changed, items, mtimeMs }`) / 409 stale-mtime / 400 bad-items,
+  bad-request
 
 It is the only module that parses HTTP. It never touches the filesystem
 directly; it calls `project.js` and `vault.js`. Every project route resolves
@@ -176,7 +196,7 @@ from the live editor value after the save resolves.
   opens the editor for any section (kind-aware: scenes get Synopsis + Status
   fields; plot/characters get body only), inline add prompts (no modals),
   per-section right-click remove menu (one item, exact-consequence
-  confirmation), view switching (Alt+1/2/3, Escape — ignored in editable content),
+  confirmation), view switching (Alt+1/2/3/4 — corkboard / timeline / editor / compile, matching the tab order; Escape — ignored in editable content),
   and the shortcuts overlay (`?`, closes on Escape/`?`/backdrop click, ignored in editable content incl. the editor - display-only, no arrow-key nav).
   Keyboard shortcuts also write the URL hash (see below).
   View switching always goes through `showView()` — that's also the single
@@ -188,12 +208,29 @@ from the live editor value after the save resolves.
 - `web/api.js` — fetch client: every project-scoped call carries the open
   project's absolute path in `X-Project-Path`; new `getConfig` / `openProject` /
   `browseDirectories` / `createProject` RPCs; `setProjectPath()` sets the header.
+- `web/app.js` — compile view: appends a freshly fetched Report section (`getReport()` -> `GET /api/report`; never cached client-side; re-renders on view switch and project refresh). Zeros render as zeros; missing scenes show zeros + a `(missing)` marker; book-level stats plus the top-15 overused words and a per-scene table; hidden in print.
 - `web/app.js` — picker view is the entry state (`#/projects`): recent projects
   (localStorage last-known, capped), immediate-directory navigator (children with
   project/not-a-project badges + Open), inline create form (title + current-dir
   location); hash routing and binder/panel/corkboard are inert until a project is
   open. Stored project in localStorage restores on boot; closing drops it back to
   the picker. `beforeunload` still guards unsaved editor edits.
+- `web/timeline.js` — the canvas module (pan via click-hold drag, wheel zoom anchored to the cursor,
+  right-click add scene/note, double-click side flip, drag with same-side no-overlap clamp, click-to-open /
+  edit note, remove with scene-file-untouched confirm, missing-scene dim + non-editor). The `Add scene…`
+  prompt first lists scenes already in the project (`ctx.existingSceneTitles`) that are not on the line —
+  picking one re-adds it without creating a file (ids match the manifest-creating path). Pure DOM + pointer state;
+  no i/o, no fs imports. The ctx object injects project data (missing set, scenePathFor) and the commit
+  callback (`onCommit(items)` → `putTimeline` in app.js).
+- `web/index.html` — added `Timeline` tab (`#/timeline`) to the `.views` nav and `<meta>`-less
+  `<section id="view-timeline">` view.
+- `web/app.js` — owns `state.timelineItems` (null = unloaded; provisional seed on mount),
+  `state.timelineMtimeMs`, `state.timelineZoom` (1), `state.timelinePan` ({x:0,y:0}); resets them
+  via `resetProjectState()` on open/close; renders the canvas through `mountTimelineView()` with a
+  stale-mount guard (`timelineMountId`); commits via `timelineCommit()` (awaits the mount-time
+  `getTimeline` before PUT so a provisional seed is never persisted over disk); writes via
+  `timelineAddScene()` which reuses `createItem('scene', title)` (manifest-append-first).
+- `web/api.js` — `getTimeline()` → `{ items, mtimeMs }`; `putTimeline(items, expectedMtimeMs)` → `{ ok, changed, items, mtimeMs, reason? }`.
 - `web/editor.js` — CodeMirror 6 setup, manuscript typography, live word
   count. Bundled by esbuild → `web/bundle.js` (gitignored; rebuild on change).
 - `web/markdown.js` — small dependency-free Markdown renderer (headings,
@@ -378,6 +415,82 @@ Design decisions (owner-approved 2026-12-13):
 - **Frontend**: `renderPanel()` renders the shell + per-section content,
   called from the same places `renderCorkboard()` is called (refreshProject,
   view switch, item open). Empty states are honest; rows are focusable.
+
+### v0.11 — Word-growth topbar pill + popover (2026-12-18)
+
+The topbar right cell now carries a **growth pill** (current total / compact target, title-attribute full
+figures) that opens a **popover** — "Progress" — anchored under the pill (outside-click and Escape close
+with focus return to the pill). The pill/popover are project-scoped: hidden in picker mode, pop on every
+`refreshProject()` (and on snapshot create), never cached client-side — every popover open re-fetches
+`GET /api/snapshots`.
+
+The **word-growth chart** is derived client-side from `GET /api/project` ({ totalWords, wordTarget }) and
+`GET /api/snapshots` ({ createdAt, words }) — Option A, zero server changes. `web/growth.js` owns the pure
+derivation (`deriveGrowth(project, snapshots)` → { total, target, hasTarget, fillPct (clamped 0..1, null
+without target), points (createdAt ascending, unreadable/invalid ones skipped and counted), skipped,
+hasSnapshots }). No calendar bucketing — points plot by createdAt, never a per-day series. The popover
+renders: headline ("N of M words" — or the bare total without a target), fill bar (only when a target is
+set), an SVG strip chart (points left→right + the current point appended as the highlighted right-most
+dot; dashed target line when set; flat line honesty over fake curves), first/now axis labels, an
+"unreadable" count when snapshots are skipped, and a footnote that Studio-external writes are invisible.
+Empty state: "No snapshot yet" — never an invented line. Target unset → no fill bar, no target line.
+
+### v0.12 — Reading path in the compile view (2026-12-18)
+
+The compile view gains a session-scoped mode (`state.compileMode`, default `'compilation'`):
+`Compilation | Reading` segmented toggle in the export bar. Reading renders the compiled manuscript
+as display-only prose with a visible-on-screen scene break (`break-before: page` + border top), a
+per-scene header (title + word count), and a per-scene beat strip of timeline notes — never editor
+chrome, no export buttons, no report. No topbar/Alt+5/overlay changes; the toggle returns the
+Compilation view unchanged.
+
+- `web/reading.js` (new, pure — no DOM, no fetch): `splitManuscriptByScenes(markdown, scenes)` —
+  aligns chapter bodies to manifest scenes; consumes a `## heading` line only when it matches a
+  not-yet-consumed scene title (case-insensitive), so mid-body headings that match no remaining
+  scene stay in the body. `assignBeats(items, scenes)` — matches timeline scene items to scenes by
+  title; every note goes to the nearest-anchor scene by `|anchor.x - note.x|` (indistances
+  `Infinity` on either side → note is unlocated); only non-empty title/text notes and finite-x
+  items are valid. When zero scene items exist, all notes are returned as `unlocated`; otherwise the
+  nearest-anchor assignment absorbs everything (an unlocated scene with no notes simply renders with
+  no strip). Bodies and beats never invent content — missing scene files and absent bodies render
+  as an honest note. New per-scene header/title lines are escaped via `escapeHtml` + `textContent`;
+  the body goes through `renderMarkdown` (lazy links are inert — clicks on wikilinks inside the
+  reading view are swallowed, the link never navigates).
+- `web/app.js` — `renderCompile()` branches on `state.compileMode`: reading renders
+  `renderReadingCard()` (one `Promise.all` of project + manuscript + timeline, fresh per render,
+  never cached); no other chrome. `buildReadingScene()` / `buildUnlocatedNotes()` assemble the DOM.
+  `state.compileMode` is session-scoped (like `panelTab`) and lives outside the per-project reset
+  slice. The wikilink click handler swallows clicks inside `#view-compile` whenever reading mode is
+  active (single early-return before the navigation path). The toggle is two buttons in `.segmented`,
+  `aria-pressed`, defaultCompilation — the view renders identically the first time (compilation is
+  the default, so nothing about the existing view changes unless the owner opts in).
+- `web/style.css` — `.segmented` / `.segmented-btn` (two-off segment control, `.is-active` filled with
+  accent, focus-visible outline), `.reading-card` + `.reading-scene` (max-width 760px like `.manuscript`,
+  `.reading-scene-break` adds `break-before: page` + a hairline top border on the screen and is the
+  scene break), `.reading-scene-header` (title + right-aligned tabular word count), `.reading-beats`
+  (surface-2 strip with an accent left border, one note per line, sorted by `x` — NOT a layout
+  column; no x-positioning), `.reading-missing` (honest italic note), `.reading-unlocated`.
+- Empty project → "No scenes yet — nothing to read." shown once, never fabricated scenes.
+
+### v0.10 — Panel tabs + character continuity index (2026-12-18)
+
+The right panel now carries **two tabs** (`#panel-tab-metrics` / `#panel-tab-characters`,
+proper `tablist`/`tab`/`tabpanel` semantics + arrow-key nav). Metrics tab: Total Words,
+Scene count, Daily Goal, Snapshots (the "book metrics" of the panel — owner Q1a exact
+assignment is a build-time confirm). Characters tab: Characters in scene **above** the
+global continuity index. The panel default tab is Metrics; the tab switch never touches
+the project state or re-renders anything (tabs are pure visibility toggling on two
+panels both of which render live — no client cache). Both tabs render on every
+`refreshProject()`.
+
+The **continuity index** is derived client-side from the existing `GET /api/project`
+payload — Option A, zero server changes. `web/continuity.js` owns the pure derivation
+(`deriveContinuityIndex(project)` → rows `{ path, title, sceneCount, totalScenes,
+scenesUsed: [{ path, title, missing }] }`, sorted as the server returns them — by
+character title; zero-scene characters are always present with an honest note). Scene
+chips open the scene via `openItem()` (editor view, same as the binder rows); missing
+scenes chip with `missing on disk` in the title tooltip. Character-name buttons open
+the read-only note view. No text scanning — only frontmatter `characters:` lists.
 
 ## Left-panel delete menu (v0.7)
 
@@ -622,6 +735,7 @@ the shape.
   with an `unreadable: true` flag (never silently dropped).
 - `getSnapshot` — parses header + payload back out of a snapshot file; refuses on
   garbled/missing payloads.
+- `compareSnapshot` / `comparePayloads` — pure word-count delta vs a baseline (current files or a previous snapshot); the delta sign depends on the mode (`current` mode: now minus snapshot; `previous` mode: snapshot minus previous).
 - `restoreSnapshot` — per-scene or whole-book (scope `'all'`); preflights all
   targets against the client-sent `sceneMtimes` and refuses everything (409, zero
   writes) on any stale or missing scene; restores bodies byte-identically via

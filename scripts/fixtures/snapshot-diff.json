@@ -1,0 +1,17 @@
+{
+  "description": "snapshot-diff fixture — 2 known scenes (throwaway copy under /tmp).",
+  "files": [
+    {
+      "path": "Winter's Fire Manuscript.md",
+      "content": "---\nlongform:\n  title: Winter's Fire\n  sceneFolder: Beats\n  scenes:\n    - Ember Scene\n    - Ash Scene\n---\n"
+    },
+    {
+      "path": "Beats/Ember Scene.md",
+      "content": "---\ntags: [Beats]\n---\n\nThe ember glowed softly in the ash. She watched it for a long time.\n"
+    },
+    {
+      "path": "Beats/Ash Scene.md",
+      "content": "---\ntags: [Beats]\n---\n\nAsh drifts across the table when she leaves the window open.\n"
+    }
+  ]
+}

@@ -24,4 +24,10 @@ Notes on the project-lifecycle module. Updated when the contract changes.
   CRLF by normalizing before matching.
 - The create scaffold writes the manifest with `joinNote`-style content built directly in projects.js —
   do not route it through the surgical edit helpers (those are for existing manifests).
+- The scaffold's optional `preset: { name, wordTarget }` (web form picker, Novel/Short story/Series) adds
+  a single `  wordTarget: N` line at the tail of the `longform:` block — the same insertion position the
+  target writer's surgical edit uses — and touches nothing else. No other keys, prose, scenes, or synopsis
+  text are written. No-preset create is byte-identical to the no-preset seed.
+- Preset validation happens before the folder exists: `name` non-empty string, `wordTarget` integer
+  1..1,000,000. Stored presets never get re-validated on read (the manifest is the single source of truth).
 - Plot seed is tag-only `---\ntags: [Plot]\n---` — intentionally minimal.

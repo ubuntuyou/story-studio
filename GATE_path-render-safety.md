@@ -97,4 +97,4 @@ browser pass on a QA fixture (never the real vault).
 
 - [x] The owner reviews delete, restore, and render behavior live on a
       fixture and approves the guarded paths. Owner signed off 2026-12-18.
-- [ ] Merge of step 2.
+- [x] Merge of step 2. Work landed on main as e03b099 (2026-12-18).

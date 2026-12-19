@@ -57,3 +57,9 @@ through; the realpath check catches symlink tricks.
   `warning: "no changes"`.
 - Restore never rewrites a snapshot file. Listing/browse/create/restore have no
   write path outside `.snapshots/*.md` and scene body files in the vault.
+
+## Compare
+
+- `compareSnapshot(dir, rel, { currentCounts, mode })` / pure `comparePayloads(snapshot, baseline, { mode })` — returns `{ ok, snapshot, scenes: [...], total, missing }`. Scenes are matched by `path` (same title under distinct paths are distinct rows). The delta is signed +current minus snapshot in `current` mode, +snapshot minus previous in `previous` mode — the sign depends on the mode, not on which side is bigger.
+- `mode: 'current'` rows carry the live word count or `null` (missing scene); `mode: 'previous'` rows carry both snapshot and previous payload counts. Missing-at-current scenes report delta `-snapshotWords` with status `missing`.
+- Caller resolves which baseline to compare against (current files or a previous snapshot) and passes it in — the function is pure, no fs access.

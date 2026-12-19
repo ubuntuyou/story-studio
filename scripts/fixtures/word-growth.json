@@ -1,0 +1,9 @@
+{
+  "description": "word-growth fixture — real Winter's Fire scenes copied to /tmp with the manifest's wordTarget set to 80000 (QA only; never touches the vault).",
+  "files": [
+    {
+      "path": "Winter's Fire Manuscript.md",
+      "content": "---\nlongform:\n  format: scenes\n  title: Winter's Fire\n  workflow: Submission DOCX\n  sceneFolder: Beats\n  scenes:\n    - Birth of a Flame\n    - Imbolc\n    - Portent\n    - The Hunt\n    - Into the Storm\n    - Confrontation\n    - Tír na nÓg\n    - New Test Scene\n  wordTarget: 80000\n  ignoredFiles: []\n---\n"
+    }
+  ]
+}

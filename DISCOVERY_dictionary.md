@@ -24,6 +24,12 @@ Update when a gotcha appears.
 
 ## Gotchas
 
+- **Paste is a separate path from typing.** `correctPastedText` evaluates the
+  pasted fragment standalone via `matchAt` plus a right-boundary check — the
+  document before the caret is never consulted. Multi-line pastes return
+  unchanged so the editor falls through to default insertion. The editor's
+  paste handler dispatches once (one undo step) and only when the correction
+  differs; an identical result means no dispatch at all.
 - **Position mapping.** `fold()` is lossy (case, diacritics, whitespace
   collapse) — never use it to compute a raw edit range. Only the
   internal `foldWithFrom` tracks positions, and only its first and last

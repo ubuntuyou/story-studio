@@ -171,6 +171,33 @@ export function matchAt(index, lineText, caret) {
   return { start: rawStart, end: rawEnd, spelling: best.spelling };
 }
 
+/**
+ * Correct a pasted fragment standalone (TICKET-dictionary-paste): the
+ * fragment is evaluated on its own — document text before the caret is
+ * never consulted and never modified. Scans left to right; at each
+ * position `p` calls matchAt, which applies the left-boundary rule. A
+ * match is accepted only if the raw character after the match (if any)
+ * is also not a Unicode letter or number, so `ainex`/`xaine` stay put
+ * while `aine's` and `aine...` correct. Accepted matches never overlap:
+ * scanning resumes at the match's end. Returns the corrected string,
+ * which is identical to the input when nothing matched (callers then
+ * skip the dispatch and let default insertion run).
+ */
+export function correctPastedText(index, text) {
+  if (typeof text !== 'string' || text === '') return text;
+  let out = '';
+  let pos = 0; // fragment prefix already copied into `out`
+  for (let p = 1; p <= text.length; p++) {
+    const match = matchAt(index, text, p);
+    if (!match || match.start < pos) continue;
+    if (match.end < text.length && BOUNDARY_CHAR.test(text[match.end])) continue;
+    out += text.slice(pos, match.start) + match.spelling;
+    pos = match.end;
+    p = match.end; // resume at the match end (loop ++ steps past it)
+  }
+  return pos === 0 ? text : out + text.slice(pos);
+}
+
 // ── seeding ──────────────────────────────────────────────────────────────
 
 const DIACRITIC = /\p{Diacritic}/u;

@@ -1,6 +1,6 @@
 # TICKET: Manuscript export (print / PDF + Markdown download)
 
-Status: approved 2026-12-13 — spec signed off by the owner. Not built yet.
+Status: **done** — built, verified, and owner-signed off 2026-12-15 (`GATE_manuscript-export.md` all boxes checked).
 Companion gate: `GATE_manuscript-export.md` (live owner review of the built flow is a gate box here).
 
 Scope: frontend (`web/index.html` + `web/app.js` + `web/style.css`) only. No new
@@ -61,19 +61,19 @@ no vault writes, no manifest edits.
 
 ## Acceptance criteria (for the future session)
 
-- [ ] `.export-bar` renders above the manuscript in the compile view; buttons
+- [x] `.export-bar` renders above the manuscript in the compile view; buttons
       use the existing button idiom; hidden/inert outside the compile view.
-- [ ] Print / PDF: clicking the button calls `window.print()`; print media
+- [x] Print / PDF: clicking the button calls `window.print()`; print media
       shows only the manuscript (chrome hidden) with manuscript typography;
       rendered page verified via `page.pdf()` against a temp fixture (never
       the real vault).
-- [ ] Download Markdown: the downloaded file's bytes equal the response of
+- [x] Download Markdown: the downloaded file's bytes equal the response of
       `GET /api/manuscript` (verified by intercepting/capturing the blob in a
       browser pass); the file is a valid UTF-8 Markdown manuscript.
-- [ ] Both actions work against a temp QA fixture (never the real vault).
-- [ ] No dependency added; no server, vault, or API changes; editor/binder/
+- [x] Both actions work against a temp QA fixture (never the real vault).
+- [x] No dependency added; no server, vault, or API changes; editor/binder/
       corkboard/panel views unchanged.
-- [ ] Light + dark verified in the browser where applicable (the export bar).
+- [x] Light + dark verified in the browser where applicable (the export bar).
 
 ## Decisions (owner, 2026-12-13 — live review still pending)
 

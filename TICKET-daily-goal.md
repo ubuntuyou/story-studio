@@ -3,9 +3,7 @@
 Status: **approved 2026-12-13; built 2026-12-14** — spec signed off by the
 owner (layout + Q-A..Q-E confirmed as written; Q-F confirmed as: still move
 the title). Companion gate: `GATE_daily-goal.md`. Built + QA'd 2026-12-14
-(196/196 tests; browser QA on throwaway fixture, light + dark); **owner
-review pending** — the owner box in the gate file must be checked by the
-owner before the feature is declared done.
+(196/196 tests; browser QA on throwaway fixture, light + dark); **owner signed off 2026-12-14** (`GATE_daily-goal.md` all boxes checked).
 
 Scope: server (`server/vault.js` + `server/project.js` + `server/index.js`)
 and frontend (`web/index.html` + `web/app.js` + `web/style.css` + `web/api.js`).
@@ -111,23 +109,23 @@ against). Honest aria: `role="progressbar"`, `aria-valuemin=0`,
 
 ## Acceptance criteria (for the future session)
 
-- [ ] Right panel section renders above "Characters in scene" on every view
+- [x] Right panel section renders above "Characters in scene" on every view
       from the project model — line 1: `Daily Goal` + goal; line 2: count
       (fixed width) + bar filling the remainder.
-- [ ] Count tracked server-side per local day; survives reload; resets to 0
+- [x] Count tracked server-side per local day; survives reload; resets to 0
       on date change; missing/corrupt sidecar → 0; no-op saves contribute 0.
-- [ ] Target surgical edit (byte-preserving; same guarantees as `wordTarget`),
+- [x] Target surgical edit (byte-preserving; same guarantees as `wordTarget`),
       persists across reload; unchanged → `changed: false`, 200; blank/0
       clears the target; invalid → 400 before any write; 409 stale-mtime →
       inline panel notice + Reload from disk.
-- [ ] `GET /api/project` returns `dailyGoal { target, count, date }`.
-- [ ] Tests: unit (generalized `editManifestKey` incl. byte-preservation,
+- [x] `GET /api/project` returns `dailyGoal { target, count, date }`.
+- [x] Tests: unit (generalized `editManifestKey` incl. byte-preservation,
       unchanged → changed:false; record/read sidecar: missing/corrupt/stale
       date, no-op save), API (target PUT round-trip 200/400/409/changed:false;
       save-integration: +N words → today's count increments; no count without a
       body change), full suite green.
-- [ ] Browser QA light + dark on a temp fixture (never the real vault).
-- [ ] No new dependency; other views unchanged.
+- [x] Browser QA light + dark on a temp fixture (never the real vault).
+- [x] No new dependency; other views unchanged.
 
 ## Decisions record (for the owner, at sign-off)
 

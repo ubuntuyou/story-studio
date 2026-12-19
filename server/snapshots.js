@@ -197,6 +197,80 @@ export function getSnapshot(dir, rel) {
 }
 
 /**
+ * Pure comparison of a snapshot payload against a "baseline" — the current
+ * project state or a previous snapshot's payload. No fs access; the caller
+ * supplies `baseline` as [{ title, path, words }].
+ *
+ * Rows are keyed by path: one per snapshot scene (payload order), then one per
+ * baseline-only scene — added in the baseline (never for vs-previous where
+ * the missing direction means "dropped by this snapshot"; totals stay honest
+ * either way). Status: 'missing' = snapshot had content, baseline does not;
+ * 'added' = new in the baseline, absent from the snapshot; 'unchanged' |
+ * 'grew' | 'shrunk' otherwise. `mode` is 'current' or 'previous'; it controls
+ * the absent-in-baseline rendering only.
+ */
+export function comparePayloads(payload, baseline = [], { mode = 'current' } = {}) {
+  const baselineByPath = new Map(baseline.map((s) => [s.path, s]));
+  const rows = payload.map((entry) => {
+    const snapshotWords = countWords(entry.body);
+    const base = baselineByPath.get(entry.path);
+    if (!base) {
+      return { title: entry.title, path: entry.path, snapshotWords, currentWords: null, delta: null, status: mode === 'previous' ? 'added' : 'missing' };
+    }
+    const currentWords = base.words;
+    // new side minus old side, either way the comparison runs:
+    //   current  -> now (baseline) minus snapshot (payload)
+    //   previous -> this snapshot (payload, latest) minus previous (baseline)
+    const delta = mode === 'previous' ? snapshotWords - currentWords : currentWords - snapshotWords;
+    const status = delta === 0 ? 'unchanged' : delta > 0 ? 'grew' : 'shrunk';
+    return { title: entry.title, path: entry.path, snapshotWords, currentWords, delta, status };
+  });
+  if (mode === 'current') {
+    const payloadPaths = new Set(payload.map((p) => p.path));
+    for (const base of baseline) {
+      if (payloadPaths.has(base.path)) continue;
+      rows.push({ title: base.title, path: base.path, snapshotWords: 0, currentWords: base.words, delta: base.words, status: 'added' });
+    }
+  }
+  const snapshotWords = rows.reduce((sum, r) => sum + r.snapshotWords, 0);
+  const currentWords = rows.reduce((sum, r) => sum + (r.currentWords ?? 0), 0);
+  return {
+    scenes: rows,
+    total: { snapshotWords, currentWords, delta: mode === 'previous' ? snapshotWords - currentWords : currentWords - snapshotWords },
+    missing: rows.filter((r) => r.status === 'missing').length,
+  };
+}
+
+/**
+ * Compare a snapshot against the current project (or, with mode:'previous',
+ * against the previous snapshot the caller passes as `currentCounts`). Reads
+ * only — never writes. Throws on bad path or unparseable payload.
+ */
+export function compareSnapshot(dir, rel, { currentCounts = [], mode = 'current' } = {}) {
+  const { payload, header } = readSnapshot(dir, rel);
+  const { scenes: rows, total, missing } = comparePayloads(payload, currentCounts, { mode });
+  return {
+    ok: true,
+    snapshot: {
+      path: rel,
+      createdAt: header?.createdAt ?? null,
+      note: header?.note ?? null,
+      words: header?.words ?? null,
+      scenes: header?.scenes ?? null,
+    },
+    scenes: rows,
+    total,
+    missing,
+  };
+}
+
+/**
+ * Restore a snapshot (all scenes, or the `scenes` subset). All-or-nothing on
+ * preflight: if any in-scope scene's current mtime differs from the
+ * client-sent expected value, nothing is written and the caller gets 409.
+ * Writes are per-file atomic; a per-file failure is reported honestly.
+ */
+/**
  * Every payload path is validated before any write: it must resolve safely
  * inside the project AND be a scene in the current manifest. A snapshot
  * carrying an escaped or foreign path refuses the whole restore.
@@ -217,12 +291,6 @@ function validatePayloadPaths(dir, payload) {
   return { ok: true };
 }
 
-/**
- * Restore a snapshot (all scenes, or the `scenes` subset). All-or-nothing on
- * preflight: if any in-scope scene's current mtime differs from the
- * client-sent expected value, nothing is written and the caller gets 409.
- * Writes are per-file atomic; a per-file failure is reported honestly.
- */
 export function restoreSnapshot(dir, { path: rel, sceneMtimes = {}, scenes } = {}) {
   if (typeof rel !== 'string' || rel.length === 0) return { ok: false, reason: 'bad-path', message: 'path is required.' };
   const { payload } = readSnapshot(dir, rel);

@@ -1,6 +1,6 @@
 # TICKET: Open, close, and create writing projects
 
-Status: built + QA'd 2026-12-14 — owner review pending (owner boxes in `GATE_projects.md`).
+Status: built + QA'd 2026-12-14 — owner signed off 2026-12-15 (`GATE_projects.md` all boxes checked).
 Companion gate: `GATE_projects.md` (to be written after approval).
 
 Scope: server (`server/projects.js` + signature change from `vaultPath` to an
