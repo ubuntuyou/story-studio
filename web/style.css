@@ -23,7 +23,7 @@
     --line: #3a382f;
     --accent: #e0905f;
       --danger: #f08a6a;
-    --accent-text: #20140a;
+    --accent-text: #ffffff;
     --code-bg: #2c2c28;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0);
   }
@@ -1264,10 +1264,17 @@ button, .view-tab {
 /* ---- Export bar (compile view) ---- */
 .export-bar {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
   max-width: 760px;
   margin: 0 auto 16px;
 }
+/* Export actions sit at the right edge, clear of the mode toggle.
+   Buttons reuse .view-tab (44x44, 10px radius); gap matches .views. */
+.export-actions { display: flex; gap: 8px; margin-left: auto; }
+.export-actions .view-tab:disabled { opacity: 0.45; cursor: not-allowed; }
+.export-actions .view-tab:disabled:hover { border-color: var(--line); color: var(--text); }
 
 /* ---- Reading path (compile view) ---- */
 .segmented {
@@ -1279,13 +1286,17 @@ button, .view-tab {
   background: var(--surface-2);
 }
 .segmented-btn {
+  /* Same 44px height as the .view-tab export buttons beside it. */
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
   border: none;
   border-radius: 0;
   background: transparent;
   color: var(--muted);
   font: inherit;
   font-size: 13px;
-  padding: 6px 16px;
+  padding: 0 16px;
   cursor: pointer;
 }
 .segmented-btn + .segmented-btn { border-left: 1px solid var(--line); }
