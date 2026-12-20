@@ -216,6 +216,15 @@ test('browseDir: honest refusals', () => {
   assert.equal(browseDir(path.join(parent, 'file.txt')).ok, false);
 });
 
+test('browseDir: a missing folder names its nearest existing parent', () => {
+  const parent = tempParent();
+  assert.equal(fs.existsSync(path.join(parent, 'missing')), false);
+  const r = browseDir(path.join(parent, 'missing', 'deeper'));
+  assert.equal(r.ok, false);
+  assert.equal(r.parent, parent);
+  assert.equal(browseDir(path.join(parent, 'missing')).parent, parent);
+});
+
 // ---- API round-trip (spawned server) ----
 
 test('API: config carries the default location', async (t) => {

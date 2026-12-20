@@ -123,3 +123,19 @@ same machine (Node 24, WSLg display).
 - The `AppImage` needs `libnss3` and `libasound2` on the host. The `deb`
   declares `libnss3` as a dependency.
 
+## Picker fix after owner use (rsh, 2026-12-20)
+
+The owner opened the Windows app and met a dead end: the default location
+did not exist, `Up one level` was disabled, and the picker had no path field.
+
+- `browseDir` now names the nearest existing parent of a missing folder, so
+  `Up one level` works.
+- The picker path is an editable field. Enter or `Go` browses to the typed
+  path. On Windows, type `D:\` to change drives.
+- A default location that does not exist starts in its nearest existing folder.
+- Verified in the packaged Windows window: missing folder shows the error with
+  `Up` enabled; `Up` lists the home folder; a typed path with `Go` lists `C:\`.
+  Verified in headless Chrome on the Mac against a temp server with a missing
+  default: the picker starts in the nearest existing folder with no error.
+- Tests: macOS 434/434; Windows 433 pass and 1 skip. Not re-run on Linux.
+

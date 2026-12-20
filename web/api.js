@@ -223,7 +223,7 @@ export async function openProject(path) {
 /** List immediate child directories of a path. Returns { ok: true, current, parent, entries } or { ok: false, error }. */
 export async function browseDirectories(path) {
   const { res, data } = await call('GET', `/api/projects/browse?path=${encodeURIComponent(path)}`, { project: false });
-  return res.ok && data ? { ok: true, ...data } : { ok: false, error: (data && data.error) || 'Directory unreadable.' };
+  return res.ok && data ? { ok: true, ...data } : { ok: false, error: (data && data.error) || 'Directory unreadable.', parent: (data && data.parent) || null };
 }
 
 /** Create a project in a location. Returns { ok, reason?, message?, dir?, title?, manifestPath? }.

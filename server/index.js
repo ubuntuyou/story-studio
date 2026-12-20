@@ -463,7 +463,7 @@ async function handleApi(req, res, url) {
   }
   if (req.method === 'GET' && url.pathname === '/api/projects/browse') {
     const result = browseDir(url.searchParams.get('path'));
-    if (!result.ok) return sendJson(res, 400, { error: result.error });
+    if (!result.ok) return sendJson(res, 400, { error: result.error, parent: result.parent ?? null });
     return sendJson(res, 200, { current: result.current, parent: result.parent, entries: result.entries });
   }
   if (req.method === 'GET' && url.pathname === '/api/projects/open') {
