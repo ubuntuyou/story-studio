@@ -1,6 +1,6 @@
 # SPEC: Review fixes (2026-12-20 repo review)
 
-Status: draft, waiting for owner approval. Companion gate: `GATE_review-fixes.md`.
+Status: approved by the owner 2026-12-20. Implementation: Muse. Companion gate: `GATE_review-fixes.md`.
 Source: `/tmp/review-story-studio-2026-12-20.md` (Part A of `/repo-review`, at `c9fca73`).
 
 ## Part 1 — General

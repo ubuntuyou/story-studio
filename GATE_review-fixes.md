@@ -7,7 +7,7 @@ marked **Owner**.
 
 ## Owner approval (before build)
 
-- [ ] **Owner** approves `SPEC_review-fixes.md`.
+- [x] **Owner** approves `SPEC_review-fixes.md` (2026-12-20).
 - [x] **Owner** approves (2026-12-20) the V1 fixture approach: real file names and keys,
       filler bodies, no novel text.
 - [x] **Owner** approves (2026-12-20) the V4 behavior change: a stale delete asks again
