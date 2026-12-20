@@ -134,7 +134,7 @@ export async function reorderScenes(order, expectedMtimeMs) {
 /** Read the timeline sidecar. Returns { items, acts, mtimeMs }. */
 export async function getTimeline() {
   const { res, data } = await json(await fetch('/api/timeline', { headers: defaultHeaders() }));
-  if (!res.ok) throw new Error((data && data.message) || `GET /api/timeline failed (${res.status})`);
+  if (!res.ok) throw new Error((data && (data.message || data.error)) || `GET /api/timeline failed (${res.status})`);
   return { items: data.items ?? [], acts: data.acts ?? [], mtimeMs: data.mtimeMs ?? null };
 }
 
@@ -201,7 +201,7 @@ export async function createSnapshot(note) {
 /** List snapshots (metadata only, never payloads). */
 export async function listSnapshots() {
   const { res, data } = await json(await fetch('/api/snapshots', { headers: defaultHeaders() }));
-  if (!res.ok) throw new Error((data && data.message) || `GET /api/snapshots failed (${res.status})`);
+  if (!res.ok) throw new Error((data && (data.message || data.error)) || `GET /api/snapshots failed (${res.status})`);
   return data.snapshots;
 }
 
@@ -210,14 +210,14 @@ export async function diffSnapshot(relPath, vs) {
   const params = new URLSearchParams({ rel: relPath });
   if (vs) params.set('vs', vs);
   const { res, data } = await json(await fetch(`/api/snapshots/diff?${params}`, { headers: defaultHeaders() }));
-  if (!res.ok) throw new Error((data && data.message) || `GET /api/snapshots/diff failed (${res.status})`);
+  if (!res.ok) throw new Error((data && (data.message || data.error)) || `GET /api/snapshots/diff failed (${res.status})`);
   return data;
 }
 
 /** Browse one snapshot — { ok, header, manuscript }. */
 export async function getSnapshot(relPath) {
   const { res, data } = await json(await fetch(`/api/snapshots/browse?path=${encodeURIComponent(relPath)}`, { headers: defaultHeaders() }));
-  if (!res.ok) throw new Error((data && data.message) || `GET /api/snapshots/browse failed (${res.status})`);
+  if (!res.ok) throw new Error((data && (data.message || data.error)) || `GET /api/snapshots/browse failed (${res.status})`);
   return data;
 }
 

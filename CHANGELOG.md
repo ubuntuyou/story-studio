@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+- **Scan bugs B1–B4, B6, B7** — restore with an escaping payload path now
+  answers 400 `bad-payload` (was 500); snapshot create with a missing scene
+  file answers 409 `missing-scenes` (was 500); the four snapshot/timeline
+  GET wrappers surface `data.error` when the server sends no `message`, so
+  the project-path guard shows its real reason; a confirmed remove no
+  longer clears a different item opened during the delete (its editor and
+  dirty flag survive); snapshot browse answers 500 `unreadable` for
+  unreadable/garbled snapshots instead of leaking the absolute path as
+  400 `bad-path` (path escapes still answer 400 `bad-path`).
+  `ARCHITECTURE.md` no longer claims "No undo/snapshots" — snapshots ship
+  and restore scene text only.
+
 ## [0.4.0] — 2026-12-20
 
 ### Fixed
