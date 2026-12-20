@@ -158,9 +158,11 @@ export function renderMarkdown(md) {
 function inline(s) {
   let out = escapeHtml(s);
   // Wiki links: [[name]] or [[name|alias]] — keep the alias semantics.
+  // `out` is already escaped, so the link text is emitted as-is; escaping
+  // it again would double-escape (e.g. `'` → `&amp;#39;`).
   out = out.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, target, alias) => {
     const text = (alias || target).trim();
-    return `<a href="#" class="wikilink" data-link="${target.trim()}">${escapeHtml(text)}</a>`;
+    return `<a href="#" class="wikilink" data-link="${target.trim()}">${text}</a>`;
   });
   // Inline links: [text](url) — plain text only (no external navigation).
   out = out.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');

@@ -39,12 +39,12 @@ marked **Owner**.
 ## Step 2 — renderer (V3)
 
 ### V3 — single escape for wiki-link text (F22)
-- [ ] Unit: `[[Harbor's Edge]]` contains `>Harbor&#39;s Edge</a>` and no `&amp;#39;`.
-- [ ] Unit: `[[a<b]]` escapes once.
-- [ ] Browser: the note view shows `Harbor's Edge` in a scene.
+- [x] Unit: `[[Harbor's Edge]]` contains `>Harbor&#39;s Edge</a>` and no `&amp;#39;`.
+- [x] Unit: `[[a<b]]` escapes once.
+- [x] Browser: the note view shows `Harbor's Edge` in a scene.
 
 ### Step 2 close-out
-- [ ] `CHANGELOG.md` `[Unreleased]` has a Fixed entry for V3.
+- [x] `CHANGELOG.md` `[Unreleased]` has a Fixed entry for V3.
 - [ ] **Owner** approves the step 2 merge.
 
 ## Step 3 — client lifecycle (V4–V10)
