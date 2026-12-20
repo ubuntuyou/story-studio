@@ -14,37 +14,37 @@ boxes marked **Owner**.
 ## Step 1 — server (S2, S3, S4, S5)
 
 ### S2 — line endings kept on manifest edits (F2, F3)
-- [ ] Unit: CRLF `createItem` changes only the list; all other bytes equal.
-- [ ] Unit: CRLF `deleteItem` removes only the one list line.
-- [ ] Unit: CRLF no-op `reorderScenes` returns `changed: false`; mtime unchanged.
-- [ ] Unit: LF results are byte-identical to before.
-- [ ] Fail proof `R-S2`: a scratch two-argument `joinNote` call fails `npm test` with `R-S2` in the title; reverted.
+- [x] Unit: CRLF `createItem` changes only the list; all other bytes equal.
+- [x] Unit: CRLF `deleteItem` removes only the one list line.
+- [x] Unit: CRLF no-op `reorderScenes` returns `changed: false`; mtime unchanged.
+- [x] Unit: LF results are byte-identical to before.
+- [x] Fail proof `R-S2`: a scratch two-argument `joinNote` call fails `npm test` with `R-S2` in the title; reverted.
 
 ### S3 — scoped restore check (F5)
-- [ ] Unit: per-scene restore of A succeeds after B leaves the manifest.
-- [ ] Unit: whole-book restore of the same snapshot still returns `bad-payload`.
-- [ ] Unit: an out-of-scope `../x.md` entry still refuses.
-- [ ] Unit: a string `scenes` returns `bad-payload`.
+- [x] Unit: per-scene restore of A succeeds after B leaves the manifest.
+- [x] Unit: whole-book restore of the same snapshot still returns `bad-payload`.
+- [x] Unit: an out-of-scope `../x.md` entry still refuses.
+- [x] Unit: a string `scenes` returns `bad-payload`.
 
 ### S4 — local-only request guard (F18, F6)
-- [ ] Unit: `checkRequest` passes and fails each rule, as listed in the spec.
-- [ ] API: foreign `Host` → 403; foreign `Origin` on PUT → 403.
-- [ ] API: `text/plain` `POST /api/projects` → 415; no folder created.
-- [ ] API: all existing api tests pass.
-- [ ] Browser (QA server): UI loads, saves a scene, creates a project.
-- [ ] Electron on a QA fixture: the app opens and saves.
-- [ ] Fail proof `R-S4`: removing the `checkRequest` call fails `npm test` with `R-S4` in the title; reverted.
+- [x] Unit: `checkRequest` passes and fails each rule, as listed in the spec.
+- [x] API: foreign `Host` → 403; foreign `Origin` on PUT → 403.
+- [x] API: `text/plain` `POST /api/projects` → 415; no folder created.
+- [x] API: all existing api tests pass.
+- [x] Browser (QA server): UI loads, saves a scene, creates a project.
+- [ ] Electron on a QA fixture: the app opens and saves. (Pending: covered by the S6 run on 4600, which carries step 1.)
+- [x] Fail proof `R-S4`: removing the `checkRequest` call fails `npm test` with `R-S4` in the title; reverted.
 
 ### S5 — no temp litter (F21, F10)
-- [ ] Unit: a failing rename leaves no `.tmp-` file.
-- [ ] Unit: two temp names for one target differ.
+- [x] Unit: a failing rename leaves no `.tmp-` file.
+- [x] Unit: two temp names for one target differ.
 
 ### Step 1 close-out
-- [ ] `npm run check` passes with 0 failures.
-- [ ] `ARCHITECTURE.md` notes the request guard, the line-ending rule, and the restore scope.
-- [ ] `DISCOVERY_vault.md` notes the CRLF and temp-file gotchas.
-- [ ] `CHANGELOG.md` `[Unreleased]` has Fixed and Security entries for S2–S5.
-- [ ] `specialist-rag` domain re-indexed after the merge (if the domain exists).
+- [x] `npm run check` passes with 0 failures.
+- [x] `ARCHITECTURE.md` notes the request guard, the line-ending rule, and the restore scope.
+- [x] `DISCOVERY_vault.md` notes the CRLF and temp-file gotchas.
+- [x] `CHANGELOG.md` `[Unreleased]` has Fixed and Security entries for S2–S5.
+- [ ] `specialist-rag` domain re-indexed after the merge to `main` (if the domain exists).
 - [ ] **Owner** approves the step 1 merge.
 
 ## Step 2 — client and shell (S1, S6, S7)
