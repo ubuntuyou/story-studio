@@ -1,0 +1,47 @@
+# Gate: Electron wrapper — Story Studio as a macOS app
+
+Companion to `TICKET-electron-wrapper.md`. Branch: `ticket/electron-wrapper`.
+The build is done when every Behavior and Tests box is verified. The builder does not
+check the Review or Owner boxes.
+
+## Behavior acceptance tests
+
+- [ ] A-EW.1 `isAppUrl` accepts the app origin.
+- [ ] A-EW.2 `isAppUrl` rejects `localhost`, another port, `https`, a look-alike host, `file:`, `''`, `null`.
+- [ ] A-EW.3 `navigationAction` returns `allow` / `external` / `deny` as the ticket lists.
+- [ ] A-EW.4 `startServer({ port: 0 })` resolves; `GET /api/version` returns 200.
+- [ ] A-EW.5 A second `startServer` on the same port rejects with `EADDRINUSE`.
+- [ ] A-EW.6 Importing `server/index.js` starts no server.
+
+## Tests / structure
+
+- [ ] A-EW.7 `npm run check` is green; no existing expectation changed.
+- [ ] A-EW.8 No `fs` import in `electron/*.js`.
+- [ ] A-EW.9 `npm run app:build` exits 0; `dist/mac-arm64/Story Studio.app` exists.
+- [ ] A-EW.10 `codesign --verify --deep` on the `.app` exits 0.
+- [ ] `electron` and `electron-builder` are in `devDependencies` only; `dependencies` is unchanged.
+- [ ] `dist/` is in `.gitignore`; `git status` shows no build output.
+- [ ] Docs updated: `ARCHITECTURE.md`, `CLAUDE.md`, `README.md`, `CHANGELOG.md`.
+
+## Review (rsh, before merge)
+
+Run every check on a `/tmp` fixture project (`node scripts/qa-server.js` copy), never the real vault.
+
+- [ ] `npm run check` re-run on the branch by the reviewer.
+- [ ] Open: the built `.app` starts from Finder (`open`), shows the project picker, and
+      `curl http://127.0.0.1:4600/api/version` returns 200.
+- [ ] Use: open the fixture project, edit a scene, save; the file on disk holds the new text.
+- [ ] Settings persist: set a theme and add a dictionary entry, quit, reopen; both are still set.
+- [ ] Close with unsaved text: the `Stay` / `Leave` dialog appears. `Stay` keeps the window
+      and the text. `Leave` closes the window.
+- [ ] Close with no unsaved text: the window closes with no dialog.
+- [ ] Quit: after the app quits, `curl http://127.0.0.1:4600/` fails to connect (the server stopped).
+- [ ] Second launch: a second `open` focuses the first window; only one app process owns port 4600.
+- [ ] Port in use: with another process on 4600, the app shows the error box and quits.
+- [ ] Export: the manuscript export saves a file through the save dialog.
+- [ ] `:4599` and the QA server still start and serve while the app runs.
+
+## Owner review
+
+- [ ] Owner: the app opens the real project, and normal use (edit, save, reorder, snapshot) works.
+- [ ] Owner: the first-launch state in Notes N1 (default theme, empty dictionary) is acceptable.
