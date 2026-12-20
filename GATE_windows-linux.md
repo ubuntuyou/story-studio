@@ -49,19 +49,19 @@ never the real vault.
 - [x] ~~Linux: the `AppImage` starts and the `deb` installs; same picker and
       `/api/version` checks.~~ The `AppImage` part passed; the `deb` install
       was dropped by the owner 2026-12-20.
-- [ ] Use: open the fixture project, edit a scene, save; the file on disk
+- [x] Use: open the fixture project, edit a scene, save; the file on disk
       holds the new text.
-- [ ] Settings persist: set a theme and add a dictionary entry, quit, reopen;
+- [x] Settings persist: set a theme and add a dictionary entry, quit, reopen;
       both are still set.
-- [ ] Close with unsaved text: the `Stay` / `Leave` dialog appears. `Stay`
+- [x] Close with unsaved text: the `Stay` / `Leave` dialog appears. `Stay`
       keeps the window and the text. `Leave` closes the window.
-- [ ] Quit: after the app quits, `curl http://127.0.0.1:4600/` fails to
+- [x] Quit: after the app quits, `curl http://127.0.0.1:4600/` fails to
       connect (the server stopped).
-- [ ] Second launch: a second launch focuses the first window; only one app
+- [x] Second launch: a second launch focuses the first window; only one app
       process owns port 4600.
-- [ ] Port in use: with another process on 4600, the app shows the error box
+- [x] Port in use: with another process on 4600, the app shows the error box
       and quits.
-- [ ] Export: the manuscript export saves a file through the save dialog.
+- [x] Export: the manuscript export saves a file through the save dialog.
 - [x] `:4599` and the QA server still start and serve while the app runs.
 - [x] macOS: the existing `app:build` artifact still verifies (A-WL.4).
 
@@ -159,4 +159,14 @@ did not exist, `Up one level` was disabled, and the picker had no path field.
 - rsh 2026-12-20, Linux: with another process on 4600, the `AppImage` does
   not serve and does not print `listening on`; the process stays open, which
   fits an open error box. The box itself was not seen over SSH.
+- rsh 2026-12-20, Windows, port in use: with another process on 4600, the
+  unpacked app does not serve. One window with the title `Error` and an `OK`
+  button opens. After the window closes, every app process exits (exit code
+  0), and the other process still owns 4600. rsh did not read the message
+  text in the box.
+- Review boxes checked on this evidence: Use, Settings, Close, Second launch,
+  and Export from the owner's Windows report; Quit from the scripted runs on
+  both hosts; Port in use from the Windows run above. On Linux only the
+  scripted `AppImage` run and the indirect port check exist, because the
+  owner dropped the Linux hands-on run.
 
