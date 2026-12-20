@@ -16,6 +16,7 @@ import { renderMarkdown } from './markdown.js';
 import { isWrapped } from './format.js';
 import { splitManuscriptByScenes, assignBeats } from './reading.js';
 import { parseTheme, serializeTheme, resolveTheme, isValidTheme, DEFAULT_THEME } from './theme.js';
+import { createEditorSession } from './session.js';
 
 const state = {
   // Session-level keys (not per-project): view, autocorrectEnabled, dictionary,
@@ -48,7 +49,6 @@ const state = {
   notePath: null,
   editor: null,
   openNote: null,          // the note object for the open editor (null = no editor)
-  dirty: false,
   addPrompt: null,   // 'scene' | 'character' — the section with the inline prompt open
   addError: null,    // { section, message }
   removing: null,    // path of the item whose remove is in flight
@@ -612,7 +612,7 @@ function currentSceneStat() {
       label: state.openItem.label,
       title: state.openItem.title,
       count: state.liveWordCount ?? 0,
-      unsaved: state.dirty,
+      unsaved: editorSession.isDirty(),
     };
   }
   const scene = activeScene();
@@ -1702,15 +1702,17 @@ async function timelineAddScene(title) {
   }
 }
 
-let editorRenderToken = 0;
+// The editor session (web/session.js) owns the dirty flag, the instance
+// token, the save-settle rule, and the leave guard. This is the single
+// window.confirm adapter; currentEditorInstance tracks the live editor so
+// confirmRemove can discard only through a current instance.
+const editorSession = createEditorSession({ confirm: (t) => window.confirm(t) });
+let currentEditorInstance = null;
 
 function confirmDiscardIfDirty() {
-  if (!state.dirty) return true;
-  const ok = window.confirm('You have unsaved changes in the editor. Discard them and leave?');
-  if (ok) {
-    state.dirty = false;
-    setStatus('Ready.');
-  }
+  const wasDirty = editorSession.isDirty();
+  const ok = editorSession.requestLeave('You have unsaved changes in the editor. Discard them and leave?');
+  if (ok && wasDirty) setStatus('Ready.');
   return ok;
 }
 
@@ -1735,6 +1737,8 @@ function openNote(path) {
 }
 
 function destroyEditor() {
+  editorSession.close();
+  currentEditorInstance = null;
   if (state.editor) {
     try { state.editor.destroy(); } catch {}
     state.editor = null;
@@ -1771,7 +1775,6 @@ function resetProjectState() {
   state.notePath = null;
   state.editor = null;
   state.openNote = null;
-  state.dirty = false;
   state.addPrompt = null;
   state.addError = null;
   state.removing = null;
@@ -1813,9 +1816,9 @@ function resetProjectState() {
 }
 
 async function renderEditor(path) {
-  const token = ++editorRenderToken;
   destroyEditor();
-  state.dirty = false;
+  const instance = editorSession.open();
+  currentEditorInstance = instance;
   const el = $('#view-editor');
   el.innerHTML = '';
 
@@ -1826,7 +1829,7 @@ async function renderEditor(path) {
     el.innerHTML = `<div class="empty-state">${escapeHtml(String(err))}</div>`;
     return;
   }
-  if (token !== editorRenderToken) return; // superseded by a newer render
+  if (!instance.isCurrent()) return; // superseded by a newer render
 
   const kind = kindFromPath(path) || 'scene';
   const label = SECTION_LABEL[kind] || 'Note';
@@ -1874,7 +1877,7 @@ async function renderEditor(path) {
 
     // Synopsis and status edits are dirty-tracked like body edits, so
     // navigation guards (confirmDiscardIfDirty / beforeunload) cover them.
-    syn.addEventListener('input', () => { state.dirty = true; });
+    syn.addEventListener('input', () => { editorSession.markDirty(); });
 
     // Enter never inserts a line break into this single-line-style field;
     // a pasted multi-line value is flattened to one line at paste time.
@@ -1889,7 +1892,7 @@ async function renderEditor(path) {
       const start = syn.selectionStart ?? syn.value.length;
       const end = syn.selectionEnd ?? syn.value.length;
       syn.value = `${syn.value.slice(0, start)}${text}${syn.value.slice(end)}`;
-      state.dirty = true;
+      editorSession.markDirty();
       syn.selectionStart = syn.selectionEnd = start + text.length;
     });
 
@@ -1900,7 +1903,7 @@ async function renderEditor(path) {
     statusInput.className = 'field-input';
     statusInput.type = 'text';
     statusInput.placeholder = 'draft';
-    statusInput.addEventListener('input', () => { state.dirty = true; });
+    statusInput.addEventListener('input', () => { editorSession.markDirty(); });
     statusInput.value = note.frontmatter.status ?? '';
     if (statusBlocked) {
       statusInput.value = '';
@@ -1960,7 +1963,7 @@ async function renderEditor(path) {
     editorControls = initEditor(frame, {
       initialBody: note.body,
       onChange: (text) => {
-        state.dirty = true;
+        editorSession.markDirty();
         updateWordCount(text);
         setStatus(`${label}: ${note.title} — unsaved changes`);
         // Live preview of today's count — never written anywhere; the
@@ -1993,19 +1996,18 @@ async function renderEditor(path) {
     frame.innerHTML = `<div class="empty-state">Editor failed to load: ${escapeHtml(String(err))}. Run <code>npm run build</code>.</div>`;
     return;
   }
-  if (token !== editorRenderToken) { try { editorControls.destroy(); } catch {} return; }
+  if (!instance.isCurrent()) { try { editorControls.destroy(); } catch {} return; }
 
   let saving = false;
   async function doSave() {
     if (saving) return;
     saving = true;
     saveBtn.disabled = true;
-    // The render token identifies this editor instance. If a newer render
+    // The save ticket is bound to this editor instance. If a newer render
     // supersedes it while an await below is in flight, the save must not
-    // touch state.dirty / liveBaseline / liveDelta or editor-bound UI for
-    // the next note — only a status line naming the saved note is safe.
-    const saveToken = editorRenderToken;
-    const staleSave = () => saveToken !== editorRenderToken;
+    // touch the session's dirty flag, liveBaseline / liveDelta, or
+    // editor-bound UI for the next note — only a status line naming the
+    // saved note is safe.
     const body = editorControls.getValue();
     const payload = { body, mtime: note.mtimeMs };
     // Flatten any line break that slipped past the input constraints, and
@@ -2013,6 +2015,8 @@ async function renderEditor(path) {
     // unchanged field is never re-serialized server-side.
     const flatSyn = kind === 'scene' ? syn.value.replace(/\s*[\r\n]\s*/g, ' ').trim() || null : null;
     const flatStatus = kind === 'scene' ? statusInput.value.replace(/\s*[\r\n]\s*/g, ' ').trim() || null : null;
+    const ticket = instance.beginSave({ body, synopsis: flatSyn, status: flatStatus });
+    const staleSave = () => !ticket.isCurrent();
     if (kind === 'scene') {
       const loadedSyn = (note.frontmatter.synopsis ?? '').trim() || null;
       const loadedStatus = (note.frontmatter.status ?? '').trim() || null;
@@ -2058,8 +2062,7 @@ async function renderEditor(path) {
       // unsaved and must stay dirty.
       const currentSyn = kind === 'scene' ? syn.value.replace(/\s*[\r\n]\s*/g, ' ').trim() || null : null;
       const currentStatus = kind === 'scene' ? statusInput.value.replace(/\s*[\r\n]\s*/g, ' ').trim() || null : null;
-      if (editorControls.getValue() === body && currentSyn === flatSyn && currentStatus === flatStatus) {
-        state.dirty = false;
+      if (ticket.settle({ body: editorControls.getValue(), synopsis: currentSyn, status: currentStatus })) {
         state.liveBaseline = body;
         state.liveDelta = 0;
       } else {
@@ -2101,7 +2104,7 @@ async function renderEditor(path) {
     state.liveWordCount = fresh.wordCount;
     clearTimeout(state.sceneRenderTimer);
     renderSceneCount();
-    state.dirty = false;
+    instance.markClean();
     showNotice('Reloaded from disk. Unsaved edits were replaced.', 'info');
     staleBtn.hidden = true;
   });
@@ -2778,7 +2781,7 @@ async function restoreAllScenes(relPath, data) {
 }
 
 async function runRestore(relPath, { sceneMtimes, scenes }, noticeSlot, label) {
-  if (state.dirty) {
+  if (editorSession.isDirty()) {
     await snapshotRestoreNotice(noticeSlot, 'error', 'Discard unsaved changes first — snapshots capture the last saved manuscript.');
     return;
   }
@@ -2912,7 +2915,7 @@ function consequenceLine(kind, path, title) {
 async function confirmRemove(kind, path, title) {
   if (state.removing) return;
   const openItem_ = state.scenePath === path || state.notePath === path;
-  const dirtyNote = openItem_ && state.dirty ? '\n\nYour unsaved changes in the editor will be discarded.' : '';
+  const dirtyNote = openItem_ && editorSession.isDirty() ? '\n\nYour unsaved changes in the editor will be discarded.' : '';
   const ok = window.confirm(`Remove ${SECTION_LABEL[kind].toLowerCase()} "${title}"?\n\n${consequenceLine(kind, path, title)}${dirtyNote}`);
   if (!ok) return;
   state.removing = path;
@@ -2960,10 +2963,10 @@ async function confirmRemove(kind, path, title) {
     if (state.scenePath === path || state.notePath === path) {
       // The user confirmed the discard; the editor is destroyed below and the
       // text is gone, so the flag may be cleared here — not before the
-      // delete attempt.
+      // delete attempt — and only through the still-current instance.
       state.scenePath = null;
       state.notePath = null;
-      state.dirty = false;
+      editorSession.discardIf(currentEditorInstance);
       showView('corkboard');
     }
     state.removing = null;
@@ -3701,7 +3704,7 @@ function openDiffModal(rel, vs = 'current') {
 
 // ── beforeunload: guard unsaved editor text against accidental refresh/tab close ──
 window.addEventListener('beforeunload', (e) => {
-  if (!state.dirty) return;
+  if (!editorSession.isDirty()) return;
   e.preventDefault();
   e.returnValue = '';
 });

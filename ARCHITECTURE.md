@@ -199,27 +199,39 @@ stale result, other failures throw). `openProject`, `browseDirectories`,
 `createProject`, and `getVersion` keep their special return shapes.
 
 Project lifecycle is the one state-machine area worth naming: a per-project
-slice (all 38 keys between the `// per-project keys` marker and `// session`
-marker — note paths, editor, dirty flag, add/removing/reorder, panelPicker,
-target/daily editors, live baseline/delta, snapshots) plus a small session
-slice that survives project opens (view, pickerDir, pickerError, picker,
-createForm, recentProjects). `openProjectByPath()` resets the per-project
-slice before setting `projectPath`; `closeProject()` resets it as well and
-clears the stored project + `X-Project-Path` header; `resetProjectState()`
-is the single reset of that slice, and an architecture test (`R-H15`) pins
-the marker line and the key-list completeness. The reset is self-sufficient:
+slice (all keys between the `// per-project keys` marker and `// session`
+marker — note paths, editor, add/removing/reorder, panelPicker, target/daily
+editors, live baseline/delta, snapshots) plus a small session slice that
+survives project opens (view, pickerDir, pickerError, picker, createForm,
+recentProjects). `openProjectByPath()` resets the per-project slice before
+setting `projectPath`; `closeProject()` resets it as well and clears the
+stored project + `X-Project-Path` header; `resetProjectState()` is the
+single reset of that slice, and an architecture test (`R-H15`) pins the
+marker line and the key-list completeness. The reset is self-sufficient:
 it destroys the editor, the timeline instance, and both popovers itself and
 bumps `timelineMountId` / clears `timelineReady`, so a pending timeline GET
 from the previous project can never mount into the new one (architecture
 test `R-V2` pins this). Guards in `refreshProject()` (stale project path)
 and `openProjectByPath()` (post-open failure) drop late responses that land
 after a close→reopen cycle so a stale late response can never paint the
-previous project into the new one. `doSave()` is guarded by
-`editorRenderToken`: a save superseded by a navigation only sets a status
-line naming the saved note and never touches `state.dirty`, the live
-baseline/delta, or the editor UI; dirty is cleared only when body, synopsis,
-and status all still equal the sent values. Synopsis and status edits set
-dirty on `input` like body edits.
+previous project into the new one.
+
+The editor session (`web/session.js`, pure and unit-tested) owns the dirty
+flag, the editor-instance token, the save-settle rule, and the leave guard.
+`web/app.js` holds one session created with the single `window.confirm`
+adapter. `open()` supersedes every earlier instance and clears dirty;
+`close()` (called from `destroyEditor()`) does the same. `doSave()` saves
+through an instance-bound ticket: a save superseded by a navigation only
+sets a status line naming the saved note and never touches the session's
+dirty flag, the live baseline/delta, or the editor UI; `ticket.settle(live)`
+clears dirty only when body, synopsis, and status all still equal the sent
+values, so text typed during a save stays unsaved. Synopsis and status edits
+set dirty on `input` like body edits. `confirmDiscardIfDirty()` is a thin
+wrapper over `session.requestLeave()` (confirms only when dirty; OK clears,
+cancel keeps); `beforeunload` and the snapshot-restore refusal read
+`session.isDirty()`. `confirmRemove()` clears dirty through
+`session.discardIf(currentEditorInstance)` only after the delete succeeds
+and the item is still open — never before the attempt.
 
 - `web/index.html` — shell: binder (scenes, plot, characters, each with a
   per-section `+ Add` slot), corkboard, editor, note view, compile view.

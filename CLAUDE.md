@@ -207,6 +207,18 @@ match is a valid answer (`|| true`), not a failure.
   twice. No text scanning — only frontmatter `characters:` lists.
 - Unit tests: test/continuity.test.js. QA fixture: scripts/fixtures/continuity.json.
 
+## Result contract + editor session (2026-12-20)
+
+- Server: `server/reasons.js` is the single reason→HTTP-status table
+  (`statusForReason`); `server/index.js` maps every write result through
+  `sendResult`. Do not re-add per-route `result.reason ===` chains.
+- Client: `web/api.js` has one request core (`call` / `getJson` / `send`);
+  write wrappers return a `WriteResult` envelope with the body under `data`.
+- Editor session seam: `web/session.js` owns the dirty flag, instance
+  token, save-settle rule, and leave guard. `web/app.js` holds one session
+  behind the single `window.confirm` adapter; `state.dirty` and
+  `editorRenderToken` no longer exist.
+
 ## Keeping docs alive
 
 Update `ARCHITECTURE.md` when a seam or decision changes. Update `HANDOFF.md`
