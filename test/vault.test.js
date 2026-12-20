@@ -57,7 +57,7 @@ test('resolveSafePath rejects absolute and traversal paths', () => {
 test('resolveSafePath allows paths inside the project', () => {
   const dir = tempFixture();
   const allowed = resolveSafePath(dir, 'Characters/Ulf.md');
-  assert.ok(allowed.includes("Characters/Ulf.md"));
+  assert.ok(allowed.includes(path.join("Characters", "Ulf.md")));
 });
 
 test('countWords strips markdown syntax and counts words', () => {

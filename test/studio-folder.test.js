@@ -146,8 +146,8 @@ test('A-SF.10 buildLinkIndex skips root Studio/ only; nested Beats/Studio/ is in
   writeOld(dir, 'Beats/plain.md', '# plain\n');
   const { index } = buildLinkIndex(dir);
   assert.equal(index.has('hidden'), false, 'Studio/snapshots/ not indexed');
-  assert.equal(index.get('visible'), path.join('Beats', 'Studio', 'visible.md'));
-  assert.equal(index.get('plain'), path.join('Beats', 'plain.md'));
+  assert.equal(index.get('visible'), 'Beats/Studio/visible.md');
+  assert.equal(index.get('plain'), 'Beats/plain.md');
 });
 
 test('A-SF.10 markdownBasenames skips scan-root Studio/ only (via createItem scene check)', () => {

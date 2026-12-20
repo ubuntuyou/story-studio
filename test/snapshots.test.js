@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
@@ -9,7 +10,7 @@ import { createSnapshot, listSnapshots, getSnapshot, restoreSnapshot } from '../
 import { makeProjectFixture } from './helpers/fixture.js';
 
 function minimalFixture() {
-  const dir = fs.mkdtempSync(path.join('/tmp', 'snap-test-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snap-test-'));
   const project = path.join(dir, "Winter's Fire");
   fs.mkdirSync(path.join(project, 'Beats'), { recursive: true });
   fs.writeFileSync(path.join(project, "Winter's Fire Manuscript.md"), "---\nsceneFolder: Beats\nlongform:\n  scenes:\n    - Alpha\n    - Beta\n---\n");
@@ -346,6 +347,11 @@ test('A-B6: browse garbled snapshot answers 500 unreadable with the parser messa
 });
 
 test('A-B6: browse unreadable (chmod 000) snapshot answers 500 unreadable, no absolute path', async (t) => {
+  // Permission bits do not block an Administrator read on Windows.
+  if (process.platform === 'win32') {
+    t.skip('chmod 000 does not make a file unreadable for Administrator on win32');
+    return;
+  }
   await withServer(t, async ({ base, projectPath }) => {
     const created = await (await fetch(`${base}/api/snapshots`, {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-project-path': projectPath }, body: '{}',

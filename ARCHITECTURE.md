@@ -187,7 +187,14 @@ opens external http/https URLs in the default browser, denies other
 navigation, and asks `Stay` / `Leave` when a `beforeunload` guard blocks a
 close. `before-quit` closes the HTTP server. `npm run app` runs the repo's
 current code; `npm run app:build` packages an ad-hoc-signed
-`dist/mac-arm64/Story Studio.app`. The app keeps its own storage, separate
+`dist/mac-arm64/Story Studio.app`. The same shell packages as native
+Windows (`nsis`, x64) and Linux (`AppImage`/`deb`, x64) apps with
+`npm run app:build:win` and `npm run app:build:linux`; each build runs on
+its native host, and no Proton or Wine is involved. The default vault path
+uses `os.homedir()` so Windows (`%USERPROFILE%`) resolves the same way
+macOS and Linux (`$HOME`) do. Project-relative paths use `/` on every
+platform: `relPath` in `server/vault.js` and `path.posix.join` build them,
+never a bare `path.relative`. The app keeps its own storage, separate
 from the browser's; the dictionary still loads from the project's
 `Studio/dictionary.json`.
 
