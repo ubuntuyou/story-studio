@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+- **Electron wrapper** — Story Studio now runs as a macOS app.
+  `electron/main.js` starts `startServer({ port: 4600 })` in the app process
+  and opens one window on it; `electron/shell-rules.js` holds the pure
+  navigation rules. `npm run app` runs the repo's code and
+  `npm run app:build` packages an ad-hoc-signed
+  `dist/mac-arm64/Story Studio.app`. The browser workflow is unchanged.
+  Tests: `test/electron-shell.test.js` (A-EW.1–A-EW.6).
+
 ### Changed
 - **Dictionary per project** — entries move from one global `localStorage`
   key to a per-project `Studio/dictionary.json` sidecar (`server/dictionary.js`,

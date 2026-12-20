@@ -42,7 +42,16 @@ npm start       # node server/index.js — manual start; restart via the script 
 node scripts/restart-server.js   # restart the default :4599 server (auto-run at session end / owner-gate time)
 npm test        # node --test "test/*.test.js"
 npm run check   # npm test + node --check web/markdown.js
+npm run app       # build bundle, then run the Electron app (port 4600)
+npm run app:build # build bundle, then package dist/mac-arm64/Story Studio.app
 ```
+
+## Electron app
+
+`electron/main.js` starts `startServer({ port: 4600 })` in the app process
+and opens one window on it. Navigation rules live in the pure
+`electron/shell-rules.js` (`test/electron-shell.test.js`, A-EW.1–A-EW.6);
+`electron/*.js` imports no `fs`. `npm run check` does not need Electron.
 
 ## Browser QA
 
