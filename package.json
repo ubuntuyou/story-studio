@@ -15,9 +15,10 @@
     "check": "npm test && node --check web/markdown.js",
     "app": "npm run build && electron .",
     "app:build": "npm run build && electron-builder --mac dir",
-    "app:build:win": "npm run build && electron-builder --win nsis --arch=x64",
-    "app:build:linux": "npm run build && electron-builder --linux AppImage deb --arch=x64"
+    "app:build:win": "npm run build && electron-builder --win nsis --x64",
+    "app:build:linux": "npm run build && electron-builder --linux AppImage deb --x64"
   },
+  "homepage": "https://story-studio.invalid",
   "build": {
     "appId": "local.story-studio",
     "productName": "Story Studio",
@@ -37,7 +38,8 @@
     },
     "linux": {
       "target": ["AppImage", "deb"],
-      "category": "Utility"
+      "category": "Utility",
+      "maintainer": "Story Studio <story-studio@localhost>"
     }
   },
   "dependencies": {

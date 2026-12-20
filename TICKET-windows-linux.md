@@ -83,13 +83,17 @@ Choose one before step 3:
     guard keep their behavior.
 - `package.json`
   - Keep `"app:build": "npm run build && electron-builder --mac dir"`.
-  - Add `"app:build:win": "npm run build && electron-builder --win nsis --arch=x64"`.
-  - Add `"app:build:linux": "npm run build && electron-builder --linux AppImage deb --arch=x64"`.
+  - Add `"app:build:win": "npm run build && electron-builder --win nsis --x64"`.
+  - Add `"app:build:linux": "npm run build && electron-builder --linux AppImage deb --x64"`.
   - Add a `win` key under `build`: `{ "target": "nsis" }`.
   - Add a `linux` key under `build`:
     `{ "target": ["AppImage", "deb"], "category": "Utility" }`.
-  - `x64` is a CLI `--arch` flag, not a `win`/`linux` config key; electron-builder 26
-    rejects `arch` inside those keys.
+  - `x64` is the CLI flag `--x64`, not a `win`/`linux` config key; electron-builder 26
+    rejects `arch` inside those keys and rejects `--arch=x64` ("Unknown argument: arch").
+  - The `deb` target needs a maintainer and a homepage, or the build throws.
+    Add `"maintainer": "Story Studio <story-studio@localhost>"` under `linux`
+    and a top-level `"homepage": "https://story-studio.invalid"`. Both are
+    placeholders; no personal data goes in `package.json`.
   - Keep the existing `mac` key, `files`, `asar: false`, `appId`, and
     `productName` unchanged.
 - `.github/workflows/build-apps.yml` (only under O1): on `push` and
