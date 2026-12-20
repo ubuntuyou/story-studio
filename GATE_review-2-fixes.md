@@ -7,8 +7,8 @@ boxes marked **Owner**.
 
 ## Owner approval (before build)
 
-- [ ] **Owner** approves `SPEC_review-2-fixes.md`.
-- [ ] **Owner** approves the S4 behavior change: cross-host, cross-origin, and
+- [x] **Owner** approves `SPEC_review-2-fixes.md` (2026-12-20).
+- [x] **Owner** approves (2026-12-20, with the spec) the S4 behavior change: cross-host, cross-origin, and
       non-JSON write requests are refused.
 
 ## Step 1 — server (S2, S3, S4, S5)

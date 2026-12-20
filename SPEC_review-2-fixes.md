@@ -1,6 +1,6 @@
 # SPEC: Review 2 fixes (2026-12-20 second repo review)
 
-Status: draft, waits for owner approval. Companion gate: `GATE_review-2-fixes.md`.
+Status: approved by the owner 2026-12-20. Companion gate: `GATE_review-2-fixes.md`.
 Source: `/tmp/review-story-studio-2026-12-20-b.md` (Part A of `/repo-review`, at `89602e0`).
 
 ## Part 1 — General
