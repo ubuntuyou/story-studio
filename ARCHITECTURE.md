@@ -190,12 +190,19 @@ createForm, recentProjects). `openProjectByPath()` resets the per-project
 slice before setting `projectPath`; `closeProject()` resets it as well and
 clears the stored project + `X-Project-Path` header; `resetProjectState()`
 is the single reset of that slice, and an architecture test (`R-H15`) pins
-the marker line and the key-list completeness. Guards in `refreshProject()`
-(stale project path) and `openProjectByPath()` (post-open failure) drop
-late responses that land after a close→reopen cycle so a stale late response
-can never paint the previous project into the new one. `doSave()` reports
-'Saved — newer edits are unsaved.' when the body captured pre-await diverges
-from the live editor value after the save resolves.
+the marker line and the key-list completeness. The reset is self-sufficient:
+it destroys the editor, the timeline instance, and both popovers itself and
+bumps `timelineMountId` / clears `timelineReady`, so a pending timeline GET
+from the previous project can never mount into the new one (architecture
+test `R-V2` pins this). Guards in `refreshProject()` (stale project path)
+and `openProjectByPath()` (post-open failure) drop late responses that land
+after a close→reopen cycle so a stale late response can never paint the
+previous project into the new one. `doSave()` is guarded by
+`editorRenderToken`: a save superseded by a navigation only sets a status
+line naming the saved note and never touches `state.dirty`, the live
+baseline/delta, or the editor UI; dirty is cleared only when body, synopsis,
+and status all still equal the sent values. Synopsis and status edits set
+dirty on `input` like body edits.
 
 - `web/index.html` — shell: binder (scenes, plot, characters, each with a
   per-section `+ Add` slot), corkboard, editor, note view, compile view.
@@ -235,7 +242,11 @@ from the live editor value after the save resolves.
   `state.timelineMtimeMs`, `state.timelineZoom` (1), `state.timelinePan` ({x:0,y:0}); resets them
   via `resetProjectState()` on open/close; renders the canvas through `mountTimelineView()` with a
   stale-mount guard (`timelineMountId`); commits via `timelineCommit()` (awaits the mount-time
-  `getTimeline` before PUT so a provisional seed is never persisted over disk); writes via
+  `getTimeline` before PUT so a provisional seed is never persisted over disk,
+  and refuses to PUT if the project switched while the mount was in flight);
+  the timeline's `commit()` serializes through a `commitChain` promise, so a
+  queued commit reads the newest items/acts when it starts and rapid moves
+  land as ordered 200s instead of racing on `mtimeMs`; writes via
   `timelineAddScene()` which reuses `createItem('scene', title)` (manifest-append-first).
 - `web/api.js` — `getTimeline()` → `{ items, mtimeMs }`; `putTimeline(items, expectedMtimeMs)` → `{ ok, changed, items, mtimeMs, reason? }`.
 - `web/editor.js` — CodeMirror 6 setup, manuscript typography, live word

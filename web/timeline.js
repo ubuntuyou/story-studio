@@ -617,7 +617,18 @@ export function mountTimeline(container, ctx) {
   }
 
   // ---- commits ----
-  async function commit() {
+  // Commits chain onto one in-flight promise: each starts only after the
+  // previous settles, so it reads the mtime the previous commit stored.
+  // A commit queued while another runs reads the newest items/acts when
+  // it starts — two quick arrow presses make two ordered PUTs, not a 409.
+  let commitChain = Promise.resolve();
+  function commit() {
+    const run = commitChain.then(() => doCommit());
+    commitChain = run.catch(() => {});
+    return run;
+  }
+
+  async function doCommit() {
     // Removing a scene can strand a break out of range — clamp before
     // the write so the whole-file refusal never fires on a user action.
     const clamped = clampActs(acts, sortedScenes().length);

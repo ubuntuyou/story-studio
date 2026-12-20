@@ -48,6 +48,13 @@ when a gotcha appears. Two modules live under one feature:
 - **No-op detection is by the write contract** (`writeTextAtomic` no-ops on
   byte-identity → `{ changed: false }`). A drag that lands at its original x is a
   no-op: the PUT is still issued, the file is never rewritten.
+- **Commit queue.** `commit()` chains through a `commitChain` promise: a
+  commit requested while one is in flight runs after it, and `doCommit`
+  reads the newest `items`/`acts` when it starts. Without the queue, two
+  rapid commits (e.g. two ArrowRight presses on a handle) both captured the
+  same pre-PUT `mtimeMs` and the second got a 409. The queue also keeps a
+  stale PUT from ever landing after a project switch: `timelineCommit`
+  refuses when the requested `projectPath` no longer matches the open one.
 
 ## Content model
 

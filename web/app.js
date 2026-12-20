@@ -1674,9 +1674,13 @@ function timelineSceneMeta(project) {
 }
 
 async function timelineCommit(items, acts = []) {
+  const requested = state.projectPath;
   if (timelineReady) await timelineReady;
+  // The project switched while the GET was in flight — the mtime and items
+  // belong to the old project, so do not PUT them into the new one.
+  if (requested !== state.projectPath) return { ok: false, reason: 'project-changed' };
   const result = await putTimeline({ items, acts }, state.timelineMtimeMs ?? null);
-  if (result.ok) {
+  if (result.ok && requested === state.projectPath) {
     state.timelineItems = items.map((i) => ({ ...i }));
     state.timelineActs = [...(result.acts ?? acts)];
     state.timelineMtimeMs = result.mtimeMs ?? state.timelineMtimeMs;
@@ -1746,11 +1750,20 @@ function destroyEditor() {
   clearTimeout(state.sceneRenderTimer);
 }
 
-// Reset every per-project key in state. Callers must make sure the editor is
-// destroyed (or will be) before handing control to the next project. Session-
-// level keys (view, dictionary, picker state, overlayOpen) are intentionally
-// untouched.
+// Reset every per-project key in state. This is the single reset path for
+// per-project UI: it destroys the editor, the timeline instance, and both
+// popovers itself (each destroy is a no-op when nothing is alive, so a
+// caller that already destroyed the editor is safe), and bumps
+// timelineMountId so a pending timeline GET from the old project is stale
+// when it resolves. Session-level keys (view, dictionary, picker state,
+// overlayOpen) are intentionally untouched.
 function resetProjectState() {
+  destroyEditor();
+  destroyTimelineInstance();
+  closeMenu();
+  closeItemMenu();
+  timelineMountId += 1;
+  timelineReady = null;
   state.project = null;
   state.projectPath = null;
   state.projectTitle = null;
@@ -1859,6 +1872,10 @@ async function renderEditor(path) {
       fieldNote.textContent = 'Multi-line value — edit in Obsidian';
     }
 
+    // Synopsis and status edits are dirty-tracked like body edits, so
+    // navigation guards (confirmDiscardIfDirty / beforeunload) cover them.
+    syn.addEventListener('input', () => { state.dirty = true; });
+
     // Enter never inserts a line break into this single-line-style field;
     // a pasted multi-line value is flattened to one line at paste time.
     syn.addEventListener('keydown', (e) => {
@@ -1872,6 +1889,7 @@ async function renderEditor(path) {
       const start = syn.selectionStart ?? syn.value.length;
       const end = syn.selectionEnd ?? syn.value.length;
       syn.value = `${syn.value.slice(0, start)}${text}${syn.value.slice(end)}`;
+      state.dirty = true;
       syn.selectionStart = syn.selectionEnd = start + text.length;
     });
 
@@ -1882,6 +1900,7 @@ async function renderEditor(path) {
     statusInput.className = 'field-input';
     statusInput.type = 'text';
     statusInput.placeholder = 'draft';
+    statusInput.addEventListener('input', () => { state.dirty = true; });
     statusInput.value = note.frontmatter.status ?? '';
     if (statusBlocked) {
       statusInput.value = '';
@@ -1981,6 +2000,12 @@ async function renderEditor(path) {
     if (saving) return;
     saving = true;
     saveBtn.disabled = true;
+    // The render token identifies this editor instance. If a newer render
+    // supersedes it while an await below is in flight, the save must not
+    // touch state.dirty / liveBaseline / liveDelta or editor-bound UI for
+    // the next note — only a status line naming the saved note is safe.
+    const saveToken = editorRenderToken;
+    const staleSave = () => saveToken !== editorRenderToken;
     const body = editorControls.getValue();
     const payload = { body, mtime: note.mtimeMs };
     // Flatten any line break that slipped past the input constraints, and
@@ -1997,6 +2022,7 @@ async function renderEditor(path) {
 
     try {
       const result = await saveNote(path, payload);
+      if (staleSave()) { setStatus(`Saved — ${note.title}`); return; }
       if (!result.ok && result.reason === 'stale-mtime') {
         showNotice('The file changed on disk since it was opened. Your edits are not saved.', 'error');
         setStatus('Save refused — the file changed on disk.');
@@ -2024,11 +2050,15 @@ async function renderEditor(path) {
       // scene back into the manifest and say so — the rail reflects it below.
       if (kind === 'scene') {
         const ensure = await ensureSceneListed(note.title, note.path).catch(() => null);
+        if (staleSave()) { setStatus(`Saved — ${note.title}`); return; }
         if (ensure && ensure.restored) setStatus('Scene list restored to block form');
       }
-      // Only clear the dirty flag when the live body still equals what
-      // was sent — text typed during the save is unsaved and must stay dirty.
-      if (editorControls.getValue() === body) {
+      // Only clear the dirty flag when the live body, synopsis, and status
+      // all still equal what was sent — text typed during the save is
+      // unsaved and must stay dirty.
+      const currentSyn = kind === 'scene' ? syn.value.replace(/\s*[\r\n]\s*/g, ' ').trim() || null : null;
+      const currentStatus = kind === 'scene' ? statusInput.value.replace(/\s*[\r\n]\s*/g, ' ').trim() || null : null;
+      if (editorControls.getValue() === body && currentSyn === flatSyn && currentStatus === flatStatus) {
         state.dirty = false;
         state.liveBaseline = body;
         state.liveDelta = 0;
@@ -2038,6 +2068,7 @@ async function renderEditor(path) {
       // Refresh the project model so the corkboard stays in sync.
       const requested = state.projectPath;
       const fresh = await getProject().catch(() => null);
+      if (staleSave()) return;
       if (fresh && requested === state.projectPath) state.project = fresh;
       renderBinder();
       renderCorkboard();
@@ -2045,10 +2076,11 @@ async function renderEditor(path) {
       renderWordTarget();  // a successful save may have moved the total
       renderDailyGoal();  // a successful save may have moved today's count
     } catch (err) {
+      if (staleSave()) { setStatus(`Save failed — ${note.title}`); return; }
       showNotice(`Save failed: ${err.message}`, 'error');
       setStatus('Save failed.');
     } finally {
-      saveBtn.disabled = false;
+      if (!staleSave()) saveBtn.disabled = false;
       saving = false;
     }
   }
@@ -2888,31 +2920,29 @@ async function confirmRemove(kind, path, title) {
   try {
     const isScene = kind === 'scene';
     const requested = state.projectPath;
-    // Refresh the model first so the mtime guard uses the current manifest
-    // mtime — a stale one (e.g. Obsidian rewrote the manifest) would otherwise
-    // refuse the delete and leave the item "deleted" in the user's mind.
-    const fresh = await getProject().catch(() => null);
-    if (requested !== state.projectPath) {
-      // The project was closed/reopened mid-delete — abort with B's state intact.
-      setStatus('Project changed — remove aborted.');
-      state.removing = null;
-      renderBinder();
-      return;
-    }
-    if (fresh) state.project = fresh;
-    let result = await deleteItem(path, isScene ? state.project.manifestMtimeMs : undefined);
-    // The manifest can still change in the window between the refresh and the
-    // delete — refresh once and retry before giving up.
+    // Send the mtime the binder was rendered from — no refetch before the
+    // delete. A stale manifest refuses server-side; the user confirms again
+    // against the fresh binder instead of the client retrying silently.
+    const result = await deleteItem(path, isScene ? state.project?.manifestMtimeMs : undefined);
     if (!result.ok && isScene && result.data && result.data.reason === 'stale-mtime') {
-      const fresher = await getProject().catch(() => null);
+      const fresh = await getProject().catch(() => null);
       if (requested !== state.projectPath) {
+        // The project was closed/reopened mid-delete — abort with B's state intact.
         setStatus('Project changed — remove aborted.');
         state.removing = null;
         renderBinder();
         return;
       }
-      if (fresher) state.project = fresher;
-      result = await deleteItem(path, state.project.manifestMtimeMs);
+      if (fresh) state.project = fresh;
+      state.removing = null;
+      renderBinder();
+      setStatus('The manifest changed. Confirm the removal again.');
+      // Still listed? Re-open the confirmation for the same scene, with the
+      // same exact-consequence text, against the fresh mtime.
+      if (state.project?.scenes?.some((s) => s.path === path)) {
+        await confirmRemove(kind, path, title);
+      }
+      return;
     }
 
     if (!result.ok) {
@@ -4258,12 +4288,15 @@ async function boot() {
   setPanelTab(state.panelTab);
   wirePickerEvents();
   document.getElementById('close-project')?.addEventListener('click', () => { closeSettingsMenu(); closeProject(); });
-  loadTheme();
-  wireSettingsMenu();
+  // themeMediaQuery must exist before loadTheme() applies a stored
+  // 'system' mode — otherwise systemDark() reads null and a dark OS
+  // paints light until the first change event.
   if (window.matchMedia) {
     themeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     themeMediaQuery.addEventListener('change', () => { if (state.theme.mode === 'system') applyTheme(); });
   }
+  loadTheme();
+  wireSettingsMenu();
   const growthPill = document.getElementById('growth-pill');
   growthPill?.addEventListener('click', () => { state.growthOpen ? closeGrowthPopover() : openGrowthPopover(); });
   renderDictionary(); // dictionary rail does not depend on the project model
