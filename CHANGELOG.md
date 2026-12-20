@@ -6,6 +6,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Fixed
+- **Review fixes V3** — wiki-link text is escaped once in `web/markdown.js`
+  (the input was already escaped before the link pass, so `[[Winter's Fire]]`
+  rendered `Winter&#39;s Fire` in the page); `data-link` is unchanged.
 - **Review fixes V1–V2** — tests no longer copy the live vault: new
   `test/helpers/fixture.js` (`makeProjectFixture`) writes a synthetic
   Winter's Fire-shaped project (real file names/keys, filler bodies) into

@@ -2,6 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderMarkdown } from '../web/markdown.js';
 
+// ── Wiki-link escaping (review V3) ────────────────────────────────────
+
+test('wiki link text is escaped exactly once (apostrophe)', () => {
+  const html = renderMarkdown("[[Winter's Fire]]");
+  assert.ok(html.includes(">Winter&#39;s Fire</a>"), html);
+  assert.ok(!html.includes('&amp;#39;'), html);
+});
+
+test('wiki link text is escaped exactly once (angle bracket)', () => {
+  const html = renderMarkdown('[[a<b]]');
+  assert.ok(html.includes('>a&lt;b</a>'), html);
+  assert.ok(!html.includes('&amp;lt;'), html);
+});
+
 // ── Strikethrough (SPEC D4) ────────────────────────────────────────────
 
 test('strikethrough: ~~text~~ → <del>text</del>', () => {
