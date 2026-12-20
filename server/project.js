@@ -9,6 +9,7 @@
 import path from 'node:path';
 import {
   readNote,
+  relPath,
   excerpt,
   compile,
   buildLinkIndex,
@@ -43,7 +44,7 @@ export function manifestMtimeMs(dir) {
 
 /** Project-relative path of the plot note for a project with the given title. */
 export function plotRelPath(title) {
-  return path.join('Plot', `${title}.md`);
+  return path.posix.join('Plot', `${title}.md`);
 }
 
 /**
@@ -325,7 +326,7 @@ export function normalizeSceneFolder(folder) {
 /** Project-relative path of a scene file from the manifest. */
 export function sceneRelPath(manifest, sceneName) {
   const folder = normalizeSceneFolder(manifest.sceneFolder);
-  return folder === '.' ? `${sceneName}.md` : path.join(folder, `${sceneName}.md`);
+  return folder === '.' ? `${sceneName}.md` : path.posix.join(folder, `${sceneName}.md`);
 }
 
 /**
@@ -443,7 +444,7 @@ export function buildProject(dir) {
         const abs = path.join(cur, entry.name);
         if (entry.isDirectory()) walk(abs);
         else if (entry.name.endsWith('.md')) {
-          const rel = path.relative(dir, abs);
+          const rel = relPath(dir, abs);
           characters.push({ path: rel, title: path.basename(abs, '.md') });
         }
       }
@@ -519,7 +520,7 @@ function markdownBasenames(dir) {
         walk(path.join(cur, entry.name));
       } else if (entry.name.toLowerCase().endsWith('.md')) {
         const base = entry.name.replace(/\.md$/i, '').toLowerCase();
-        if (!out.has(base)) out.set(base, path.relative(dir, path.join(cur, entry.name)));
+        if (!out.has(base)) out.set(base, relPath(dir, path.join(cur, entry.name)));
       }
     }
   };

@@ -329,6 +329,15 @@ export function editFrontmatter(fmText, edits) {
 }
 
 /**
+ * Project-relative path of `abs` under `dir`, always with `/` separators.
+ * Relative paths in the manifest, the API, and the link index use `/` on
+ * every platform; `path.relative` alone returns `\\` on Windows.
+ */
+export function relPath(dir, abs) {
+  return path.relative(dir, abs).split(path.sep).join('/');
+}
+
+/**
  * Atomic write of `newContent` to `absPath`. Temp file in the same directory,
  * fsync, rename — the original is never replaced in place. When
  * `expectedMtimeMs` is provided, the file's mtime is checked first and a
@@ -355,9 +364,14 @@ export function writeTextAtomic(absPath, newContent, expectedMtimeMs) {
 
   const dir = path.dirname(absPath);
   const tmp = path.join(dir, `.tmp-${path.basename(absPath)}.${process.pid}`);
-  fs.writeFileSync(tmp, newContent, { encoding: 'utf8', ...(stat ? { mode: stat.mode } : {}) });
-  const fd = fs.openSync(tmp, 'r');
-  try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  // One write handle for write + fsync: Windows refuses fsync on a read-only
+  // handle (EPERM). The mode applies at creation, so a read-only original
+  // still gets a read-only replacement.
+  const fd = stat ? fs.openSync(tmp, 'w', stat.mode) : fs.openSync(tmp, 'w');
+  try {
+    fs.writeFileSync(fd, newContent, { encoding: 'utf8' });
+    fs.fsyncSync(fd);
+  } finally { fs.closeSync(fd); }
   fs.renameSync(tmp, absPath);
 
   return { ok: true, changed: true, mtimeMs: fs.statSync(absPath).mtimeMs };
@@ -464,7 +478,7 @@ export function buildLinkIndex(dir) {
         if (cur === dir && entry.name === STUDIO_DIR) continue;
         walk(abs);
       } else if (entry.name.endsWith('.md')) {
-        const rel = path.relative(dir, abs);
+        const rel = relPath(dir, abs);
         const base = entry.name.replace(/\.md$/i, '').toLowerCase();
         if (index.has(base)) {
           if (index.get(base) !== rel) ambiguous.push(base);
