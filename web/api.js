@@ -137,6 +137,20 @@ export async function putTimeline({ items, acts = [] }, expectedMtimeMs) {
   });
 }
 
+/** Read the per-project dictionary sidecar. Returns { entries, mtimeMs }. */
+export async function getDictionary() {
+  const data = await getJson('/api/dictionary', 'GET /api/dictionary');
+  return { entries: data.entries ?? [], mtimeMs: data.mtimeMs ?? null };
+}
+
+/** Write the per-project dictionary sidecar. Returns a WriteResult. */
+export async function putDictionary(entries, expectedMtimeMs) {
+  return send('PUT', '/api/dictionary', { entries, expectedMtimeMs }, {
+    fallback: 'PUT /api/dictionary failed',
+    staleMessage: 'The dictionary changed since it was read. Reload before saving.',
+  });
+}
+
 /** Set (or clear) the daily word target in the manifest. Returns a WriteResult. */
 export async function setDailyTarget(target, expectedMtimeMs) {
   return send('PUT', '/api/project/daily-target', { target, expectedMtimeMs }, {

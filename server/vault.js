@@ -605,6 +605,36 @@ export function writeTimelineFile(absPath, newContent, expectedMtimeMs) {
 }
 
 /**
+ * Dictionary sidecar — raw file IO. The dictionary module owns the format
+ * ({ version, entries }) and its validation; this module hides the disk
+ * placement and the at-disk contract (missing file is a fresh start, never
+ * an error). The file lives in the visible `Studio/` folder so vault sync
+ * carries it.
+ */
+export function statDictionaryMtime(absPath) {
+  try {
+    return fs.statSync(absPath).mtimeMs;
+  } catch (err) {
+    if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return null;
+    throw err;
+  }
+}
+
+export function readDictionaryRaw(absPath) {
+  try {
+    return fs.readFileSync(absPath, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return null;
+    throw err;
+  }
+}
+
+export function writeDictionaryFile(absPath, newContent, expectedMtimeMs) {
+  fs.mkdirSync(path.dirname(absPath), { recursive: true });
+  return writeTextAtomic(absPath, newContent, expectedMtimeMs);
+}
+
+/**
  * Move old-layout studio data into STUDIO_DIR. Safe to call many times.
  * Returns { moved, conflicts, errors }; each entry is a project-relative
  * OLD path. Never overwrites, never deletes a file, never throws.

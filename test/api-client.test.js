@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { setProjectPath, getTimeline, listSnapshots, diffSnapshot, getSnapshot, getConfig, deleteItem, reorderScenes, saveNote, ensureSceneListed, createItem } from '../web/api.js';
+import { setProjectPath, getTimeline, getDictionary, putDictionary, listSnapshots, diffSnapshot, getSnapshot, getConfig, deleteItem, reorderScenes, saveNote, ensureSceneListed, createItem } from '../web/api.js';
 
 /** Stub globalThis.fetch with a recording fake. `respond(url, opts)` returns { status, body } or throws. */
 function stubFetch(t, respond) {
@@ -108,6 +108,30 @@ test('A-M2.9: a body with ok:false on a 200 returns ok:false', async (t) => {
   assert.equal(r.ok, false);
   assert.equal(r.reason, 'conflict');
   assert.equal(r.message, 'Exists.');
+});
+
+test('A-DP.8: getDictionary sends X-Project-Path and returns entries + mtimeMs', async (t) => {
+  const calls = stubFetch(t, () => ({ status: 200, body: { ok: true, entries: [{ typed: 'aine', spelling: 'Áine' }], mtimeMs: 42 } }));
+  const result = await getDictionary();
+  assert.equal(calls[0].url, '/api/dictionary');
+  assert.equal(calls[0].opts.headers['X-Project-Path'], '/fixture/project');
+  assert.deepEqual(result, { entries: [{ typed: 'aine', spelling: 'Áine' }], mtimeMs: 42 });
+});
+
+test('A-DP.8: getDictionary 500 throws with the server message', async (t) => {
+  stubFetch(t, () => ({ status: 500, body: { ok: false, reason: 'error', message: 'Dictionary read failed.' } }));
+  await assert.rejects(() => getDictionary(), (e) => e.message === 'Dictionary read failed.');
+});
+
+test('A-DP.8: putDictionary 409 returns the WriteResult envelope', async (t) => {
+  const calls = stubFetch(t, () => ({ status: 409, body: { ok: false, reason: 'stale-mtime', message: 'The dictionary changed since it was read. Reload before saving.' } }));
+  const r = await putDictionary([{ typed: 'aine', spelling: 'Áine' }], 42);
+  assert.equal(calls[0].url, '/api/dictionary');
+  assert.deepEqual(JSON.parse(calls[0].opts.body), { entries: [{ typed: 'aine', spelling: 'Áine' }], expectedMtimeMs: 42 });
+  assert.equal(r.ok, false);
+  assert.equal(r.status, 409);
+  assert.equal(r.reason, 'stale-mtime');
+  assert.equal(r.message, 'The dictionary changed since it was read. Reload before saving.');
 });
 
 test('A-B3: four GET wrappers prefer data.message over data.error', async (t) => {

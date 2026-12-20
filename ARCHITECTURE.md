@@ -309,8 +309,8 @@ and the item is still open — never before the attempt.
 
 ## Dictionary autocorrect (v0.3)
 
-The autocorrect feature is client-side only — no server change, no vault
-write. It is deliberately narrow and stateless past one key:
+The autocorrect engine is client-side; the entries are per-project server
+state (`Studio/dictionary.json`, see below). It is deliberately narrow:
 
 - `web/dictionary.js` — pure engine, no DOM. `fold` (case-fold + strip
   diacritics + whitespace collapse), `normalizeEntry` (valid entries only),
@@ -325,12 +325,20 @@ write. It is deliberately narrow and stateless past one key:
   injected getter, matches the word run before the caret, and dispatches one
   transaction replacing the matched range with `spelling + boundary` (or
   `spelling + '\n'` for Enter). One transaction = one undo step.
-- `web/app.js` — owns `state.dictionary` (localStorage-backed via one key,
-  `story-studio.dictionary`, `{ typed, spelling }` entries; corrupt/unreadable
-  reads → `[]`; writes are try/catch so private mode keeps entries in memory
-  only) and the rail section (`#binder-dictionary`, inline add prompt,
-  exact-consequence remove confirm, vault-scan import button). Entries are
-  studio-side only — never written to the vault.
+- `server/dictionary.js` — deep module owning `Studio/dictionary.json`
+  (`{ version: 1, entries }`). `parseDictionary` repairs on read (drops
+  invalid entries, first per folded trigger wins); `validateEntries` refuses
+  bad writes (`bad-entries`); `putDictionary` writes whole-file atomically
+  under an exact mtime guard (stale → 409, missing mtime → 400). Validation
+  reuses the pure `fold`/`normalizeEntry` from `web/dictionary.js`. IO goes
+  through the `stat/read/writeDictionary*` trio in `vault.js`.
+- `web/app.js` — owns `state.dictionary` (per-project; loaded via
+  `GET /api/dictionary` on open, saved via `PUT /api/dictionary` with the
+  last-seen `dictMtimeMs`; a failed save reloads from disk) and the rail
+  section (`#binder-dictionary`, inline add prompt, exact-consequence remove
+  confirm, vault-scan import button). The legacy global `localStorage` key
+  migrates once, into the first project opened with no sidecar file, then is
+  removed. The right-click menu's Add/Remove reuse the same load/save path.
 - Session-scoped toggle: `state.autocorrectEnabled` (default true, never
   persisted). The editor is never re-inited on toggle.
 
@@ -365,8 +373,8 @@ are all untouched.
   no `++` underline syntax. The only renderer change is `<u>` unescape
   (one `<u>` before the wiki-link placeholder pass) plus the strikethrough
   pass with placeholder protection.
-- Dictionary add/remove reuse the same `story-studio.dictionary` key and
-  the same `loadDictionary`/`saveDictionary`/`renderDictionary`/
+- Dictionary add/remove reuse the same per-project `Studio/dictionary.json`
+  and the same `loadDictionary`/`saveDictionary`/`renderDictionary`/
   `renderDictAddSlot` path as the rail — the menu is a second entry point,
   not a second store. Add mirrors the rail prompt (typed label, spelling
   input, inline validation, Enter=Add, Escape=Cancel); duplicate adds show
@@ -678,9 +686,9 @@ the shape.
 
 ### v0.3 — Dictionary autocorrect (`archive/specs/SPEC_dictionary.md`)
 
-- **Storage is studio-side only** — localStorage, one key
-  (`story-studio.dictionary`), never the vault (the dictionary is not novel
-  content). Loss on browser data clear is accepted.
+- **Storage is per-project studio data** — `Studio/dictionary.json` per
+  project (supersedes the original global localStorage key; legacy global
+  entries migrate once into the first project opened with no sidecar file).
 - **Hand-maintained, never derived at read time** — vault is used only for an
   explicit one-click import; removal must work unconditionally.
 - **Exact folded match, longest wins** — fold (case-fold + strip diacritics +

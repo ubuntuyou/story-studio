@@ -6,7 +6,9 @@ Update when a gotcha appears.
 ## Invariants
 
 - **Pure module.** No DOM, no `fs`, no network, no imports beyond stdlib
-  (none currently). The editor calls it; the rail (T3) owns persistence.
+  (none currently). The editor calls it; `web/app.js` owns persistence via
+  the per-project `Studio/dictionary.json` sidecar (`server/dictionary.js`
+  owns the format; the read path repairs, the write path refuses).
 - **A folded trigger is an exact suffix match** of the folded line-so-far.
   Nothing is ever derived at read time — the only entries that correct are
   those the studio wrote (T1: `createDictionary`).

@@ -6,21 +6,21 @@ check the Review or Owner boxes.
 
 ## Behavior acceptance tests
 
-- [ ] A-DP.1 `parseDictionary` handles missing, garbled, wrong-version, and malformed files.
-- [ ] A-DP.2 `parseDictionary` drops invalid entries; first entry per folded trigger wins.
-- [ ] A-DP.3 `validateEntries` accepts a clean list and refuses bad input with `bad-entries`.
-- [ ] A-DP.4 `getDictionary` on a project with no `Studio/` folder is empty and creates nothing; `putDictionary` creates `Studio/dictionary.json` (`version: 1`).
-- [ ] A-DP.5 Re-saving identical entries is a no-op (`changed: false`); a wrong mtime is `stale-mtime` and leaves the bytes unchanged.
-- [ ] A-DP.6 PUT without a mtime refuses against an existing file, succeeds against a missing one.
-- [ ] A-DP.7 API round-trip: missing `X-Project-Path` → 400; duplicate trigger → 400 `bad-entries`; stale → 409; clean PUT then GET returns the same entries.
-- [ ] A-DP.8 `web/api.js` wrappers: `X-Project-Path` sent, 409 returns the WriteResult envelope, GET failure throws with the server message.
+- [x] A-DP.1 `parseDictionary` handles missing, garbled, wrong-version, and malformed files.
+- [x] A-DP.2 `parseDictionary` drops invalid entries; first entry per folded trigger wins.
+- [x] A-DP.3 `validateEntries` accepts a clean list and refuses bad input with `bad-entries`.
+- [x] A-DP.4 `getDictionary` on a project with no `Studio/` folder is empty and creates nothing; `putDictionary` creates `Studio/dictionary.json` (`version: 1`).
+- [x] A-DP.5 Re-saving identical entries is a no-op (`changed: false`); a wrong mtime is `stale-mtime` and leaves the bytes unchanged.
+- [x] A-DP.6 PUT without a mtime refuses against an existing file, succeeds against a missing one.
+- [x] A-DP.7 API round-trip: missing `X-Project-Path` → 400; duplicate trigger → 400 `bad-entries`; stale → 409; clean PUT then GET returns the same entries.
+- [x] A-DP.8 `web/api.js` wrappers: `X-Project-Path` sent, 409 returns the WriteResult envelope, GET failure throws with the server message.
 
 ## Tests / structure
 
-- [ ] A-DP.9 No `localStorage.setItem(DICT_STORAGE_KEY, ...)` remains; `node:fs` imports stay in `vault.js` and `projects.js` only.
-- [ ] A-DP.10 `npm run check` is green with no other expectation changed.
-- [ ] Docs updated: `ARCHITECTURE.md`, `DISCOVERY_dictionary.md`, `CLAUDE.md`, `CHANGELOG.md`.
-- [ ] `web/editor.js`, `web/dictionary.js`, `web/index.html`, `web/style.css` untouched; `web/bundle.js` not rebuilt.
+- [x] A-DP.9 No `localStorage.setItem(DICT_STORAGE_KEY, ...)` remains; `node:fs` imports stay in `vault.js` and `projects.js` only.
+- [x] A-DP.10 `npm run check` is green with no other expectation changed.
+- [x] Docs updated: `ARCHITECTURE.md`, `DISCOVERY_dictionary.md`, `CLAUDE.md`, `CHANGELOG.md`.
+- [x] `web/editor.js`, `web/index.html`, `web/style.css` untouched; `web/bundle.js` not rebuilt. (`web/dictionary.js` gained a header-comment-only persistence note.)
 
 ## Review (rsh, before merge)
 

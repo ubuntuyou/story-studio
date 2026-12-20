@@ -113,11 +113,12 @@ match is a valid answer (`|| true`), not a failure.
   Enter; reads the dictionary via an injected getter; one transaction.
   Toggle is session-scoped (`state.autocorrectEnabled`, default true, never
   persisted) and never re-inits the editor.
-- Persistence is studio-side only: one localStorage key
-  (`story-studio.dictionary`, `{ typed, spelling }`). Rail UI lives in
-  `web/app.js` + `web/index.html` (`#binder-dictionary`, inline add prompt,
-  remove × with exact-consequence confirm, vault-scan import). Entries
-  are NEVER written to the vault.
+- Persistence is per-project: `Studio/dictionary.json` via
+  `server/dictionary.js` (mtime-guarded PUT). `web/app.js` loads on project
+  open and saves on every mutation; the legacy global localStorage key
+  migrates once into the first project opened with no sidecar file. Rail UI
+  lives in `web/app.js` + `web/index.html` (`#binder-dictionary`, inline add
+  prompt, remove × with exact-consequence confirm, vault-scan import).
 - Paste never triggers autocorrect (v0.3 boundary, not a bug). Tracked as
   `TICKET-dictionary-paste.md` — do not "fix" it outside that ticket.
 
@@ -138,8 +139,8 @@ match is a valid answer (`|| true`), not a failure.
   open, destroyed on close; ✓ at open time via `isWrapped`; disabled-not-
   hidden items; add-spelling prompt with inline validation; duplicate →
   "Already in dictionary."; exact-consequence remove confirm. Dictionary
-  entries reuse the same `story-studio.dictionary` key as the rail — the
-  menu is a second entry point, not a second store.
+  entries reuse the same per-project `Studio/dictionary.json` as the rail —
+  the menu is a second entry point, not a second store.
 - `web/markdown.js` — the only renderer change: `<u>` unescape (one `<u>`
   before the wiki-link placeholder pass) + `~~` strikethrough with wiki-link
   placeholder protection.

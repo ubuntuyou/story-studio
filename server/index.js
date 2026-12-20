@@ -17,6 +17,7 @@ import { buildProject, buildProjectWithBodies, compileManuscript, reorderScenes,
 import { lintBook } from './lint.js';
 import { createSnapshot, listSnapshots, getSnapshot, restoreSnapshot, compareSnapshot } from './snapshots.js';
 import { getTimeline, putTimeline } from './timeline.js';
+import { getDictionary, putDictionary } from './dictionary.js';
 import { resolveProject, createProject, browseDir } from './projects.js';
 import { statusForReason } from './reasons.js';
 import { resolveSafePath, readNote, writeNote, countWords, fileExists, isDirectory, readBinaryFile, readTextFile, migrateStudioData } from './vault.js';
@@ -294,6 +295,28 @@ async function handleApi(req, res, url) {
       const dir = projectDirFromRequest(req, res);
       if (!dir) return;
       const result = await putTimeline(dir, { items: payload.items, acts: payload.acts, expectedMtimeMs: payload.expectedMtimeMs });
+      return sendResult(res, result, { project: true });
+    } catch (err) {
+      return sendJson(res , 400, { ok: false, reason: 'bad-request', message: String(err) });
+    }
+  }
+  if (req.method === 'GET' && url.pathname === '/api/dictionary') {
+    try {
+      const dir = projectDirFromRequest(req, res);
+      if (!dir) return;
+      const result = await getDictionary(dir);
+      if (!result.ok) return sendJson(res, 400, { ok: false, reason: result.reason, message: result.message });
+      return sendJson(res, 200, { ok: true, entries: result.entries, mtimeMs: result.mtimeMs });
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, reason: 'error', message: String(err) });
+    }
+  }
+  if (req.method === 'PUT' && url.pathname === '/api/dictionary') {
+    try {
+      const payload = JSON.parse(await readBody(req) || '{}');
+      const dir = projectDirFromRequest(req, res);
+      if (!dir) return;
+      const result = await putDictionary(dir, { entries: payload.entries, expectedMtimeMs: payload.expectedMtimeMs });
       return sendResult(res, result, { project: true });
     } catch (err) {
       return sendJson(res , 400, { ok: false, reason: 'bad-request', message: String(err) });

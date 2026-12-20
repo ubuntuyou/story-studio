@@ -6,6 +6,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Changed
+- **Dictionary per project** — entries move from one global `localStorage`
+  key to a per-project `Studio/dictionary.json` sidecar (`server/dictionary.js`,
+  mtime-guarded `GET`/`PUT /api/dictionary`). Entries no longer leak between
+  books and travel with the project. The legacy global entries migrate once,
+  into the first project opened with no sidecar file. The engine, rail, and
+  import behavior are unchanged. Tests: `test/dictionary-server.test.js`
+  (A-DP.1–A-DP.7), `test/api-client.test.js` (A-DP.8).
 - **Studio is the only editor** — messages that pointed at Obsidian now point
   at a text editor (garbled `characters:` blocks, multi-line `synopsis:` /
   `status:` values, duplicate manifest keys, the growth popover note). The

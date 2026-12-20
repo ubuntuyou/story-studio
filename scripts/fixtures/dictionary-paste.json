@@ -1,5 +1,5 @@
 {
-  "description": "Dictionary paste fixture — one scene with pre-existing body text; dictionary entries seeded via localStorage in QA (story-studio.dictionary).",
+  "description": "Dictionary paste fixture — one scene with pre-existing body text; dictionary entries seeded via the Studio/dictionary.json sidecar in QA (PUT /api/dictionary).",
   "files": [
     {
       "path": "Winter's Fire Manuscript.md",
