@@ -15,6 +15,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
   Windows fixes found on a native host: a save no longer fails with `EPERM`
   (`fsync` now uses the write handle), and project-relative paths use `/`
   on every platform (`relPath`).
+- **Project picker path field** — the picker shows the folder path in an
+  editable field (Enter or `Go`). `Up one level` works from a folder that
+  does not exist, and a missing default location starts in its nearest
+  existing folder.
 - **Electron wrapper** — Story Studio now runs as a macOS app.
   `electron/main.js` starts `startServer({ port: 4600 })` in the app process
   and opens one window on it; `electron/shell-rules.js` holds the pure

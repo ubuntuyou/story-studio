@@ -250,6 +250,18 @@ export function createProject({ title, location, defaultLocation, preset } = {})
  * entry when not at the filesystem root. Never returns files or anything
  * deeper. Missing/unreadable directory → honest refusal.
  */
+/** Nearest existing folder above `p`, or null. Lets the picker leave a
+ *  folder that does not exist (a default location on a new machine). */
+function nearestExistingDir(p) {
+  let cur = path.dirname(p);
+  for (;;) {
+    try { if (fs.statSync(cur).isDirectory()) return cur; } catch { /* keep climbing */ }
+    const up = path.dirname(cur);
+    if (up === cur) return null;
+    cur = up;
+  }
+}
+
 export function browseDir(rawPath) {
   if (typeof rawPath !== 'string' || rawPath.trim() === '') {
     return { ok: false, error: 'A directory path is required.' };
@@ -262,7 +274,7 @@ export function browseDir(rawPath) {
   try {
     real = fs.realpathSync(trimmed);
   } catch {
-    return { ok: false, error: 'Directory does not exist.' };
+    return { ok: false, error: 'Directory does not exist.', parent: nearestExistingDir(trimmed) };
   }
   let stat;
   try {
@@ -271,7 +283,7 @@ export function browseDir(rawPath) {
     return { ok: false, error: 'Directory is unreadable.' };
   }
   if (!stat.isDirectory()) {
-    return { ok: false, error: 'Path is not a directory.' };
+    return { ok: false, error: 'Path is not a directory.', parent: nearestExistingDir(trimmed) };
   }
   let names;
   try {

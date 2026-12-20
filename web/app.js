@@ -3868,20 +3868,29 @@ async function currentDefaultLocation() {
 /** Refresh the browsed directory listing and re-render the picker. */
 async function refreshPicker() {
   if (state.pickerLoading) return;
+  let fromDefault = false;
   if (!state.pickerDir) {
     const def = await currentDefaultLocation();
     state.pickerDir = def || null;
+    fromDefault = true;
   }
   if (!state.pickerDir) return;
   state.pickerLoading = true;
   state.pickerError = null;
   renderProjectsView();
   try {
-    const res = await browseDirectories(state.pickerDir);
+    let res = await browseDirectories(state.pickerDir);
+    // A default location that does not exist (a new machine) is not an
+    // error the user caused: start in the nearest existing folder.
+    if (!res.ok && fromDefault && res.parent) {
+      state.pickerDir = res.parent;
+      res = await browseDirectories(state.pickerDir);
+    }
     if (!res.ok) {
       state.pickerError = { text: res.error };
       state.pickerProjects = [];
-      state.pickerParent = null;
+      // The server names the nearest existing folder, so Up still works.
+      state.pickerParent = res.parent || null;
     } else {
       state.pickerParent = res.parent;
       const entries = await Promise.all(res.entries.map(async (e) => {
@@ -4090,10 +4099,22 @@ function renderProjectsView() {
   up.dataset.action = 'up';
   up.disabled = state.pickerLoading || !state.pickerParent;
   nav.append(up);
-  const cur = document.createElement('span');
-  cur.className = 'picker-fs-path';
-  cur.textContent = state.pickerDir;
+  // Editable path: type or paste a folder path, then Enter or Go.
+  const cur = document.createElement('input');
+  cur.type = 'text';
+  cur.id = 'picker-path-input';
+  cur.className = 'picker-fs-path picker-path-input';
+  cur.setAttribute('aria-label', 'Folder path');
+  cur.spellcheck = false;
+  cur.autocomplete = 'off';
+  cur.value = state.pickerDir || '';
   nav.append(cur);
+  const go = document.createElement('button');
+  go.type = 'button';
+  go.textContent = 'Go';
+  go.dataset.action = 'go-path';
+  go.disabled = state.pickerLoading;
+  nav.append(go);
   el.appendChild(nav);
 
   if (state.pickerError) {
@@ -4223,9 +4244,24 @@ async function createProjectFromPicker() {
   renderProjectsView();
 }
 
+/** Browse to the folder typed in the picker's path field. */
+function goToTypedPickerPath() {
+  const input = document.getElementById('picker-path-input');
+  const typed = input ? input.value.trim() : '';
+  if (!typed) return;
+  state.pickerDir = typed;
+  refreshPicker();
+}
+
 function wirePickerEvents() {
   const el = document.getElementById('view-projects');
   if (!el) return;
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target && e.target.id === 'picker-path-input') {
+      e.preventDefault();
+      goToTypedPickerPath();
+    }
+  });
   el.addEventListener('click', (e) => {
     const target = e.target.closest('[data-action]');
     if (!target) return;
@@ -4236,6 +4272,7 @@ function wirePickerEvents() {
       refreshPicker();
       return;
     }
+    if (action === 'go-path') { goToTypedPickerPath(); return; }
     if (action === 'open') { openProjectByPath(target.dataset.path); return; }
     if (action === 'new-project') { state.createForm.open = true; state.createForm.error = null; renderProjectsView(); return; }
     if (action === 'cancel-create') { state.createForm.open = false; state.createForm.error = null; renderProjectsView(); return; }
