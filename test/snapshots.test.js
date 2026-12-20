@@ -347,7 +347,10 @@ test('A-B6: browse garbled snapshot answers 500 unreadable with the parser messa
 
 test('A-B6: browse unreadable (chmod 000) snapshot answers 500 unreadable, no absolute path', async (t) => {
   // Permission bits do not block an Administrator read on Windows.
-  if (process.platform === 'win32') t.skip('chmod 000 does not make a file unreadable for Administrator on win32');
+  if (process.platform === 'win32') {
+    t.skip('chmod 000 does not make a file unreadable for Administrator on win32');
+    return;
+  }
   await withServer(t, async ({ base, projectPath }) => {
     const created = await (await fetch(`${base}/api/snapshots`, {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-project-path': projectPath }, body: '{}',

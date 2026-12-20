@@ -38,7 +38,7 @@ O1 was not chosen, so no workflow box applies.
 Run every check on a `/tmp` fixture project (`node scripts/qa-server.js` copy),
 never the real vault.
 
-- [ ] `npm run check` re-run on the branch by the reviewer.
+- [x] `npm run check` re-run on the branch by the reviewer.
 - [ ] Windows: the installer installs and the app starts from the Start menu,
       shows the project picker, and `curl http://127.0.0.1:4600/api/version`
       returns 200.
@@ -58,7 +58,7 @@ never the real vault.
       and quits.
 - [ ] Export: the manuscript export saves a file through the save dialog.
 - [ ] `:4599` and the QA server still start and serve while the app runs.
-- [ ] macOS: the existing `app:build` artifact still verifies (A-WL.4).
+- [x] macOS: the existing `app:build` artifact still verifies (A-WL.4).
 
 ## Owner review
 
@@ -68,3 +68,21 @@ never the real vault.
       theme, no recent projects; dictionary loads from the project; default
       location is `%USERPROFILE%\Obsidian\My Vault` on Windows).
 - [ ] Owner: the unsigned Windows build's SmartScreen warning is acceptable.
+
+## Review notes (rsh, 2026-12-20)
+
+- Fixed: the build scripts used `--arch=x64`. electron-builder rejects that
+  flag. The scripts now use `--x64`.
+- Fixed: the `deb` target threw without a maintainer and a homepage.
+  `package.json` now holds placeholder values for both.
+- Fixed: the `win32` skip in the chmod-000 test did not return, so the test
+  body still ran on Windows.
+- Evidence on the Mac only: `npm run check` 432/432; the macOS build to a
+  temp folder exits 0 and `codesign --verify --deep` exits 0; a Mac
+  cross-build of the `deb` exits 0. The cross-build is a smoke look, not
+  proof for A-WL.6.
+- Open risk for A-WL.7: on Windows, `path.relative` returns backslash paths
+  for character notes and the link index (`server/project.js`,
+  `server/vault.js`). The frontend splits paths on `/`. Check character rows,
+  wikilinks, and the continuity index in the Windows QA.
+
