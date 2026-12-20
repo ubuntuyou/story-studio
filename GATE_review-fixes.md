@@ -8,9 +8,9 @@ marked **Owner**.
 ## Owner approval (before build)
 
 - [ ] **Owner** approves `SPEC_review-fixes.md`.
-- [ ] **Owner** approves the V1 fixture approach: real file names and keys,
+- [x] **Owner** approves (2026-12-20) the V1 fixture approach: real file names and keys,
       filler bodies, no novel text.
-- [ ] **Owner** approves the V4 behavior change: a stale delete asks again
+- [x] **Owner** approves (2026-12-20) the V4 behavior change: a stale delete asks again
       and does not retry.
 
 ## Step 1 — gate and server (V1, V2)
