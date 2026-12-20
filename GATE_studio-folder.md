@@ -6,24 +6,24 @@ check the Review or Owner boxes.
 
 ## Behavior acceptance tests
 
-- [ ] A-SF.1 Timeline saves write `Studio/timeline.json`; no `.story-studio/` appears.
-- [ ] A-SF.2 Daily goal writes `Studio/daily-goal.json`, and creates `Studio/` when missing.
-- [ ] A-SF.3 New snapshot `rel` matches `^Studio/snapshots/.+\.md$`.
-- [ ] A-SF.4 `getSnapshot` rejects `.snapshots/x.md`, `Studio/x.md`, `Studio/snapshots/../x.md`.
-- [ ] A-SF.5 Migration moves timeline, daily goal, and snapshots; bytes are equal.
-- [ ] A-SF.6 Empty old folders are removed; a non-empty old folder stays.
-- [ ] A-SF.7 Conflict keeps both files unchanged and reports the old path.
-- [ ] A-SF.8 A second migration call is a no-op.
-- [ ] A-SF.9 A project with no studio data gets no `Studio/` folder from the migration.
-- [ ] A-SF.10 `buildLinkIndex` and `markdownBasenames` skip root `Studio/` only.
-- [ ] A-SF.11 API on an old-layout temp project returns the old snapshots and timeline.
+- [x] A-SF.1 Timeline saves write `Studio/timeline.json`; no `.story-studio/` appears.
+- [x] A-SF.2 Daily goal writes `Studio/daily-goal.json`, and creates `Studio/` when missing.
+- [x] A-SF.3 New snapshot `rel` matches `^Studio/snapshots/.+\.md$`.
+- [x] A-SF.4 `getSnapshot` rejects `.snapshots/x.md`, `Studio/x.md`, `Studio/snapshots/../x.md`.
+- [x] A-SF.5 Migration moves timeline, daily goal, and snapshots; bytes are equal.
+- [x] A-SF.6 Empty old folders are removed; a non-empty old folder stays.
+- [x] A-SF.7 Conflict keeps both files unchanged and reports the old path.
+- [x] A-SF.8 A second migration call is a no-op.
+- [x] A-SF.9 A project with no studio data gets no `Studio/` folder from the migration.
+- [x] A-SF.10 `buildLinkIndex` and `markdownBasenames` skip root `Studio/` only.
+- [x] A-SF.11 API on an old-layout temp project returns the old snapshots and timeline.
 
 ## Tests / structure
 
-- [ ] `npm run check` is green. No expectation changed except the path literals in the ticket's table.
-- [ ] `grep -rn "'\.snapshots'\|'\.story-studio'\|'\.daily-goal" server/` matches only inside `migrateStudioData`.
-- [ ] `grep -n "import fs\|from 'node:fs'" server/*.js` matches only `vault.js` and `projects.js`.
-- [ ] Docs updated: `ARCHITECTURE.md`, `DISCOVERY_snapshots.md`, `DISCOVERY_timeline.md`, `DISCOVERY_vault.md`, `CLAUDE.md`, `CHANGELOG.md`.
+- [x] `npm run check` is green. No expectation changed except the path literals in the ticket's table.
+- [x] `grep -rn "'\.snapshots'\|'\.story-studio'\|'\.daily-goal" server/` matches only inside `migrateStudioData`.
+- [x] `grep -n "import fs\|from 'node:fs'" server/*.js` matches only `vault.js` and `projects.js`.
+- [x] Docs updated: `ARCHITECTURE.md`, `DISCOVERY_snapshots.md`, `DISCOVERY_timeline.md`, `DISCOVERY_vault.md`, `CLAUDE.md`, `CHANGELOG.md`.
 
 ## Review (rsh, before merge)
 
