@@ -162,6 +162,10 @@ test('restore: stale mtime refuses with zero writes (all-or-nothing)', () => {
   // client reports the real mtimes; then "something" changes Alpha on disk after load
   const sceneMtimes = { 'Beats/Alpha.md': fs.statSync(alpha).mtimeMs, 'Beats/Beta.md': fs.statSync(beta).mtimeMs };
   fs.writeFileSync(alpha, alphaBefore + '\nmore text\n');
+  // Force a later mtime. A write in the same clock tick keeps the old mtime
+  // on Windows, and the guard then sees no change.
+  const later = new Date(sceneMtimes['Beats/Alpha.md'] + 2000);
+  fs.utimesSync(alpha, later, later);
   // The client sent the pre-change mtime for Alpha → preflight must refuse
   // WITHOUT touching Beta.
   const result = restoreSnapshot(vault, { path: snap.path, sceneMtimes });

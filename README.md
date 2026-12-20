@@ -16,7 +16,7 @@ npm start       # serves http://127.0.0.1:4599/
 
 Environment variables:
 
-- `VAULT` — path to the Obsidian vault (default `~/Obsidian/My Vault`).
+- `VAULT` — starting location for the project picker (default: the user's home directory). The picker can browse anywhere from there.
 - `PORT` — port to bind (default `4599`).
 
 Open the URL in a current Chrome or Safari.

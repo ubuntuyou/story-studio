@@ -152,3 +152,8 @@ file through to deletion (review V2).
 - **Path separators**: a project-relative path always uses `/`. Build it with
   `relPath(dir, abs)` or `path.posix.join`. `path.relative` and `path.join`
   return `\` on Windows, and such a path never matches a manifest entry.
+- **Windows: two writes in one clock tick share an mtime.** A file written
+  twice within the same tick keeps the same `mtimeMs`, so an mtime guard
+  sees no change. A test that needs a stale mtime must set a later mtime
+  with `fs.utimesSync`; a bare second write fails at random on Windows.
+
