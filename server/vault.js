@@ -461,6 +461,7 @@ export function buildLinkIndex(dir) {
       const abs = path.join(cur, entry.name);
       if (entry.isDirectory()) {
         if (entry.name === 'Snapshots') continue;
+        if (cur === dir && entry.name === STUDIO_DIR) continue;
         walk(abs);
       } else if (entry.name.endsWith('.md')) {
         const rel = path.relative(dir, abs);

@@ -515,6 +515,7 @@ function markdownBasenames(dir) {
       if (entry.name.startsWith('.')) continue;
       if (entry.isDirectory()) {
         if (entry.name === 'Snapshots') continue;
+        if (cur === dir && entry.name === STUDIO_DIR) continue;
         walk(path.join(cur, entry.name));
       } else if (entry.name.toLowerCase().endsWith('.md')) {
         const base = entry.name.replace(/\.md$/i, '').toLowerCase();
