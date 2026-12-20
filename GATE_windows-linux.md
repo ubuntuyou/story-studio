@@ -17,7 +17,7 @@ check the Review or Owner boxes.
 - [x] A-WL.5 Windows build exits 0; `win-unpacked/Story Studio.exe` and a
       `Story Studio Setup *.exe` installer exist.
 - [x] A-WL.6 Linux build exits 0; `*.AppImage` and `*.deb` exist.
-- [ ] A-WL.7 Windows QA: picker, `/api/version` 200, fixture edit saves,
+- [x] A-WL.7 Windows QA: picker, `/api/version` 200, fixture edit saves,
       Stay/Leave, port 4600 closes on quit.
 - [ ] A-WL.8 Linux QA: same checks from the `AppImage`; `deb` installs.
 
@@ -142,3 +142,11 @@ did not exist, `Up one level` was disabled, and the picker had no path field.
 - Owner report 2026-12-20: the new NSIS installer installed and the picker works.
   rsh then started the installed copy through the Start menu shortcut on the
   owner's desktop session: `/api/version` returns 200 (version 0.4.0).
+- Owner report 2026-12-20, installed Windows copy: a typed edit saves; the
+  `Stay` / `Leave` dialog appears and both buttons work; the theme and a
+  dictionary entry survive a restart; a second launch focuses the first
+  window; the export saves through the save dialog. With the rsh checks
+  above (quit closes port 4600), A-WL.7 passes.
+- The Review boxes for these checks stay open until the same checks pass on
+  Linux (A-WL.8).
+
