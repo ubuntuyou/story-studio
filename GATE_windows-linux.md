@@ -19,7 +19,10 @@ check the Review or Owner boxes.
 - [x] A-WL.6 Linux build exits 0; `*.AppImage` and `*.deb` exist.
 - [x] A-WL.7 Windows QA: picker, `/api/version` 200, fixture edit saves,
       Stay/Leave, port 4600 closes on quit.
-- [ ] A-WL.8 Linux QA: same checks from the `AppImage`; `deb` installs.
+- [x] ~~A-WL.8 Linux QA: same checks from the `AppImage`; `deb` installs.~~
+      Dropped by the owner 2026-12-20. The owner does not need the hands-on
+      Linux run or the `deb` install. The scripted `AppImage` run passed
+      (see Native-host results).
 
 ## Tests / structure
 
@@ -43,8 +46,9 @@ never the real vault.
 - [x] Windows: the installer installs and the app starts from the Start menu,
       shows the project picker, and `curl http://127.0.0.1:4600/api/version`
       returns 200.
-- [ ] Linux: the `AppImage` starts and the `deb` installs; same picker and
-      `/api/version` checks.
+- [x] ~~Linux: the `AppImage` starts and the `deb` installs; same picker and
+      `/api/version` checks.~~ The `AppImage` part passed; the `deb` install
+      was dropped by the owner 2026-12-20.
 - [ ] Use: open the fixture project, edit a scene, save; the file on disk
       holds the new text.
 - [ ] Settings persist: set a theme and add a dictionary entry, quit, reopen;
@@ -58,7 +62,7 @@ never the real vault.
 - [ ] Port in use: with another process on 4600, the app shows the error box
       and quits.
 - [ ] Export: the manuscript export saves a file through the save dialog.
-- [ ] `:4599` and the QA server still start and serve while the app runs.
+- [x] `:4599` and the QA server still start and serve while the app runs.
 - [x] macOS: the existing `app:build` artifact still verifies (A-WL.4).
 
 ## Owner review
@@ -149,4 +153,10 @@ did not exist, `Up one level` was disabled, and the picker had no path field.
   above (quit closes port 4600), A-WL.7 passes.
 - The Review boxes for these checks stay open until the same checks pass on
   Linux (A-WL.8).
+- Owner decision 2026-12-20: drop A-WL.8 and the `deb` install check.
+- rsh 2026-12-20, macOS: with the app serving on 4600, `:4599` answers 200
+  and the QA server starts, answers 200 on 4612, and stops.
+- rsh 2026-12-20, Linux: with another process on 4600, the `AppImage` does
+  not serve and does not print `listening on`; the process stays open, which
+  fits an open error box. The box itself was not seen over SSH.
 
