@@ -19,7 +19,7 @@ import { createSnapshot, listSnapshots, getSnapshot, restoreSnapshot, compareSna
 import { getTimeline, putTimeline } from './timeline.js';
 import { resolveProject, createProject, browseDir } from './projects.js';
 import { statusForReason } from './reasons.js';
-import { resolveSafePath, readNote, writeNote, countWords, fileExists, isDirectory, readBinaryFile, readTextFile } from './vault.js';
+import { resolveSafePath, readNote, writeNote, countWords, fileExists, isDirectory, readBinaryFile, readTextFile, migrateStudioData } from './vault.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -47,15 +47,29 @@ function buildInfo() {
 }
 const BUILD = buildInfo();
 
+/** Project folders already migrated in this process. */
+const migratedDirs = new Set();
+
 /** Resolve the request's project dir from the X-Project-Path header. Sends a
  *  400 response and returns null when missing or invalid. Every project route
- *  calls this first — no fallback to a hardcoded project. */
+ *  calls this first — no fallback to a hardcoded project. The first request
+ *  for a folder migrates old-layout studio data into Studio/. */
 function projectDirFromRequest(req, res) {
   const raw = req.headers['x-project-path'];
   const result = resolveProject(typeof raw === 'string' ? raw : null);
   if (!result.ok) {
     sendJson(res, 400, { error: result.error });
     return null;
+  }
+  if (!migratedDirs.has(result.dir)) {
+    migratedDirs.add(result.dir);
+    const migration = migrateStudioData(result.dir);
+    if (migration.moved.length > 0) {
+      console.log(`studio-folder: moved ${migration.moved.join(', ')} into Studio/`);
+    }
+    if (migration.conflicts.length > 0 || migration.errors.length > 0) {
+      console.warn(`studio-folder: conflicts: ${migration.conflicts.join(', ')}; errors: ${migration.errors.join(', ')}`);
+    }
   }
   return result.dir;
 }
