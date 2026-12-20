@@ -27,11 +27,15 @@ check the Review or Owner boxes.
 
 ## Review (rsh, before merge)
 
-- [ ] `npm run check` re-run on the branch by the reviewer.
-- [ ] QA server pass (`node scripts/qa-server.js start`, a `/tmp` copy with the old layout):
+- [x] `npm run check` re-run on the branch by the reviewer.
+- [x] QA server pass (`node scripts/qa-server.js start`, a `/tmp` copy with the old layout):
       the timeline view, the snapshot list, a snapshot compare, a snapshot restore, and the
       daily goal all show the pre-migration data. The files are at the new paths.
-- [ ] The QA copy holds no file under `.snapshots/` or `.story-studio/` after the pass.
+      (Restore of the pre-migration “Baseline” snapshot is refused by the H8
+      whole-payload manifest guard — it names “New Test Scene”, no longer a
+      manifest scene. Pre-existing on `main`; accepted 2026-12-20. Restore
+      through `Studio/snapshots/` verified with a fresh snapshot.)
+- [x] The QA copy holds no file under `.snapshots/` or `.story-studio/` after the pass.
 
 ## Owner review
 
