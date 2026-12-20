@@ -6,6 +6,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- **Windows and Linux native apps** — `npm run app:build:win` packages an
+  NSIS installer and `npm run app:build:linux` packages an `AppImage` and a
+  `deb` (x64, built on each native host; no Proton or Wine). The default
+  vault path now uses `os.homedir()`, so Windows resolves
+  `%USERPROFILE%\Obsidian\My Vault` instead of throwing on unset `HOME`.
+  Tests: `test/platform-defaults.test.js` (A-WL.1–A-WL.2).
+  Windows fixes found on a native host: a save no longer fails with `EPERM`
+  (`fsync` now uses the write handle), and project-relative paths use `/`
+  on every platform (`relPath`).
 - **Picker memory** — the project picker remembers its last browsed
   directory (`story-studio.picker-dir`), restores it before the default
   location, and falls back to the home directory when the default is

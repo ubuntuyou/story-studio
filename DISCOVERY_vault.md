@@ -147,3 +147,8 @@ file through to deletion (review V2).
   surrounding slashes and turns the empty string (`/`) into `.`.
 - **Snapshot restore**: every payload path is resolved inside the project AND must
   be a current manifest scene (H8). Any other path refuses the whole restore.
+- **Windows `fsync`**: Windows refuses `fsync` on a handle opened with `'r'`
+  (`EPERM`). `writeTextAtomic` writes and syncs through one `'w'` handle.
+- **Path separators**: a project-relative path always uses `/`. Build it with
+  `relPath(dir, abs)` or `path.posix.join`. `path.relative` and `path.join`
+  return `\` on Windows, and such a path never matches a manifest entry.
