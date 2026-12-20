@@ -27,21 +27,21 @@ check the Review or Owner boxes.
 
 Run every check on a `/tmp` fixture project (`node scripts/qa-server.js` copy), never the real vault.
 
-- [ ] `npm run check` re-run on the branch by the reviewer.
-- [ ] Open: the built `.app` starts from Finder (`open`), shows the project picker, and
+- [x] `npm run check` re-run on the branch by the reviewer.
+- [x] Open: the built `.app` starts from Finder (`open`), shows the project picker, and
       `curl http://127.0.0.1:4600/api/version` returns 200.
-- [ ] Use: open the fixture project, edit a scene, save; the file on disk holds the new text.
-- [ ] Settings persist: set a theme and add a dictionary entry, quit, reopen; both are still set.
-- [ ] Close with unsaved text: the `Stay` / `Leave` dialog appears. `Stay` keeps the window
+- [x] Use: open the fixture project, edit a scene, save; the file on disk holds the new text.
+- [x] Settings persist: set a theme and add a dictionary entry, quit, reopen; both are still set.
+- [x] Close with unsaved text: the `Stay` / `Leave` dialog appears. `Stay` keeps the window
       and the text. `Leave` closes the window.
-- [ ] Close with no unsaved text: the window closes with no dialog.
-- [ ] Quit: after the app quits, `curl http://127.0.0.1:4600/` fails to connect (the server stopped).
-- [ ] Second launch: a second `open` focuses the first window; only one app process owns port 4600.
-- [ ] Port in use: with another process on 4600, the app shows the error box and quits.
-- [ ] Export: the manuscript export saves a file through the save dialog.
-- [ ] `:4599` and the QA server still start and serve while the app runs.
+- [x] Close with no unsaved text: the window closes with no dialog.
+- [x] Quit: after the app quits, `curl http://127.0.0.1:4600/` fails to connect (the server stopped).
+- [x] Second launch: a second `open` focuses the first window; only one app process owns port 4600.
+- [x] Port in use: with another process on 4600, the app shows the error box and quits.
+- [x] Export: the manuscript export saves a file through the save dialog.
+- [x] `:4599` and the QA server still start and serve while the app runs.
 
 ## Owner review
 
-- [ ] Owner: the app opens the real project, and normal use (edit, save, reorder, snapshot) works.
-- [ ] Owner: the first-launch state in Notes N1 (default theme, no recent projects; dictionary loads from the project) is acceptable.
+- [x] Owner: the app opens the real project, and normal use (edit, save, reorder, snapshot) works.
+- [x] Owner: the first-launch state in Notes N1 (default theme, no recent projects; dictionary loads from the project) is acceptable.
