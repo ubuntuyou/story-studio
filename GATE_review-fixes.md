@@ -34,7 +34,7 @@ marked **Owner**.
 - [x] `ARCHITECTURE.md` notes the fixture helper and the delete scope rule.
 - [x] `CHANGELOG.md` `[Unreleased]` has a Fixed entry for V1 and V2.
 - [x] `DISCOVERY_vault.md` or `DISCOVERY_projects.md` notes the delete gotcha.
-- [ ] **Owner** approves the step 1 merge.
+- [x] **Owner** approves the step 1 merge. Approved 2026-12-20.
 
 ## Step 2 — renderer (V3)
 
@@ -45,7 +45,7 @@ marked **Owner**.
 
 ### Step 2 close-out
 - [x] `CHANGELOG.md` `[Unreleased]` has a Fixed entry for V3.
-- [ ] **Owner** approves the step 2 merge.
+- [x] **Owner** approves the step 2 merge. Approved 2026-12-20.
 
 ## Step 3 — client lifecycle (V4–V10)
 
@@ -93,7 +93,7 @@ marked **Owner**.
 - [x] `DISCOVERY_timeline.md` notes the commit queue.
 - [x] QA server stopped; snapshots and screenshots deleted.
 - [x] :4599 restarted with `node scripts/restart-server.js`.
-- [ ] **Owner** approves the step 3 merge.
+- [x] **Owner** approves the step 3 merge. Approved 2026-12-20.
 
 ## Release
 
