@@ -2039,6 +2039,14 @@ async function renderEditor(path) {
         saving = false;
         return;
       }
+      if (!result.ok) {
+        // Any other failure: nothing was saved. Dirty stays true, the
+        // baseline does not move, and the ticket never settles.
+        showNotice(result.message || 'The save failed. Your edits are not saved.', 'error');
+        setStatus('Save failed — your edits are not saved.');
+        saving = false;
+        return;
+      }
       if (result.data?.changed === false) {
         setStatus('No changes to save.');
       } else {
