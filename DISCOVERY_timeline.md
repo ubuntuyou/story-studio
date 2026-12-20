@@ -10,8 +10,8 @@ when a gotcha appears. Two modules live under one feature:
 
 ## Trust boundary
 
-- The sidecar is `.story-studio/timeline.json` inside the project folder (dotdir,
-  mirrors `.snapshots/`). It is NEVER the manifest; the manifest stays the
+- The sidecar is `Studio/timeline.json` inside the project folder (visible
+  `STUDIO_DIR`, shared with the daily goal and snapshots). It is NEVER the manifest; the manifest stays the
   authoritative scene order and timeline never rewrites it. Timeline removal only
   drops the sidecar entry — it never touches the scene file.
 - Sidecar writes use `writeTextAtomic(absPath, content, expectedMtimeMs)` with
@@ -25,6 +25,9 @@ when a gotcha appears. Two modules live under one feature:
   non-array, non-integer, duplicate, or out-of-range breaks (`1..sceneCount-1`;
   0/1 scenes ⇒ `[]`). Acts-only changes still write (byte-identity no-op covers
   "nothing changed").
+- **Old-layout migration:** `migrateStudioData` (`vault.js`) renames a
+  pre-existing `.story-studio/timeline.json` into `Studio/` on the first
+  request per project per process; a conflict leaves both files in place.
 - **v1 migration:** `parseTimeline` accepts `version: 1` (no acts), derives
   even-thirds breaks via `evenThirdsActs` (0/1 → `[]`, 2 → `[1]`, 5 → `[1, 3]`,
   6 → `[2, 4]`), and the next PUT writes v2. Any other version still refuses

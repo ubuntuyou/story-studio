@@ -58,7 +58,18 @@ links keep their text; `[[target|alias]]` projects the alias.
 ## Link resolution
 
 Basename index, lowercased, sans `.md`, first match wins, ambiguous names
-are flagged. Hidden directories and `Snapshots/` are excluded.
+are flagged. Hidden directories and `Snapshots/` are excluded. A root-level
+`STUDIO_DIR` (`Studio/`) is excluded too; a nested `Studio/` is indexed.
+
+## Studio folder
+
+`STUDIO_DIR` (`'Studio'`) names the visible folder inside a project that
+holds studio-owned data: `timeline.json`, `daily-goal.json`, and
+`snapshots/`. Visible so vault sync carries it. `migrateStudioData(dir)`
+moves old-layout files (`.story-studio/`, `.daily-goal.json`, `.snapshots/`)
+into it with `renameSync` only — never overwrites, never deletes a file;
+conflicts and errors are reported, empty old folders are removed with
+`rmdirSync`. `server/index.js` calls it once per project folder per process.
 
 ## Manifest order is authoritative
 

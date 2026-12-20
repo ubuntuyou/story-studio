@@ -19,8 +19,8 @@ does no filesystem work beyond the static asset read.
 `seedTimeline(scenes)` (manifest-ordered scenes, x = 300 + i*340, alternating sides, in memory only),
 and whole-file `getTimeline` / `putTimeline` with the exact-mtime stale guard. It is logic-only — no imports
 of `fs`, no direct file I/O: all sidecar files live behind `vault.js` (`statTimelineMtime`, `readTimelineRaw`,
-`writeTimelineFile`). Sidecar path is `.story-studio/timeline.json` inside the project folder (dotdir, like
-`.snapshots/`).
+`writeTimelineFile`). Sidecar path is `Studio/timeline.json` inside the project folder (the visible
+`STUDIO_DIR` folder in `vault.js`, shared with the daily goal and snapshots so vault sync carries it).
 
 `server/lint.js` is the prose-report logic module: `lintScene(body)` / `lintBook(scenes)` —
 sentence split, word counting, top-15 stopword-filtered words (min 4 chars), adverb `-ly` hits
@@ -774,11 +774,11 @@ the shape.
 `snapshots.js` is the deep module for the snapshot feature:
 
 - `createSnapshot` — captures scene bodies (read once) into
-  `.snapshots/<stamp>.md` inside the vault; exclusive create (409 on collision);
+  `Studio/snapshots/<stamp>.md` inside the vault; exclusive create (409 on collision);
   refuses on missing scenes or an empty payload; note capped at 200 chars; the
   file is human-readable (title/created/scenes/words/note header) with a
   machine-readable base64 payload fenced at the bottom.
-- `listSnapshots` — reads `.snapshots/*.md`, returns `{ path, createdAt, scenes,
+- `listSnapshots` — reads `Studio/snapshots/*.md`, returns `{ path, createdAt, scenes,
   words, note }` metadata only, sorted by creation time; unreadable files listed
   with an `unreadable: true` flag (never silently dropped).
 - `getSnapshot` — parses header + payload back out of a snapshot file; refuses on
