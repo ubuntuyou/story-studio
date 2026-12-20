@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const serverDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'server');
+const testDir = path.dirname(fileURLToPath(import.meta.url));
 
 // Shrink-only baseline. These server files import node:fs — the filesystem
 // boundary lives here. NEVER add a file here — the fix is to move the fs work
@@ -19,6 +20,30 @@ function filesImportingFs() {
   }
   return importers;
 }
+
+function testJsFiles() {
+  const found = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(abs);
+      else if (entry.name.endsWith('.js')) found.push(abs);
+    }
+  };
+  walk(testDir);
+  return found;
+}
+
+test('R-V1: no test file names the live vault (tests use makeProjectFixture)', () => {
+  const self = path.join(testDir, 'architecture.test.js');
+  const offenders = testJsFiles().filter((file) => {
+    if (file === self) return false;
+    const src = fs.readFileSync(file, 'utf8');
+    // Banned strings built dynamically so this rule itself stays grep-clean.
+    return src.includes('Obsi' + 'dian') || src.includes('My ' + 'Vault');
+  });
+  assert.deepEqual(offenders, [], `test files must not reference the live vault — use test/helpers/fixture.js: ${offenders.join(', ')}`);
+});
 
 test('only allowlisted server files import node:fs', () => {
   const unexpected = filesImportingFs().filter(f => !FS_ALLOWED.has(f));

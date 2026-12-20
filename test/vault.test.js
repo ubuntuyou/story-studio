@@ -19,13 +19,10 @@ import {
 } from '../server/vault.js';
 import { readManifest, buildProject, sceneRelPath } from '../server/project.js';
 
-const REAL_VAULT = path.join(process.env.HOME, 'Obsidian', 'My Vault');
-const REAL_PROJECT = path.join(REAL_VAULT, "Harbor's Edge");
+import { makeProjectFixture } from './helpers/fixture.js';
 
 function tempFixture() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-test-'));
-  fs.cpSync(REAL_PROJECT, path.join(dir, "Harbor's Edge"), { recursive: true });
-  return path.join(dir, "Harbor's Edge");
+  return makeProjectFixture({ prefix: 'studio-test-' }).project;
 }
 
 function writeFixtureNote(dir, rel, body, frontmatter = 'synopsis: test note\nstatus: draft\n') {

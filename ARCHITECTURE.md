@@ -80,7 +80,14 @@ and `removeFile` deletes a file the item logic has already verified.
 - item deletion (`deleteItem`): plot/character = file only; scene =
   manifest-mtime preflight refusal BEFORE any deletion, then file first
   then manifest-entry removal (owner-confirmed order); manifest-removal
-  failure surfaces as a partial success with an honest warning
+  failure surfaces as a partial success with an honest warning. Scene
+  removal is scoped to the manifest list: `norm` must equal
+  `sceneRelPath(manifest, t)` for some listed `t` (checked before the mtime
+  guard) — this refuses the manifest itself in every `sceneFolder` layout,
+  unlisted scene-folder files, and nested paths with `unknown-item`
+- tests build synthetic projects with `test/helpers/fixture.js`
+  (`makeProjectFixture` — real file names/keys, filler bodies); no test
+  reads the live vault (rule `R-V1` in `test/architecture.test.js`)
 - scene reorder (`editScenesListOrder` + `reorderScenes`): pure byte-surgery
   on the scenes-list item lines only — the original item bytes are emitted in
   their new positions, blank lines keep their place, every other byte

@@ -16,24 +16,24 @@ marked **Owner**.
 ## Step 1 — gate and server (V1, V2)
 
 ### V1 — deterministic fixtures (F21, F13)
-- [ ] `test/helpers/fixture.js` exists and exports `makeProjectFixture`.
-- [ ] The six test files use the helper; `grep -rn "Obsidian\|My Vault" test/` is empty.
-- [ ] `HOME=/nonexistent npm test` passes.
-- [ ] `npm run check` passes with 0 failures.
-- [ ] Fail proof `R-V1`: a scratch test naming `My Vault` fails `npm test` with `R-V1` in the title; reverted.
-- [ ] CLAUDE.md caution about `status:` is updated.
+- [x] `test/helpers/fixture.js` exists and exports `makeProjectFixture`.
+- [x] The six test files use the helper; `grep -rn "Obsidian\|My Vault" test/` is empty.
+- [x] `HOME=/nonexistent npm test` passes.
+- [x] `npm run check` passes with 0 failures.
+- [x] Fail proof `R-V1`: a scratch test naming `My Vault` fails `npm test` with `R-V1` in the title; reverted.
+- [x] CLAUDE.md caution about `status:` is updated.
 
 ### V2 — delete scoped to the manifest list (F1)
-- [ ] Unit: manifest delete returns `unknown-item`; manifest hash unchanged.
-- [ ] Unit: `sceneFolder: .` project refuses the manifest the same way.
-- [ ] Unit: `Beats/notlisted.md` and `Beats/sub/x.md` refused; both files still exist.
-- [ ] Unit: a listed scene still deletes (file first, then entry).
-- [ ] API: `DELETE /api/item` with the manifest path returns 400.
+- [x] Unit: manifest delete returns `unknown-item`; manifest hash unchanged.
+- [x] Unit: `sceneFolder: .` project refuses the manifest the same way.
+- [x] Unit: `Beats/notlisted.md` and `Beats/sub/x.md` refused; both files still exist.
+- [x] Unit: a listed scene still deletes (file first, then entry).
+- [x] API: `DELETE /api/item` with the manifest path returns 400.
 
 ### Step 1 close-out
-- [ ] `ARCHITECTURE.md` notes the fixture helper and the delete scope rule.
-- [ ] `CHANGELOG.md` `[Unreleased]` has a Fixed entry for V1 and V2.
-- [ ] `DISCOVERY_vault.md` or `DISCOVERY_projects.md` notes the delete gotcha.
+- [x] `ARCHITECTURE.md` notes the fixture helper and the delete scope rule.
+- [x] `CHANGELOG.md` `[Unreleased]` has a Fixed entry for V1 and V2.
+- [x] `DISCOVERY_vault.md` or `DISCOVERY_projects.md` notes the delete gotcha.
 - [ ] **Owner** approves the step 1 merge.
 
 ## Step 2 — renderer (V3)

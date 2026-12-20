@@ -18,7 +18,7 @@ test('toggleWrap: unwraps an exactly-wrapped selection', () => {
 
 test('toggleWrap: italic over a bold selection — raw-edge toggle removes the outer literal pair', () => {
   // **bold** with italic: starts and ends with '*' → the OUTERMOST '*' layer is removed.
-  // nested markup is not parsed (VS Code / Obsidian-style raw edge toggle) — documented.
+  // nested markup is not parsed (raw edge toggle) — documented.
   const r = toggleWrap('**bold**', '*', '*');
   assert.equal(r.text, '*bold*');
 });

@@ -177,9 +177,9 @@ match is a valid answer (`|| true`), not a failure.
 - The manifest (`Harbor's Edge Manuscript.md`) is Longform 2.0+/2.1.0.
   `longform.scenes` is the authoritative scene order — never derive order from
   filenames or the plot note's `related:` list.
-- Only Dream of a River has a `synopsis:` in frontmatter. No scene has
-  `status:` yet. The corkboard falls back to a prose excerpt when synopsis
-  is absent.
+- Only Dream of a River has a `synopsis:` in frontmatter. The vault has
+  `status:` values on some scenes. The corkboard falls back to a prose
+  excerpt when synopsis is absent.
 - Scene bodies use `cssclasses: [indent]` typography and wiki-link day title
   markers (`[[Harbor's Edge]]`). These are structural, not prose — strip them
   from excerpts and word counts; keep them in the editor and on disk.

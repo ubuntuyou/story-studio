@@ -104,13 +104,10 @@ test('word-target: duplicate wordTarget keys throw', () => {
 
 // ── API round-trip tests ───────────────────────────────────────────────
 
-const REAL_VAULT = path.join(process.env.HOME, 'Obsidian', 'My Vault');
-const REAL_PROJECT = path.join(REAL_VAULT, "Harbor's Edge");
+import { makeProjectFixture } from './helpers/fixture.js';
 
 function tempFixture() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-word-target-'));
-  fs.cpSync(REAL_PROJECT, path.join(dir, "Harbor's Edge"), { recursive: true });
-  return dir;
+  return makeProjectFixture({ prefix: 'studio-word-target-' }).root;
 }
 
 async function freePort() {
