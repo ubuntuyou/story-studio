@@ -53,7 +53,8 @@ export function plotRelPath(title) {
  * scenes block; returns the new frontmatter text.
  */
 export function editScenesListAppend(frontmatterText, title) {
-  const lines = String(frontmatterText ?? '').split('\n');
+  const eol = dominantLineEnding(frontmatterText);
+  const lines = String(frontmatterText ?? '').split(/\r?\n/);
   const idx = scenesLineIndex(lines);
   if (idx === -1) throw new Error('Manifest has no scenes list.');
   // Inline empty marker (`scenes: []`) converts to block form before items are added.
@@ -68,7 +69,7 @@ export function editScenesListAppend(frontmatterText, title) {
   }
   const insertAt = lastItem === -1 ? idx + 1 : lastItem + 1;
   lines.splice(insertAt, 0, `${itemIndent}- ${title}`);
-  return lines.join('\n');
+  return lines.join(eol);
 }
 
 /**
@@ -77,7 +78,8 @@ export function editScenesListAppend(frontmatterText, title) {
  * the entry is absent or the block is missing.
  */
 export function editScenesListRemove(frontmatterText, title) {
-  const lines = String(frontmatterText ?? '').split('\n');
+  const eol = dominantLineEnding(frontmatterText);
+  const lines = String(frontmatterText ?? '').split(/\r?\n/);
   const idx = scenesLineIndex(lines);
   if (idx === -1) throw new Error('Manifest has no scenes list.');
   const target = String(title).toLowerCase();
@@ -92,7 +94,7 @@ export function editScenesListRemove(frontmatterText, title) {
   }
   if (found === -1) throw new Error(`Scene "${title}" is not in the manifest.`);
   lines.splice(found, 1);
-  return lines.join('\n');
+  return lines.join(eol);
 }
 
 /**
@@ -108,7 +110,8 @@ export function editScenesListOrder(frontmatterText, orderedTitles) {
   if (!Array.isArray(orderedTitles) || orderedTitles.some((t) => typeof t !== 'string' || t.trim() === '')) {
     throw new Error('Order must be an array of non-empty scene titles.');
   }
-  const lines = String(frontmatterText ?? '').split('\n');
+  const eol = dominantLineEnding(frontmatterText);
+  const lines = String(frontmatterText ?? '').split(/\r?\n/);
   const idx = scenesLineIndex(lines);
   if (idx === -1) throw new Error('Manifest has no scenes list.');
 
@@ -159,7 +162,7 @@ export function editScenesListOrder(frontmatterText, orderedTitles) {
   const posToLine = new Map();
   items.forEach((it, i) => posToLine.set(it.index, lines[ordered[i].index]));
   const next = lines.map((l, i) => (posToLine.has(i) ? posToLine.get(i) : l));
-  return next.join('\n');
+  return next.join(eol);
 }
 
 
@@ -585,7 +588,7 @@ export function createItem(dir, { kind, title }) {
   } catch (err) {
     return { ok: false, reason: 'manifest-append-failed', message: `The scene list could not be updated: ${err.message}` };
   }
-  const w = writeTextAtomic(manifestAbs, joinNote(newFm, body), mtime);
+  const w = writeTextAtomic(manifestAbs, joinNote(newFm, body, dominantLineEnding(text)), mtime);
   if (!w.ok) {
     const why = w.reason === 'stale-mtime' ? ' the manifest changed since it was read.' : ' the manifest could not be written.';
     return { ok: false, reason: 'manifest-append-failed', message: `The scene was not added to the manifest —${why}` };
@@ -723,7 +726,7 @@ export function deleteItem(dir, relPath, { expectedMtimeMs } = {}) {
       warning: 'File deleted; the scene is still in the manifest — the binder marks it missing until you remove it.',
     };
   }
-  const w = writeTextAtomic(manifestAbs, joinNote(newFm, body), expectedMtimeMs);
+  const w = writeTextAtomic(manifestAbs, joinNote(newFm, body, dominantLineEnding(text)), expectedMtimeMs);
   if (!w.ok) {
     if (w.reason === 'stale-mtime') {
       // Someone edited the manifest after this deletion began.
@@ -788,7 +791,7 @@ export function reorderScenes(dir, { order, expectedMtimeMs } = {}) {
     };
   }
 
-  const w = writeTextAtomic(manifestAbs, joinNote(newFm, body), expectedMtimeMs);
+  const w = writeTextAtomic(manifestAbs, joinNote(newFm, body, dominantLineEnding(text)), expectedMtimeMs);
   if (!w.ok) {
     if (w.reason === 'stale-mtime') {
       return {
