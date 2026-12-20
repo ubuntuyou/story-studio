@@ -392,3 +392,63 @@ test('R-H8: snapshot with a foreign (non-manifest) scene path refuses before any
   assert.equal(res.reason, 'bad-payload');
   assert.equal(fs.readFileSync(absAlpha, 'utf8'), alphaBefore);
 });
+
+// ---- S3: scoped restore check ----
+
+function departedBFixture() {
+  const vault = path.join(minimalFixture(), "Winter's Fire");
+  createSnapshot(vault, {});
+  const [snap] = listSnapshots(vault);
+  // Remove Beta from the manifest (file stays; the manifest no longer lists it).
+  const manifestPath = path.join(vault, "Winter's Fire Manuscript.md");
+  fs.writeFileSync(manifestPath, fs.readFileSync(manifestPath, 'utf8').replace('    - Beta\n', ''));
+  return { vault, snap };
+}
+
+test('S3: per-scene restore succeeds when another snapshot scene left the manifest', () => {
+  const { vault, snap } = departedBFixture();
+  const alpha = path.join(vault, 'Beats', 'Alpha.md');
+  const before = fs.readFileSync(alpha, 'utf8');
+  fs.writeFileSync(alpha, before.replace('Alpha body text here.', 'DIRTY alpha body.'));
+  const res = restoreSnapshot(vault, { path: snap.path, sceneMtimes: { 'Beats/Alpha.md': fs.statSync(alpha).mtimeMs }, scenes: ['Beats/Alpha.md'] });
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.restored, ['Alpha']);
+  assert.equal(fs.readFileSync(alpha, 'utf8'), before);
+});
+
+test('S3: whole-book restore still refuses a departed scene', () => {
+  const { vault, snap } = departedBFixture();
+  const alpha = path.join(vault, 'Beats', 'Alpha.md');
+  const beta = path.join(vault, 'Beats', 'Beta.md');
+  const res = restoreSnapshot(vault, { path: snap.path, sceneMtimes: { 'Beats/Alpha.md': fs.statSync(alpha).mtimeMs, 'Beats/Beta.md': fs.statSync(beta).mtimeMs } });
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, 'bad-payload');
+});
+
+test('S3: an out-of-scope escaping payload path still refuses', () => {
+  const vault = path.join(minimalFixture(), "Winter's Fire");
+  const absAlpha = path.join(vault, 'Beats', 'Alpha.md');
+  const alphaBefore = fs.readFileSync(absAlpha, 'utf8');
+  const payload = [
+    { title: 'Alpha', path: 'Beats/Alpha.md', body: 'Replacement filler.' },
+    { title: 'Escape', path: '../x.md', body: 'filler' },
+  ];
+  const b64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
+  const header = '# Snapshot — Winter\'s Fire\nCreated: 2026-12-18T00:00:00.000Z\nScenes: 2\nWords: 1\nNote: \n\n';
+  fs.mkdirSync(path.join(vault, 'Studio/snapshots'), { recursive: true });
+  fs.writeFileSync(path.join(vault, 'Studio/snapshots', 'crafted3.md'), `${header}<!-- story-studio:payload -->\n${b64}\n<!-- /story-studio:payload -->\n`);
+  const res = restoreSnapshot(vault, { path: 'Studio/snapshots/crafted3.md', sceneMtimes: { 'Beats/Alpha.md': fs.statSync(absAlpha).mtimeMs }, scenes: ['Beats/Alpha.md'] });
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, 'bad-payload');
+  assert.equal(fs.readFileSync(absAlpha, 'utf8'), alphaBefore);
+});
+
+test('S3: scenes given as a string returns bad-payload', () => {
+  const vault = path.join(minimalFixture(), "Winter's Fire");
+  createSnapshot(vault, {});
+  const [snap] = listSnapshots(vault);
+  const absAlpha = path.join(vault, 'Beats', 'Alpha.md');
+  const res = restoreSnapshot(vault, { path: snap.path, sceneMtimes: { 'Beats/Alpha.md': fs.statSync(absAlpha).mtimeMs }, scenes: 'Beats/Alpha.md' });
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, 'bad-payload');
+});
