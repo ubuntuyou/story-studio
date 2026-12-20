@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Changed
+- **M3 editor session** — the dirty flag, editor-instance token,
+  save-settle rule, and leave guard moved into a pure `web/session.js`
+  with unit tests (`A-M3.1`–`A-M3.11`). `web/app.js` holds one session
+  behind the single `window.confirm` adapter. No behavior changed.
 - **M2 API request core** — `web/api.js` now routes every wrapper through
   one private core (`call` / `getJson` / `send`). Write wrappers return a
   single `WriteResult` envelope with the response body under `data`
