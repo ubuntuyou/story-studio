@@ -4,6 +4,13 @@
  * Every project-scoped request carries the open project's absolute path in
  * the X-Project-Path header; the server validates it per request and answers
  * 400 with an honest error when it is missing or invalid.
+ *
+ * Request core (M2): `call` owns headers and body parsing; `getJson` is the
+ * read path (throws Error on failure); `send` is the write path and returns
+ * one envelope — WriteResult = { ok, status, reason, message, data } — with
+ * the response body under `data`. Exported function names and argument
+ * lists are unchanged; only write-wrapper return shapes moved to the
+ * envelope (see SPEC_result-and-session.md, D2).
  */
 
 let projectPath = null;
@@ -13,27 +20,53 @@ export function setProjectPath(path) {
   projectPath = path || null;
 }
 
-function defaultHeaders() {
-  return projectPath ? { 'X-Project-Path': projectPath } : {};
+/** First usable message: data.message, then data.error, then the fallback. */
+function messageOf(data, fallback) {
+  return (data && (data.message || data.error)) || fallback;
 }
 
-async function json(res) {
+/** Fetch + parse. Empty or non-JSON bodies parse to null. */
+async function call(method, route, { body, project = true } = {}) {
+  const headers = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (project && projectPath) headers['X-Project-Path'] = projectPath;
+  const res = await fetch(route, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
   const text = await res.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = null; }
   return { res, data };
 }
 
-export async function getProject() {
-  const { res, data } = await json(await fetch('/api/project', { headers: defaultHeaders() }));
-  if (!res.ok) throw new Error((data && data.error) || `GET /api/project failed (${res.status})`);
+/** Read path: returns the parsed body on success, throws Error(message) on failure. */
+async function getJson(route, label, opts) {
+  const { res, data } = await call('GET', route, opts);
+  if (!res.ok) throw new Error(messageOf(data, `${label} failed (${res.status})`));
   return data;
 }
 
+/** Write path: one WriteResult envelope. `ok` is res.ok and, when the body
+ *  carries its own `ok`, that too. On failure, reason is data.reason, else
+ *  'stale-mtime' for 409, else 'error'; message uses the 409 stale text
+ *  when one is given and the body carries neither message nor error. */
+async function send(method, route, body, { fallback, staleMessage, project = true } = {}) {
+  const { res, data } = await call(method, route, { body, project });
+  const ok = res.ok && (data == null || !('ok' in data) || data.ok !== false);
+  if (ok) return { ok: true, status: res.status, reason: null, message: null, data };
+  return {
+    ok: false,
+    status: res.status,
+    reason: (data && data.reason) || (res.status === 409 ? 'stale-mtime' : 'error'),
+    message: messageOf(data, res.status === 409 && staleMessage ? staleMessage : `${fallback} (${res.status})`),
+    data,
+  };
+}
+
+export async function getProject() {
+  return getJson('/api/project', 'GET /api/project');
+}
+
 export async function getNote(path) {
-  const { res, data } = await json(await fetch(`/api/note?path=${encodeURIComponent(path)}`, { headers: defaultHeaders() }));
-  if (!res.ok) throw new Error((data && data.error) || `GET /api/note failed (${res.status})`);
-  return data;
+  return getJson(`/api/note?path=${encodeURIComponent(path)}`, 'GET /api/note');
 }
 
 // Surgical characters: edit for a scene. Exactly one of add/remove.
@@ -42,166 +75,92 @@ export async function setSceneCharacters(path, { add, remove }, mtime) {
   const payload = { path, mtime, characters: {} };
   if (add !== undefined) payload.characters.add = add;
   if (remove !== undefined) payload.characters.remove = remove;
-  const { res, data } = await json(await fetch('/api/note', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
-    body: JSON.stringify(payload),
-  }));
-  if (res.status === 409) return { ok: false, reason: 'stale-mtime' };
-  if (!res.ok) return { ok: false, reason: 'error', message: (data && data.error) || `PUT /api/note failed (${res.status})` };
-  return { ok: true, ...data };
+  return send('PUT', '/api/note', payload, { fallback: 'PUT /api/note failed' });
 }
 
 export async function saveNote(path, payload) {
-  const { res, data } = await json(
-    await fetch('/api/note', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
-      body: JSON.stringify({ path, ...payload }),
-    }),
-  );
-  if (res.status === 409) return { ok: false, reason: 'stale-mtime' };
-  if (!res.ok) throw new Error((data && data.error) || `PUT /api/note failed (${res.status})`);
-  return { ok: true, ...data };
+  const result = await send('PUT', '/api/note', { path, ...payload }, { fallback: 'PUT /api/note failed' });
+  if (result.status === 409) return result;
+  if (!result.ok) throw new Error(result.message);
+  return result;
 }
 
 export async function getManuscript() {
-  const { res, data } = await json(await fetch('/api/manuscript', { headers: defaultHeaders() }));
-  if (!res.ok) throw new Error((data && data.error) || `GET /api/manuscript failed (${res.status})`);
-  return data;
+  return getJson('/api/manuscript', 'GET /api/manuscript');
 }
 
 /** Local self-editing report — per-scene + book stats from GET /api/report. */
 export async function getReport() {
-  const { res, data } = await json(await fetch('/api/report', { headers: defaultHeaders() }));
-  if (!res.ok) throw new Error((data && data.error) || `GET /api/report failed (${res.status})`);
-  return data;
+  return getJson('/api/report', 'GET /api/report');
 }
 
-/** Create an item. Returns { ok, status, data } — data holds { ok, path, title, message? }. */
+/** Create an item. Returns a WriteResult; data holds { ok, path, title, message? }. */
 export async function createItem(kind, title) {
   const body = title !== undefined ? { kind, title } : { kind };
-  const { res, data } = await json(await fetch('/api/item', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
-    body: JSON.stringify(body),
-  }));
-  return { ok: res.ok && data && data.ok === true, status: res.status, data };
+  return send('POST', '/api/item', body, { fallback: 'POST /api/item failed' });
 }
 
-/** Delete an item. Returns { ok, status, data } — data holds { ok, removedFile, removedManifestEntry, warning?, message? }. */
+/** Delete an item. Returns a WriteResult; data holds { ok, removedFile, removedManifestEntry, warning?, message? }. */
 export async function deleteItem(path, expectedMtimeMs) {
   const body = expectedMtimeMs === undefined ? {} : { expectedMtimeMs };
-  const { res, data } = await json(await fetch(`/api/item?path=${encodeURIComponent(path)}`, {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
-    body: JSON.stringify(body),
-  }));
-  return { ok: res.ok && data && data.ok === true, status: res.status, data };
+  return send('DELETE', `/api/item?path=${encodeURIComponent(path)}`, body, { fallback: 'DELETE /api/item failed' });
 }
 
-/** Ensure the scene title is in the manifest list (block form), after an external actor rewrote it. Returns { ok, restored?, reason?, message? }. Callers must catch failures — never blocks the save flow. */
+/** Ensure the scene title is in the manifest list (block form), after an external actor rewrote it. Returns a WriteResult. Callers must catch failures — never blocks the save flow. */
 export async function ensureSceneListed(title, path) {
   try {
-    const { res, data } = await json(await fetch('/api/scene-ensure', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
-      body: JSON.stringify({ title, path }),
-    }));
-    if (!res.ok) return { ok: false, reason: (data && data.reason) || 'error', message: (data && data.message) || `POST /api/scene-ensure failed (${res.status})` };
-    return { ok: true, ...data };
+    return await send('POST', '/api/scene-ensure', { title, path }, { fallback: 'POST /api/scene-ensure failed' });
   } catch {
     return { ok: false, reason: 'error', message: 'The scene list could not be checked.' };
   }
 }
 
-/** Reorder scenes in the manifest. Returns { ok, changed } or { ok, reason, message }. */
+/** Reorder scenes in the manifest. Returns a WriteResult. */
 export async function reorderScenes(order, expectedMtimeMs) {
-  const { res, data } = await json(await fetch('/api/scenes/order', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
-    body: JSON.stringify({ order, expectedMtimeMs }),
-  }));
-  if (res.status === 409) {
-    return { ok: false, reason: 'stale-mtime', message: (data && data.message) || 'The manifest changed since the project was loaded. Reload before reordering.' };
-  }
-  if (!res.ok) {
-    return { ok: false, reason: (data && data.reason) || 'error', message: (data && data.message) || `PUT /api/scenes/order failed (${res.status})` };
-  }
-  return { ok: true, ...data };
+  return send('PUT', '/api/scenes/order', { order, expectedMtimeMs }, {
+    fallback: 'PUT /api/scenes/order failed',
+    staleMessage: 'The manifest changed since the project was loaded. Reload before reordering.',
+  });
 }
 
 /** Read the timeline sidecar. Returns { items, acts, mtimeMs }. */
 export async function getTimeline() {
-  const { res, data } = await json(await fetch('/api/timeline', { headers: defaultHeaders() }));
-  if (!res.ok) throw new Error((data && (data.message || data.error)) || `GET /api/timeline failed (${res.status})`);
+  const data = await getJson('/api/timeline', 'GET /api/timeline');
   return { items: data.items ?? [], acts: data.acts ?? [], mtimeMs: data.mtimeMs ?? null };
 }
 
-/** Write the timeline sidecar. Returns { ok, changed?, items?, acts?, mtimeMs?, reason?, message? }. */
+/** Write the timeline sidecar. Returns a WriteResult. */
 export async function putTimeline({ items, acts = [] }, expectedMtimeMs) {
-  const { res, data } = await json(await fetch('/api/timeline', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
-    body: JSON.stringify({ items, acts, expectedMtimeMs }),
-  }));
-  if (res.status === 409) {
-    return { ok: false, reason: 'stale-mtime', message: (data && data.message) || 'The timeline changed since it was read. Reload before saving.' };
-  }
-  if (!res.ok) {
-    return { ok: false, reason: (data && data.reason) || 'error', message: (data && data.message) || `PUT /api/timeline failed (${res.status})` };
-  }
-  return { ok: true, changed: data.changed ?? true, items: data.items, acts: data.acts ?? [], mtimeMs: data.mtimeMs };
+  return send('PUT', '/api/timeline', { items, acts, expectedMtimeMs }, {
+    fallback: 'PUT /api/timeline failed',
+    staleMessage: 'The timeline changed since it was read. Reload before saving.',
+  });
 }
 
-/** Set (or clear) the daily word target in the manifest. Returns
- *  { ok, changed, dailyTarget } or { ok: false, reason, message }. */
+/** Set (or clear) the daily word target in the manifest. Returns a WriteResult. */
 export async function setDailyTarget(target, expectedMtimeMs) {
-  const { res, data } = await json(await fetch('/api/project/daily-target', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
-    body: JSON.stringify({ target, expectedMtimeMs }),
-  }));
-  if (res.status === 409) {
-    return { ok: false, reason: 'stale-mtime', message: (data && data.message) || 'The manifest changed since the project was loaded. Reload before updating the daily goal.' };
-  }
-  if (!res.ok) {
-    return { ok: false, reason: (data && data.reason) || 'error', message: (data && data.message) || `PUT /api/project/daily-target failed (${res.status})` };
-  }
-  return { ok: true, ...data };
+  return send('PUT', '/api/project/daily-target', { target, expectedMtimeMs }, {
+    fallback: 'PUT /api/project/daily-target failed',
+    staleMessage: 'The manifest changed since the project was loaded. Reload before updating the daily goal.',
+  });
 }
 
-/** Set (or clear) the book-level word target in the manifest. Returns
- *  { ok, changed, wordTarget } or { ok: false, reason, message }. */
+/** Set (or clear) the book-level word target in the manifest. Returns a WriteResult. */
 export async function setWordTarget(target, expectedMtimeMs) {
-  const { res, data } = await json(await fetch('/api/project/word-target', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
-    body: JSON.stringify({ target, expectedMtimeMs }),
-  }));
-  if (res.status === 409) {
-    return { ok: false, reason: 'stale-mtime', message: (data && data.message) || 'The manifest changed since the project was loaded. Reload before updating the target.' };
-  }
-  if (!res.ok) {
-    return { ok: false, reason: (data && data.reason) || 'error', message: (data && data.message) || `PUT /api/project/word-target failed (${res.status})` };
-  }
-  return { ok: true, ...data };
+  return send('PUT', '/api/project/word-target', { target, expectedMtimeMs }, {
+    fallback: 'PUT /api/project/word-target failed',
+    staleMessage: 'The manifest changed since the project was loaded. Reload before updating the target.',
+  });
 }
 
-/** Create a snapshot. Resolves { ok, data } — data holds { ok, path, createdAt, words, scenes } or { ok: false, reason, message }. */
+/** Create a snapshot. Returns a WriteResult; data holds { ok, path, createdAt, words, scenes } or { ok: false, reason, message }. */
 export async function createSnapshot(note) {
-  const { res, data } = await json(await fetch('/api/snapshots', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
-    body: JSON.stringify(note === undefined ? {} : { note }),
-  }));
-  return { ok: res.ok && data && data.ok === true, status: res.status, data };
+  return send('POST', '/api/snapshots', note === undefined ? {} : { note }, { fallback: 'POST /api/snapshots failed' });
 }
 
 /** List snapshots (metadata only, never payloads). */
 export async function listSnapshots() {
-  const { res, data } = await json(await fetch('/api/snapshots', { headers: defaultHeaders() }));
-  if (!res.ok) throw new Error((data && (data.message || data.error)) || `GET /api/snapshots failed (${res.status})`);
+  const data = await getJson('/api/snapshots', 'GET /api/snapshots');
   return data.snapshots;
 }
 
@@ -209,28 +168,19 @@ export async function listSnapshots() {
 export async function diffSnapshot(relPath, vs) {
   const params = new URLSearchParams({ rel: relPath });
   if (vs) params.set('vs', vs);
-  const { res, data } = await json(await fetch(`/api/snapshots/diff?${params}`, { headers: defaultHeaders() }));
-  if (!res.ok) throw new Error((data && (data.message || data.error)) || `GET /api/snapshots/diff failed (${res.status})`);
-  return data;
+  return getJson(`/api/snapshots/diff?${params}`, 'GET /api/snapshots/diff');
 }
 
 /** Browse one snapshot — { ok, header, manuscript }. */
 export async function getSnapshot(relPath) {
-  const { res, data } = await json(await fetch(`/api/snapshots/browse?path=${encodeURIComponent(relPath)}`, { headers: defaultHeaders() }));
-  if (!res.ok) throw new Error((data && (data.message || data.error)) || `GET /api/snapshots/browse failed (${res.status})`);
-  return data;
+  return getJson(`/api/snapshots/browse?path=${encodeURIComponent(relPath)}`, 'GET /api/snapshots/browse');
 }
 
-/** Restore a snapshot (all scenes, or the `scenes` subset). Resolves { ok, status, data }. */
+/** Restore a snapshot (all scenes, or the `scenes` subset). Returns a WriteResult. */
 export async function restoreSnapshot(relPath, sceneMtimes, scenes) {
   const payload = { path: relPath, sceneMtimes };
   if (scenes !== undefined) payload.scenes = scenes;
-  const { res, data } = await json(await fetch('/api/snapshots/restore', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
-    body: JSON.stringify(payload),
-  }));
-  return { ok: res.ok && data && data.ok === true, status: res.status, data };
+  return send('POST', '/api/snapshots/restore', payload, { fallback: 'POST /api/snapshots/restore failed' });
 }
 
 // ---- projects (open a folder, browse directories, create a new project) ----
@@ -238,7 +188,7 @@ export async function restoreSnapshot(relPath, sceneMtimes, scenes) {
 /** Read the server's build identity (version, commit, dirty, startedAt). Returns null on failure. */
 export async function getVersion() {
   try {
-    const { res, data } = await json(await fetch('/api/version'));
+    const { res, data } = await call('GET', '/api/version', { project: false });
     if (!res.ok || !data) return null;
     return data;
   } catch {
@@ -247,20 +197,18 @@ export async function getVersion() {
 }
 
 export async function getConfig() {
-  const { res, data } = await json(await fetch('/api/config'));
-  if (!res.ok) throw new Error((data && data.error) || `GET /api/config failed (${res.status})`);
-  return data;
+  return getJson('/api/config', 'GET /api/config', { project: false });
 }
 
 /** Ask the server whether a directory holds a project. Returns { ok: true, dir, title } or { ok: false, error }. */
 export async function openProject(path) {
-  const { res, data } = await json(await fetch(`/api/projects/open?path=${encodeURIComponent(path)}`));
+  const { data } = await call('GET', `/api/projects/open?path=${encodeURIComponent(path)}`, { project: false });
   return data && data.ok === true ? data : { ok: false, error: (data && data.error) || 'Not a project.' };
 }
 
 /** List immediate child directories of a path. Returns { ok: true, current, parent, entries } or { ok: false, error }. */
 export async function browseDirectories(path) {
-  const { res, data } = await json(await fetch(`/api/projects/browse?path=${encodeURIComponent(path)}`));
+  const { res, data } = await call('GET', `/api/projects/browse?path=${encodeURIComponent(path)}`, { project: false });
   return res.ok && data ? { ok: true, ...data } : { ok: false, error: (data && data.error) || 'Directory unreadable.' };
 }
 
@@ -272,10 +220,6 @@ export async function createProject(title, location, preset) {
   if (preset && typeof preset === 'object' && typeof preset.wordTarget === 'number') {
     body.preset = { name: typeof preset.name === 'string' ? preset.name.trim() : '', wordTarget: preset.wordTarget };
   }
-  const { res, data } = await json(await fetch('/api/projects', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  }));
+  const { res, data } = await call('POST', '/api/projects', { body, project: false });
   return res.ok || data ? { ...(data ?? {}), status: res.status } : { ok: false, reason: 'error', message: `POST /api/projects failed (${res.status})` };
 }
