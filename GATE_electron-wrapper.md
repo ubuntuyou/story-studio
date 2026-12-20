@@ -44,4 +44,4 @@ Run every check on a `/tmp` fixture project (`node scripts/qa-server.js` copy), 
 ## Owner review
 
 - [ ] Owner: the app opens the real project, and normal use (edit, save, reorder, snapshot) works.
-- [ ] Owner: the first-launch state in Notes N1 (default theme, empty dictionary) is acceptable.
+- [ ] Owner: the first-launch state in Notes N1 (default theme, no recent projects; dictionary loads from the project) is acceptable.
