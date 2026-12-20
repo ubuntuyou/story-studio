@@ -21,15 +21,15 @@ real vault). The owner signs off the boxes marked **Owner**.
 
 ## Step 1 — scan bugs (`step/1-scan-bugs`)
 
-- [ ] Each regression test fails on `main` before its fix (record the red run).
-- [ ] A-B1: restore with an escaping payload path answers 400 `bad-payload`; no scene file changes.
-- [ ] A-B2: snapshot create with a missing scene file answers 409 `missing-scenes`; no snapshot written.
-- [ ] A-B2 QA: the snapshot panel shows the server message.
-- [ ] A-B3: the four GET wrappers throw `Project folder does not exist.`.
-- [ ] A-B4 QA: delayed delete of A, open B, type; B stays open with its text; leave prompt fires; A is gone from the binder.
-- [ ] A-B6: EACCES answers 500 `unreadable` with no absolute path; garbled answers 500 `unreadable`; `../` answers 400 `bad-path`.
-- [ ] B7: `ARCHITECTURE.md` § Known boundaries no longer says "No undo/snapshots".
-- [ ] `CHANGELOG.md` `[Unreleased]` lists B1–B4, B6, B7 under Fixed.
+- [x] Each regression test fails on `main` before its fix (record the red run). 5 red: A-B1, A-B2, A-B6 garbled, A-B6 EACCES, A-B3 error-only.
+- [x] A-B1: restore with an escaping payload path answers 400 `bad-payload`; no scene file changes.
+- [x] A-B2: snapshot create with a missing scene file answers 409 `missing-scenes`; no snapshot written.
+- [x] A-B2 QA: the snapshot panel shows the server message.
+- [x] A-B3: the four GET wrappers throw `Project folder does not exist.`.
+- [x] A-B4 QA: delayed delete of A, open B, type; B stays open with its text; leave prompt fires; A is gone from the binder.
+- [x] A-B6: EACCES answers 500 `unreadable` with no absolute path; garbled answers 500 `unreadable`; `../` answers 400 `bad-path`.
+- [x] B7: `ARCHITECTURE.md` § Known boundaries no longer says "No undo/snapshots".
+- [x] `CHANGELOG.md` `[Unreleased]` lists B1–B4, B6, B7 under Fixed.
 - [ ] **Owner** reviews the step diff. Merged to `main`.
 
 ## Step 2 — M1 `server/reasons.js` (`step/2-reason-table`)

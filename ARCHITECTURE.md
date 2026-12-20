@@ -164,6 +164,14 @@ absolute directory down. New lifecycle routes:
 The path guard (`resolveSafePath`) still runs on every client-supplied relative
 path inside a project — anything escaping the project folder is rejected with 400.
 
+**Reason table (M1).** Every domain-result route sends through the private
+`sendResult` helper, which maps the result's `reason` to an HTTP status via
+`server/reasons.js` (`statusForReason` / frozen `REASON_STATUS`) and keeps the
+route's existing body shape (whole result, or the `{ ok, reason, message }`
+projection). Per-route `overrides` keep `not-found` at 400 on
+`/api/scene-ensure` (404 elsewhere); unknown reasons map to 500. `sendResult`
+is not exported; `reasons.js` imports nothing.
+
 ## Manifest ownership vs external tools
 
 The manifest is a Longform-managed file. An external actor (e.g. Obsidian's
