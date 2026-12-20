@@ -603,6 +603,48 @@ export function writeTimelineFile(absPath, newContent, expectedMtimeMs) {
   return writeTextAtomic(absPath, newContent, expectedMtimeMs);
 }
 
+/**
+ * Move old-layout studio data into STUDIO_DIR. Safe to call many times.
+ * Returns { moved, conflicts, errors }; each entry is a project-relative
+ * OLD path. Never overwrites, never deletes a file, never throws.
+ */
+export function migrateStudioData(dir) {
+  const moved = [];
+  const conflicts = [];
+  const errors = [];
+  const moveOne = (oldRel, newRel) => {
+    const oldAbs = path.join(dir, oldRel);
+    try {
+      fs.statSync(oldAbs);
+    } catch (err) {
+      if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return;
+      errors.push(oldRel);
+      return;
+    }
+    const newAbs = path.join(dir, newRel);
+    if (fileExists(newAbs)) { conflicts.push(oldRel); return; }
+    try {
+      fs.mkdirSync(path.dirname(newAbs), { recursive: true });
+      fs.renameSync(oldAbs, newAbs);
+      moved.push(oldRel);
+    } catch {
+      errors.push(oldRel);
+    }
+  };
+  moveOne('.story-studio/timeline.json', path.join(STUDIO_DIR, 'timeline.json'));
+  moveOne('.daily-goal.json', path.join(STUDIO_DIR, 'daily-goal.json'));
+  let snapEntries = [];
+  try { snapEntries = fs.readdirSync(path.join(dir, '.snapshots'), { withFileTypes: true }); } catch {}
+  for (const entry of snapEntries.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
+    moveOne(path.posix.join('.snapshots', entry.name), path.join(STUDIO_DIR, 'snapshots', entry.name));
+  }
+  for (const oldDir of ['.story-studio', '.snapshots']) {
+    try { fs.rmdirSync(path.join(dir, oldDir)); } catch {}
+  }
+  return { moved, conflicts, errors };
+}
+
 /** Atomic write that creates parent folders first. `writeTextAtomic` does
  *  not create parent folders, so sidecar writes under `Studio/` use this. */
 export function writeTextAtomicCreatingDirs(absPath, newContent, expectedMtimeMs) {
