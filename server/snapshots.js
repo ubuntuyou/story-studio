@@ -271,19 +271,22 @@ export function compareSnapshot(dir, rel, { currentCounts = [], mode = 'current'
  * Writes are per-file atomic; a per-file failure is reported honestly.
  */
 /**
- * Every payload path is validated before any write: it must resolve safely
- * inside the project AND be a scene in the current manifest. A snapshot
- * carrying an escaped or foreign path refuses the whole restore.
+ * Payload validation. Every entry must resolve safely inside the project
+ * (escape check, whole payload). Only the entries being restored must also be
+ * scenes in the current manifest, so one departed scene does not block a
+ * per-scene restore of another. A whole-book restore keeps the strict rule.
  */
-function validatePayloadPaths(dir, payload) {
-  const manifest = readManifest(dir);
-  const currentPaths = new Set(manifest.scenes.map((name) => sceneRelPath(manifest, name)));
+function validatePayloadPaths(dir, payload, inScope) {
   for (const entry of payload) {
     try {
       resolveSafePath(dir, entry.path);
     } catch {
       return { ok: false, reason: 'bad-payload', message: 'Snapshot contains a path that escapes the project — restore refused.' };
     }
+  }
+  const manifest = readManifest(dir);
+  const currentPaths = new Set(manifest.scenes.map((name) => sceneRelPath(manifest, name)));
+  for (const entry of inScope) {
     if (!currentPaths.has(entry.path)) {
       return { ok: false, reason: 'bad-payload', message: `Scene "${entry.title}" is not a current manifest scene — restore refused.` };
     }
@@ -293,14 +296,18 @@ function validatePayloadPaths(dir, payload) {
 
 export function restoreSnapshot(dir, { path: rel, sceneMtimes = {}, scenes } = {}) {
   if (typeof rel !== 'string' || rel.length === 0) return { ok: false, reason: 'bad-path', message: 'path is required.' };
+  if (scenes !== undefined && !Array.isArray(scenes)) {
+    return { ok: false, reason: 'bad-payload', message: 'scenes must be an array of scene paths.' };
+  }
   const { payload } = readSnapshot(dir, rel);
-
-  const validity = validatePayloadPaths(dir, payload);
-  if (!validity.ok) return { ok: false, reason: validity.reason, message: validity.message };
 
   const inScope = scenes === undefined
     ? payload
     : payload.filter((p) => scenes.includes(p.path));
+
+  const validity = validatePayloadPaths(dir, payload, inScope);
+  if (!validity.ok) return { ok: false, reason: validity.reason, message: validity.message };
+
   if (inScope.length === 0) {
     return { ok: false, reason: 'bad-scope', message: 'No matching scenes in the snapshot.' };
   }
