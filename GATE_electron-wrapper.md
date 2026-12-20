@@ -6,22 +6,22 @@ check the Review or Owner boxes.
 
 ## Behavior acceptance tests
 
-- [ ] A-EW.1 `isAppUrl` accepts the app origin.
-- [ ] A-EW.2 `isAppUrl` rejects `localhost`, another port, `https`, a look-alike host, `file:`, `''`, `null`.
-- [ ] A-EW.3 `navigationAction` returns `allow` / `external` / `deny` as the ticket lists.
-- [ ] A-EW.4 `startServer({ port: 0 })` resolves; `GET /api/version` returns 200.
-- [ ] A-EW.5 A second `startServer` on the same port rejects with `EADDRINUSE`.
-- [ ] A-EW.6 Importing `server/index.js` starts no server.
+- [x] A-EW.1 `isAppUrl` accepts the app origin.
+- [x] A-EW.2 `isAppUrl` rejects `localhost`, another port, `https`, a look-alike host, `file:`, `''`, `null`.
+- [x] A-EW.3 `navigationAction` returns `allow` / `external` / `deny` as the ticket lists.
+- [x] A-EW.4 `startServer({ port: 0 })` resolves; `GET /api/version` returns 200.
+- [x] A-EW.5 A second `startServer` on the same port rejects with `EADDRINUSE`.
+- [x] A-EW.6 Importing `server/index.js` starts no server.
 
 ## Tests / structure
 
-- [ ] A-EW.7 `npm run check` is green; no existing expectation changed.
-- [ ] A-EW.8 No `fs` import in `electron/*.js`.
-- [ ] A-EW.9 `npm run app:build` exits 0; `dist/mac-arm64/Story Studio.app` exists.
-- [ ] A-EW.10 `codesign --verify --deep` on the `.app` exits 0.
-- [ ] `electron` and `electron-builder` are in `devDependencies` only; `dependencies` is unchanged.
-- [ ] `dist/` is in `.gitignore`; `git status` shows no build output.
-- [ ] Docs updated: `ARCHITECTURE.md`, `CLAUDE.md`, `README.md`, `CHANGELOG.md`.
+- [x] A-EW.7 `npm run check` is green; no existing expectation changed.
+- [x] A-EW.8 No `fs` import in `electron/*.js`.
+- [x] A-EW.9 `npm run app:build` exits 0; `dist/mac-arm64/Story Studio.app` exists.
+- [x] A-EW.10 `codesign --verify --deep` on the `.app` exits 0.
+- [x] `electron` and `electron-builder` are in `devDependencies` only; `dependencies` is unchanged.
+- [x] `dist/` is in `.gitignore`; `git status` shows no build output.
+- [x] Docs updated: `ARCHITECTURE.md`, `CLAUDE.md`, `README.md`, `CHANGELOG.md`.
 
 ## Review (rsh, before merge)
 

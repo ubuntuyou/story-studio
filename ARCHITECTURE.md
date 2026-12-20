@@ -172,6 +172,25 @@ projection). Per-route `overrides` keep `not-found` at 400 on
 `/api/scene-ensure` (404 elsewhere); unknown reasons map to 500. `sendResult`
 is not exported; `reasons.js` imports nothing.
 
+## Electron shell
+
+`electron/main.js` starts the server in the app process and opens one window
+on it. The server exports `startServer({ port, host = '127.0.0.1' })`, which
+resolves when the server listens and rejects on a listen error. Running
+`node server/index.js` calls `startServer` only when the file is the entry
+script, so the browser workflow keeps its port rules and log lines.
+The app uses the fixed port 4600, so `localStorage` keeps the theme and
+recent projects across launches. `electron/shell-rules.js` holds the pure
+navigation rules (`isAppUrl`, `navigationAction`); `main.js` supplies only
+the Electron calls and imports no `fs`. The app enforces a single instance,
+opens external http/https URLs in the default browser, denies other
+navigation, and asks `Stay` / `Leave` when a `beforeunload` guard blocks a
+close. `before-quit` closes the HTTP server. `npm run app` runs the repo's
+current code; `npm run app:build` packages an ad-hoc-signed
+`dist/mac-arm64/Story Studio.app`. The app keeps its own storage, separate
+from the browser's; the dictionary still loads from the project's
+`Studio/dictionary.json`.
+
 ## Manifest ownership vs external tools
 
 The manifest uses the `longform:` block as its format; the studio parses it

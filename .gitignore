@@ -3,3 +3,4 @@ web/bundle.js
 *.log
 .DS_Store
 HANDOFF.md
+dist/

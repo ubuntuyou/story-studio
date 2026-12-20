@@ -3,6 +3,7 @@
   "version": "0.4.0",
   "description": "Local web studio for the Winter's Fire novel \u2014 binder, corkboard, editor, compile. Reads and writes the Obsidian vault.",
   "type": "module",
+  "main": "electron/main.js",
   "private": true,
   "engines": {
     "node": ">=20"
@@ -11,7 +12,24 @@
     "start": "node server/index.js",
     "build": "esbuild web/editor.js --bundle --format=esm --outfile=web/bundle.js",
     "test": "node --test \"test/*.test.js\"",
-    "check": "npm test && node --check web/markdown.js"
+    "check": "npm test && node --check web/markdown.js",
+    "app": "npm run build && electron .",
+    "app:build": "npm run build && electron-builder --mac dir"
+  },
+  "build": {
+    "appId": "local.story-studio",
+    "productName": "Story Studio",
+    "asar": false,
+    "files": [
+      "server/**",
+      "web/**",
+      "electron/**",
+      "package.json"
+    ],
+    "mac": {
+      "target": "dir",
+      "identity": "-"
+    }
   },
   "dependencies": {
     "@codemirror/lang-markdown": "^6.3.2",
@@ -20,6 +38,8 @@
     "codemirror": "^6.0.2"
   },
   "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.25.0"
   }
 }

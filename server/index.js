@@ -11,7 +11,7 @@
  */
 import http from 'node:http';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execSync } from 'node:child_process';
 import { buildProject, buildProjectWithBodies, compileManuscript, reorderScenes, setWordTarget, setDailyTarget, recordDailyGoalWrite, createItem, deleteItem, ensureSceneListed, manifestMtimeMs } from './project.js';
 import { lintBook } from './lint.js';
@@ -506,27 +506,39 @@ function serveStatic(res, pathname) {
   res.end(content);
 }
 
-const server = http.createServer(async (req, res) => {
-  let url;
-  try {
-    url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  } catch {
-    sendJson(res, 400, { error: 'Malformed URL or Host header.' });
-    return;
-  }
-  try {
-    if (url.pathname.startsWith('/api/')) {
-      await handleApi(req, res, url);
-    } else {
-      serveStatic(res, url.pathname);
+/** Start the HTTP server. Resolves when it listens. Rejects on a listen error
+ *  (for example EADDRINUSE). `host` defaults to '127.0.0.1'. */
+export function startServer({ port, host = '127.0.0.1' } = {}) {
+  const server = http.createServer(async (req, res) => {
+    let url;
+    try {
+      url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    } catch {
+      sendJson(res, 400, { error: 'Malformed URL or Host header.' });
+      return;
     }
-  } catch (err) {
-    sendJson(res, 500, { error: String(err) });
-  }
-});
+    try {
+      if (url.pathname.startsWith('/api/')) {
+        await handleApi(req, res, url);
+      } else {
+        serveStatic(res, url.pathname);
+      }
+    } catch (err) {
+      sendJson(res, 500, { error: String(err) });
+    }
+  });
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port ?? PORT, host, () => {
+      server.removeListener('error', reject);
+      const actual = server.address();
+      console.log(`Story Studio listening on http://127.0.0.1:${actual.port}`);
+      console.log(`Default project location: ${VAULT}`);
+      resolve({ server, port: actual.port });
+    });
+  });
+}
 
-server.listen(PORT, '127.0.0.1', () => {
-  const actual = server.address();
-  console.log(`Story Studio listening on http://127.0.0.1:${actual.port}`);
-  console.log(`Default project location: ${VAULT}`);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  startServer({ port: PORT });
+}

@@ -21,6 +21,19 @@ Environment variables:
 
 Open the URL in a current Chrome or Safari.
 
+## Electron app
+
+```sh
+npm run app       # run the app from the repo (port 4600)
+npm run app:build # package dist/mac-arm64/Story Studio.app
+```
+
+Then open `dist/mac-arm64/Story Studio.app` and copy it to `/Applications`
+if you want a Dock launch. The app starts the same server in-process and
+uses fixed port 4600. Its storage is separate from the browser's, so the
+first launch shows the default theme and no recent projects. The browser
+workflow above keeps working unchanged.
+
 ## Quickstart — five minutes
 
 You do not need any experience with this app. Here is the whole loop, start to finish:
@@ -43,7 +56,8 @@ That is the whole thing. Everything else — corkboard, timeline, snapshots — 
 | --- | --- |
 | `server/vault.js` | Deep module. Surgical read/edit/write of notes, frontmatter, link resolver, compile. The only code that touches the filesystem. |
 | `server/project.js` | Reads the Longform manifest; builds the project model (order, titles, synopses, statuses, word counts, excerpts). |
-| `server/index.js` | Node HTTP server: static files from `web/` + JSON API. Enforces the path guard. |
+| `server/index.js` | Node HTTP server: static files from `web/` + JSON API. Enforces the path guard. Exports `startServer`. |
+| `electron/main.js` | Electron main process: starts the server on port 4600 and opens one window on it. |
 | `web/index.html` | Studio shell: binder, corkboard, editor, note view, compile view. |
 | `web/app.js` | UI state and rendering. Wires the API to the DOM. |
 | `web/api.js` | Fetch client for the server API. |
