@@ -332,7 +332,7 @@ async function handleApi(req, res, url) {
       if (!dir) return;
       const result = createSnapshot(dir, { note: payload.note });
       if (result.ok) return sendJson(res, 200, result);
-      const status = result.reason === 'collision' ? 409 : result.reason === 'bad-note' ? 400 : 500;
+      const status = result.reason === 'collision' || result.reason === 'missing-scenes' ? 409 : result.reason === 'bad-note' ? 400 : 500;
       return sendJson(res, status, { ok: false, reason: result.reason, message: result.message });
     } catch (err) {
       return sendJson(res, 400, { ok: false, reason: 'bad-request', message: String(err) });
@@ -348,14 +348,24 @@ async function handleApi(req, res, url) {
     }
   }
   if (req.method === 'GET' && url.pathname === '/api/snapshots/browse') {
+    const rel = url.searchParams.get('path');
+    let dir = null;
     try {
-      const rel = url.searchParams.get('path');
-      const dir = projectDirFromRequest(req, res);
+      dir = projectDirFromRequest(req, res);
       if (!dir) return;
       const result = getSnapshot(dir, rel);
       return sendJson(res, 200, result);
     } catch (err) {
-      return sendJson(res, 400, { ok: false, reason: 'bad-path', message: String(err) });
+      // 400 bad-path only when the path itself escapes the project; every
+      // other failure (unreadable file, garbled payload) is a 500 with no
+      // absolute path leaked. Garbled payloads keep their parser message.
+      try { resolveSafePath(dir, rel); } catch {
+        return sendJson(res, 400, { ok: false, reason: 'bad-path', message: String(err) });
+      }
+      console.error('snapshot browse failed:', err);
+      const message = typeof err?.message === 'string' && err.message.includes('Snapshot payload')
+        ? String(err) : 'The snapshot could not be read.';
+      return sendJson(res, 500, { ok: false, reason: 'unreadable', message });
     }
   }
   if (req.method === 'POST' && url.pathname === '/api/snapshots/restore') {
@@ -366,7 +376,7 @@ async function handleApi(req, res, url) {
       const result = restoreSnapshot(dir, { path: payload.path, sceneMtimes: payload.sceneMtimes ?? {}, scenes: payload.scenes });
       if (result.ok) return sendJson(res, 200, result);
       const status = result.reason === 'stale-mtime' || result.reason === 'missing-scene' ? 409
-        : result.reason === 'bad-path' || result.reason === 'bad-scope' ? 400
+        : result.reason === 'bad-path' || result.reason === 'bad-scope' || result.reason === 'bad-payload' ? 400
         : 500;
       return sendJson(res, status, { ok: false, reason: result.reason, message: result.message });
     } catch (err) {

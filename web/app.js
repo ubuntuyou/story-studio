@@ -2955,10 +2955,12 @@ async function confirmRemove(kind, path, title) {
 
     const data = result.data;
     await refreshProject();
-    if (openItem_) {
+    // Re-check after the awaits: opening another item while the delete was
+    // in flight must keep that item, its editor, and its dirty flag.
+    if (state.scenePath === path || state.notePath === path) {
       // The user confirmed the discard; the editor is destroyed below and the
       // text is gone, so the flag may be cleared here — not before the
-      // delete attempt. (Different open item: keep the editor and dirty flag.)
+      // delete attempt.
       state.scenePath = null;
       state.notePath = null;
       state.dirty = false;
