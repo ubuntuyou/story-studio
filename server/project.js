@@ -667,6 +667,14 @@ export function deleteItem(dir, relPath, { expectedMtimeMs } = {}) {
     return { ok: false, reason: 'unknown-item', message: 'Path is not a scene, plot note, or character.' };
   }
 
+  // Scoped to the manifest list: only a path that is exactly some listed
+  // scene's file may be removed. This refuses the manifest itself (in every
+  // sceneFolder layout), unlisted files in the scene folder, and nested
+  // paths — before the mtime guard and before any deletion.
+  if (!manifest.scenes.some((t) => norm === sceneRelPath(manifest, t))) {
+    return { ok: false, reason: 'unknown-item', message: 'Path is not a scene listed in the manifest.' };
+  }
+
   const title = path.basename(norm, '.md');
   if (typeof expectedMtimeMs !== 'number') {
     return { ok: false, reason: 'expected-mtime-required', message: 'expectedMtimeMs is required for scene removal.' };

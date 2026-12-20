@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+- **Review fixes V1–V2** — tests no longer copy the live vault: new
+  `test/helpers/fixture.js` (`makeProjectFixture`) writes a synthetic
+  Winter's Fire-shaped project (real file names/keys, filler bodies) into
+  `mkdtempSync`; `test/api`, `items`, `reorder`, `snapshots`, `vault`, and
+  `word-target` use it, and rule `R-V1` bans live-vault references in
+  `test/**`. Scene deletion is now scoped to the manifest list in
+  `deleteItem`: the manifest itself, unlisted scene-folder files, and
+  nested paths refuse as `unknown-item` before the mtime guard and before
+  any deletion.
+
 ### Changed
 - **Timeline notes & pan (follow-up)** — note pills are centred on the baseline
   with a sticky-note icon (square, curled corner) and drag along the line;

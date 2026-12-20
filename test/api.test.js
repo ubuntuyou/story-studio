@@ -16,12 +16,10 @@ async function freePort() {
   });
 }
 
-const REAL_VAULT = path.join(process.env.HOME, 'Obsidian', 'My Vault');
-const REAL_PROJECT = path.join(REAL_VAULT, "Winter's Fire");
+import { makeProjectFixture } from './helpers/fixture.js';
+
 function tempFixture() {
-  const dir = fs.mkdtempSync(path.join('/tmp', 'studio-api-'));
-  fs.cpSync(REAL_PROJECT, path.join(dir, "Winter's Fire"), { recursive: true });
-  return dir;
+  return makeProjectFixture({ prefix: 'studio-api-' }).root;
 }
 
 async function withServer(t, fn) {

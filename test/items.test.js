@@ -18,14 +18,12 @@ import {
   ensureSceneListed,
 } from '../server/project.js';
 
-const REAL_VAULT = path.join(process.env.HOME, 'Obsidian', 'My Vault');
-const REAL_PROJECT = path.join(REAL_VAULT, "Winter's Fire");
+import { makeProjectFixture } from './helpers/fixture.js';
+
 const MANIFEST_NAME = "Winter's Fire Manuscript.md";
 
 function tempFixture() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-items-'));
-  fs.cpSync(REAL_PROJECT, path.join(dir, "Winter's Fire"), { recursive: true });
-  return dir;
+  return makeProjectFixture({ prefix: 'studio-items-' }).root;
 }
 
 function manifestAbs(dir) {
@@ -248,6 +246,57 @@ test('deleteItem: scene without expectedMtimeMs refuses before any deletion', ()
   }
 });
 
+// ---------- deleteItem V2: scoped to the manifest list ----------
+
+test('deleteItem: manifest path is refused (Beats layout), manifest hash unchanged', () => {
+  const dir = path.join(tempFixture(), "Winter's Fire");
+  try {
+    const before = hashTree(dir);
+    const result = deleteItem(dir, "Winter's Fire Manuscript.md", { expectedMtimeMs: manifestMtimeMs(dir) });
+    assert.equal(result.ok, false);
+    assert.equal(result.reason, 'unknown-item');
+    assert.equal(hashTree(dir), before, 'manifest must be untouched');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('deleteItem: manifest path is refused in a sceneFolder: . project', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-root-scenes-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'X Manuscript.md'), '---\nlongform:\n  format: scenes\n  title: "X"\n  sceneFolder: .\n  scenes:\n    - One\n---\n');
+    fs.writeFileSync(path.join(dir, 'One.md'), '---\ncssclasses: [indent]\n---\n\nbody\n');
+    const manifestBefore = fs.readFileSync(path.join(dir, 'X Manuscript.md'), 'utf8');
+    const result = deleteItem(dir, 'X Manuscript.md', { expectedMtimeMs: manifestMtimeMs(dir) });
+    assert.equal(result.ok, false);
+    assert.equal(result.reason, 'unknown-item');
+    assert.equal(fs.readFileSync(path.join(dir, 'X Manuscript.md'), 'utf8'), manifestBefore);
+    // a listed root scene still deletes
+    const good = deleteItem(dir, 'One.md', { expectedMtimeMs: manifestMtimeMs(dir) });
+    assert.equal(good.ok, true);
+    assert.ok(!fs.existsSync(path.join(dir, 'One.md')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('deleteItem: unlisted and nested files in the scene folder are refused, files kept', () => {
+  const dir = path.join(tempFixture(), "Winter's Fire");
+  try {
+    fs.writeFileSync(path.join(dir, 'Beats', 'notlisted.md'), 'orphan\n');
+    fs.mkdirSync(path.join(dir, 'Beats', 'sub'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'Beats', 'sub', 'x.md'), 'nested\n');
+    for (const rel of ['Beats/notlisted.md', 'Beats/sub/x.md']) {
+      const result = deleteItem(dir, rel, { expectedMtimeMs: manifestMtimeMs(dir) });
+      assert.equal(result.ok, false, rel);
+      assert.equal(result.reason, 'unknown-item', rel);
+      assert.ok(fs.existsSync(path.join(dir, rel)), `${rel} must still exist`);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('deleteItem: unknown scene folder is rejected', () => {
   const dir = path.join(tempFixture(), "Winter's Fire");
   try {
@@ -374,13 +423,24 @@ test('API: DELETE /api/item — ok, stale-mtime (409), unknown-item (400)', asyn
     assert.equal(ok.status, 200);
     assert.ok(!fs.existsSync(path.join(vaultPath, "Winter's Fire", scenePath)));
 
-    // stale mtime → 409, file (now nonexistent) and manifest stay consistent
-    const stale = await fetch(`${base}/api/item?path=${encodeURIComponent(scenePath)}`, {
+    // stale mtime on a still-listed scene → 409, file and manifest stay consistent
+    const stale = await fetch(`${base}/api/item?path=${encodeURIComponent('Beats/Imbolc.md')}`, {
       method: 'DELETE',
       headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ expectedMtimeMs: expectedMtimeMs + 999 }),
     });
     assert.equal(stale.status, 409);
+    assert.ok(fs.existsSync(path.join(vaultPath, "Winter's Fire", 'Beats', 'Imbolc.md')));
+
+    // the manifest itself → 400, manifest untouched
+    const manifestBefore = fs.readFileSync(path.join(vaultPath, "Winter's Fire", "Winter's Fire Manuscript.md"), 'utf8');
+    const manifestDelete = await fetch(`${base}/api/item?path=${encodeURIComponent("Winter's Fire Manuscript.md")}`, {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
+      body: JSON.stringify({ expectedMtimeMs: 1 }),
+    });
+    assert.equal(manifestDelete.status, 400);
+    assert.equal(fs.readFileSync(path.join(vaultPath, "Winter's Fire", "Winter's Fire Manuscript.md"), 'utf8'), manifestBefore);
 
     // unknown scene folder → 400
     const unknown = await fetch(`${base}/api/item?path=${encodeURIComponent('WrongFolder/Stuff.md')}`, {

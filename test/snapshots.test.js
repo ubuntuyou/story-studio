@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import net from 'node:net';
 import { createSnapshot, listSnapshots, getSnapshot, restoreSnapshot } from '../server/snapshots.js';
 
-const REAL_VAULT = path.join(process.env.HOME, 'Obsidian', 'My Vault'); // never touched — fixtures are minimal synthetic projects
+import { makeProjectFixture } from './helpers/fixture.js';
 
 function minimalFixture() {
   const dir = fs.mkdtempSync(path.join('/tmp', 'snap-test-'));
@@ -30,7 +30,7 @@ async function freePort() {
 }
 
 async function withServer(t, fn) {
-  const vaultPath = minimalFixture();
+  const vaultPath = makeProjectFixture({ prefix: 'snap-test-' }).root;
   const port = await freePort();
   const child = spawn(process.execPath, ['server/index.js'], {
     env: { ...process.env, VAULT: vaultPath, PORT: String(port) },
@@ -200,13 +200,15 @@ function sleep(ms) { const start = Date.now(); while (Date.now() - start < ms) {
 
 test('API: snapshot create → list → browse → restore round-trip', async (t) => {
   await withServer(t, async ({ base, vaultPath, projectPath }) => {
+    const proj = await (await fetch(`${base}/api/project`, { headers: { 'x-project-path': projectPath } })).json();
+    const first = proj.scenes[0];
     const created = await (await fetch(`${base}/api/snapshots`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
       body: JSON.stringify({ note: 'api round-trip' }),
     })).json();
     assert.equal(created.ok, true);
-    assert.equal(created.scenes, 2);
+    assert.equal(created.scenes, proj.scenes.length);
 
     const list = await (await fetch(`${base}/api/snapshots`, { headers: { 'x-project-path': projectPath } })).json();
     assert.equal(list.snapshots.length, 1);
@@ -215,30 +217,30 @@ test('API: snapshot create → list → browse → restore round-trip', async (t
 
     const browse = await (await fetch(`${base}/api/snapshots/browse?path=${encodeURIComponent(created.path)}`, { headers: { 'x-project-path': projectPath } })).json();
     assert.equal(browse.ok, true);
-    assert.match(browse.manuscript, /## Alpha/);
+    assert.match(browse.manuscript, new RegExp(`## ${first.title.replace(/[.*+?^${'{}'}()|[\]\\]/g, '\\$&')}`));
 
     // dirty one scene via the API, then restore it
-    const note = await (await fetch(`${base}/api/note?path=Beats/Alpha.md`, { headers: { 'x-project-path': projectPath } })).json();
-    assert.ok(note.body.includes('Alpha body text here.'));
+    const note = await (await fetch(`${base}/api/note?path=${encodeURIComponent(first.path)}`, { headers: { 'x-project-path': projectPath } })).json();
+    assert.ok(note.body.includes('word word'));
     const dirty = await (await fetch(`${base}/api/note`, {
       method: 'PUT',
       headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
-      body: JSON.stringify({ path: 'Beats/Alpha.md', mtime: note.mtimeMs, body: 'DIRTY\n' }),
+      body: JSON.stringify({ path: first.path, mtime: note.mtimeMs, body: 'DIRTY\n' }),
     })).json();
     assert.equal(dirty.ok, true);
 
-    const fresh = await (await fetch(`${base}/api/note?path=Beats/Alpha.md`, { headers: { 'x-project-path': projectPath } })).json();
+    const fresh = await (await fetch(`${base}/api/note?path=${encodeURIComponent(first.path)}`, { headers: { 'x-project-path': projectPath } })).json();
     const restoreRes = await fetch(`${base}/api/snapshots/restore`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
-      body: JSON.stringify({ path: created.path, sceneMtimes: { 'Beats/Alpha.md': fresh.mtimeMs }, scenes: ['Beats/Alpha.md'] }),
+      body: JSON.stringify({ path: created.path, sceneMtimes: { [first.path]: fresh.mtimeMs }, scenes: [first.path] }),
     });
     const restore = await restoreRes.json();
     assert.ok(restoreRes.ok);
-    assert.deepEqual(restore.restored, ['Alpha']);
+    assert.deepEqual(restore.restored, [first.title]);
 
-    const after = await (await fetch(`${base}/api/note?path=Beats/Alpha.md`, { headers: { 'x-project-path': projectPath } })).json();
-    assert.ok(after.body.includes('Alpha body text here.'), 'scene restored to the snapshotted body');
+    const after = await (await fetch(`${base}/api/note?path=${encodeURIComponent(first.path)}`, { headers: { 'x-project-path': projectPath } })).json();
+    assert.ok(after.body.includes('word word'), 'scene restored to the snapshotted body');
   });
 });
 
@@ -247,10 +249,11 @@ test('API: restore stale-mtime → 409 with zero writes', async (t) => {
     const created = await (await fetch(`${base}/api/snapshots`, {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-project-path': projectPath }, body: '{}',
     })).json();
+    const proj = await (await fetch(`${base}/api/project`, { headers: { 'x-project-path': projectPath } })).json();
     const restoreRes = await fetch(`${base}/api/snapshots/restore`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
-      body: JSON.stringify({ path: created.path, sceneMtimes: { 'Beats/Alpha.md': 0 } }),
+      body: JSON.stringify({ path: created.path, sceneMtimes: { [proj.scenes[0].path]: 0 } }),
     });
     const restore = await restoreRes.json();
     assert.equal(restoreRes.status, 409);

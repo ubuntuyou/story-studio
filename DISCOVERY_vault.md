@@ -108,9 +108,12 @@ notes keep CRLF on any change — both the edited line and every line around it.
 
 ## Test fixture
 
-The vault tests build a temp copy of Winter's Fire under `/tmp/` and must
-never reference the real project folder. The API tests spawn the server
-against a temp copy on a random free port.
+Tests build synthetic projects with `test/helpers/fixture.js`
+(`makeProjectFixture`) under `mkdtempSync(os.tmpdir())` — real file names
+and frontmatter keys, filler bodies, no novel text. No test reads the live
+vault (rule `R-V1`); `scripts/qa-server.js` is the only path that copies
+the vault, into `/tmp`, for browser QA. The API tests spawn the server
+against a fixture on a random free port.
 
 ## Traversal and sceneFolder: / gotchas (2026-12-18)
 
@@ -122,6 +125,11 @@ against a temp copy on a random free port.
   under `Plot/` is deletable.
 - **Characters**: exactly two segments ending in `.md` under `Characters/`. A
   nested path (`Characters/Sub/x.md`) is refused.
+- **Scenes**: a scene delete is scoped to the manifest list — `norm` must
+equal `sceneRelPath(manifest, t)` for a listed `t`, checked before the mtime
+guard. The manifest itself, unlisted scene-folder files, and nested paths
+refuse as `unknown-item`; a folder-only check previously let an unlisted
+file through to deletion (review V2).
 - **Scenes**: sceneFolder `'.'` (a manifest with `sceneFolder: /`) means scenes
   live beside the manifest — exactly one segment, never a path. Any other folder
   must match the normalized `sceneFolder` exactly. `normalizeSceneFolder` collapses

@@ -177,9 +177,9 @@ match is a valid answer (`|| true`), not a failure.
 - The manifest (`Winter's Fire Manuscript.md`) is Longform 2.0+/2.1.0.
   `longform.scenes` is the authoritative scene order — never derive order from
   filenames or the plot note's `related:` list.
-- Only Birth of a Flame has a `synopsis:` in frontmatter. No scene has
-  `status:` yet. The corkboard falls back to a prose excerpt when synopsis
-  is absent.
+- Only Birth of a Flame has a `synopsis:` in frontmatter. The vault has
+  `status:` values on some scenes. The corkboard falls back to a prose
+  excerpt when synopsis is absent.
 - Scene bodies use `cssclasses: [indent]` typography and wiki-link day title
   markers (`[[Winter's Fire]]`). These are structural, not prose — strip them
   from excerpts and word counts; keep them in the editor and on disk.
