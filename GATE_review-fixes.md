@@ -54,7 +54,7 @@ marked **Owner**.
 - [x] V8 repro result recorded here: **reproduced** (delayed first GET /api/timeline in A, switch to B via picker, release GET, open B timeline → B showed A's scenes and `A-ONLY-NOTE`: `bTimelineHasAOnlyNote: true`).
 - [x] V9 repro result recorded here: editor count 0 after switch both before and after — `showView('projects')` destroys the editor first, masking the reset leak via the picker. `resetProjectState` is still made self-sufficient (destroy calls + `timelineMountId` bump) per the spec; the mountId bump is what closes the pending-GET leak seen in V8.
 - [x] V10 repro result recorded here: **reproduced** (delayed first PUT /api/timeline; ArrowRight twice on second act handle → two PUTs, statuses `[200, 409]`, stale notice shown).
-- [ ] Each P finding that did not reproduce is marked "not reproduced, left unpatched".
+- [x] Each P finding that did not reproduce is marked "not reproduced, left unpatched". V9 did not reproduce; the owner accepted its patch on 2026-12-20, because the `timelineMountId` bump in V9 closes the V8 leak.
 
 ### V4 — stale delete asks again (F2)
 - [x] Browser: touch the manifest, confirm the remove; the scene stays; the status asks to confirm again.
