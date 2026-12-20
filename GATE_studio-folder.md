@@ -41,4 +41,4 @@ check the Review or Owner boxes.
 
 - [x] Owner: after merge and `node scripts/restart-server.js`, the real project shows its
       timeline, its snapshot, and its daily goal. (Confirmed by owner 2026-12-20.)
-- [ ] Owner: after a Remotely Save sync, `Winter's Fire/Studio/` exists on the remote.
+- [x] Owner: after a Remotely Save sync, `Winter's Fire/Studio/` exists on the remote. (Confirmed by owner 2026-12-20.)
