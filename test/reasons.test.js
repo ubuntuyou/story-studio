@@ -19,6 +19,12 @@ test('A-M1.2: 400 reasons', () => {
   }
 });
 
+test('S4: request-guard reasons map to 403 and 415', () => {
+  assert.equal(statusForReason('forbidden-host'), 403);
+  assert.equal(statusForReason('forbidden-origin'), 403);
+  assert.equal(statusForReason('unsupported-media-type'), 415);
+});
+
 test('A-M1.3: not-found is 404, override makes it 400', () => {
   assert.equal(statusForReason('not-found'), 404);
   assert.equal(statusForReason('not-found', { 'not-found': 400 }), 400);
