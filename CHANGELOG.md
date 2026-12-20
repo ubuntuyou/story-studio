@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- **Timeline notes & pan (follow-up)** — note pills are centred on the baseline
+  with a sticky-note icon (square, curled corner) and drag along the line;
+  canvas panning is horizontal only, so the baseline stays vertically centred.
+
+### Added
+- **Timeline v2 (TICKET-timeline-v2.md)** — sidecar v2 with `acts` (cumulative
+  scene counts, server-validated, v1 files migrate to even thirds on read),
+  draggable act delimiters on a viewport-fixed ruler (snap to scene gaps, one
+  PUT per drag, arrow-key moves), rich scene cards + note pills, click-to-select
+  with the inspector (selection, act balance, needs attention) replacing the
+  existing right panel, and per-style timeline treatments in all four themes.
+  Tests: test/timeline.test.js (+10). Browser-verified against a temp fixture.
+
 ### Added
 - **Dictionary paste (TICKET-dictionary-paste.md)** — pasting a trigger word into the editor now
   autocorrects like typing. Pure `correctPastedText(index, text)` in `web/dictionary.js` evaluates

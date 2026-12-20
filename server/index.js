@@ -273,7 +273,7 @@ async function handleApi(req, res, url) {
       if (!dir) return;
       const result = await getTimeline(dir);
       if (!result.ok) return sendJson(res, 400, { ok: false, reason: result.reason, message: result.message });
-      return sendJson(res, 200, { ok: true, items: result.items, mtimeMs: result.mtimeMs });
+      return sendJson(res, 200, { ok: true, items: result.items, acts: result.acts ?? [], mtimeMs: result.mtimeMs });
     } catch (err) {
       return sendJson(res, 500, { ok: false, reason: 'error', message: String(err) });
     }
@@ -283,10 +283,10 @@ async function handleApi(req, res, url) {
       const payload = JSON.parse(await readBody(req) || '{}');
       const dir = projectDirFromRequest(req, res);
       if (!dir) return;
-      const result = await putTimeline(dir, { items: payload.items, expectedMtimeMs: payload.expectedMtimeMs });
+      const result = await putTimeline(dir, { items: payload.items, acts: payload.acts, expectedMtimeMs: payload.expectedMtimeMs });
       if (result.ok) return sendJson(res, 200, result);
       const status = result.reason === 'stale-mtime' ? 409
-        : result.reason === 'bad-items' || result.reason === 'bad-request' || result.reason === 'expected-mtime-required' ? 400
+        : result.reason === 'bad-items' || result.reason === 'bad-acts' || result.reason === 'bad-request' || result.reason === 'expected-mtime-required' ? 400
         : 500;
       return sendJson(res, status, { ok: false, reason: result.reason, message: result.message });
     } catch (err) {

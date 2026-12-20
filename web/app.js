@@ -80,6 +80,7 @@ const state = {
   snapshotList: null,       // cached list from the last fetch (null = not yet fetched)
   restoreBusy: false,       // true while a restore is in flight
   timelineItems: null,      // per-project timeline layer (null = not loaded yet → seed on mount)
+  timelineActs: null,       // per-project act breaks (null = not loaded yet → seed on mount)
   timelineMtimeMs: null,    // sidecar mtime the client last saw (null = no file on disk)
   timelineZoom: 1,          // kept across view switches within a project (reset on close)
   timelinePan: { x: 0, y: 0 },
@@ -1612,12 +1613,17 @@ function mountTimelineView() {
   // Provisional in-memory seed keeps the canvas visible instantly; the GET
   // below replaces it when the sidecar resolves.
   if (state.timelineItems === null) {
-    state.timelineItems = seedTimeline(state.project?.scenes || []);
+    const seeded = seedTimeline(state.project?.scenes || []);
+    state.timelineItems = seeded.items;
+    state.timelineActs = seeded.acts;
   }
 
   const instance = mountTimeline(view, {
     missingTitles: missingTitlesFor(state.project),
     items: state.timelineItems.map((i) => ({ ...i })),
+    acts: state.timelineActs ? [...state.timelineActs] : [],
+    sceneMeta: timelineSceneMeta(state.project),
+    panelRoot: document.getElementById('panel'),
     zoom: state.timelineZoom ?? 1,
     pan: state.timelinePan ? { ...state.timelinePan } : { x: 0, y: 0 },
     onPanZoom: ({ zoom, pan }) => { state.timelineZoom = zoom; state.timelinePan = pan; },
@@ -1639,7 +1645,8 @@ function mountTimelineView() {
       state.timelineMtimeMs = payload.mtimeMs ?? null;
       if (hasFile) {
         state.timelineItems = payload.items || [];
-        instance.setItems(state.timelineItems);
+        state.timelineActs = payload.acts ?? [];
+        instance.setItems(state.timelineItems, state.timelineActs);
       }
       // else: no sidecar yet — keep the provisional seed.
     } catch (err) {
@@ -1650,11 +1657,28 @@ function mountTimelineView() {
   })();
 }
 
-async function timelineCommit(items) {
+function timelineSceneMeta(project) {
+  const meta = {};
+  for (const scene of project?.scenes || []) {
+    meta[String(scene.title).toLowerCase()] = {
+      wordCount: scene.wordCount ?? 0,
+      status: scene.status ?? null,
+      excerpt: scene.excerpt ?? '',
+      synopsis: scene.synopsis ?? null,
+      mtimeMs: scene.mtimeMs ?? null,
+      missing: !!scene.missing,
+      characters: (scene.characters || []).map((c) => (typeof c === 'string' ? c : c.title)).filter(Boolean),
+    };
+  }
+  return meta;
+}
+
+async function timelineCommit(items, acts = []) {
   if (timelineReady) await timelineReady;
-  const result = await putTimeline(items, state.timelineMtimeMs ?? null);
+  const result = await putTimeline({ items, acts }, state.timelineMtimeMs ?? null);
   if (result.ok) {
     state.timelineItems = items.map((i) => ({ ...i }));
+    state.timelineActs = [...(result.acts ?? acts)];
     state.timelineMtimeMs = result.mtimeMs ?? state.timelineMtimeMs;
   }
   return result;
@@ -1767,6 +1791,7 @@ function resetProjectState() {
   state.snapshotList = null;
   state.restoreBusy = false;
   state.timelineItems = null;
+  state.timelineActs = null;
   state.timelineMtimeMs = null;
   state.timelineZoom = 1;
   state.timelinePan = { x: 0, y: 0 };

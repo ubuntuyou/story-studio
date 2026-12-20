@@ -131,19 +131,19 @@ export async function reorderScenes(order, expectedMtimeMs) {
   return { ok: true, ...data };
 }
 
-/** Read the timeline sidecar. Returns { items, mtimeMs }. */
+/** Read the timeline sidecar. Returns { items, acts, mtimeMs }. */
 export async function getTimeline() {
   const { res, data } = await json(await fetch('/api/timeline', { headers: defaultHeaders() }));
   if (!res.ok) throw new Error((data && data.message) || `GET /api/timeline failed (${res.status})`);
-  return { items: data.items ?? [], mtimeMs: data.mtimeMs ?? null };
+  return { items: data.items ?? [], acts: data.acts ?? [], mtimeMs: data.mtimeMs ?? null };
 }
 
-/** Write the timeline sidecar. Returns { ok, changed?, items?, mtimeMs?, reason?, message? }. */
-export async function putTimeline(items, expectedMtimeMs) {
+/** Write the timeline sidecar. Returns { ok, changed?, items?, acts?, mtimeMs?, reason?, message? }. */
+export async function putTimeline({ items, acts = [] }, expectedMtimeMs) {
   const { res, data } = await json(await fetch('/api/timeline', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...defaultHeaders() },
-    body: JSON.stringify({ items, expectedMtimeMs }),
+    body: JSON.stringify({ items, acts, expectedMtimeMs }),
   }));
   if (res.status === 409) {
     return { ok: false, reason: 'stale-mtime', message: (data && data.message) || 'The timeline changed since it was read. Reload before saving.' };
@@ -151,7 +151,7 @@ export async function putTimeline(items, expectedMtimeMs) {
   if (!res.ok) {
     return { ok: false, reason: (data && data.reason) || 'error', message: (data && data.message) || `PUT /api/timeline failed (${res.status})` };
   }
-  return { ok: true, changed: data.changed ?? true, items: data.items, mtimeMs: data.mtimeMs };
+  return { ok: true, changed: data.changed ?? true, items: data.items, acts: data.acts ?? [], mtimeMs: data.mtimeMs };
 }
 
 /** Set (or clear) the daily word target in the manifest. Returns
