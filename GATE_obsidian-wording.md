@@ -20,10 +20,10 @@ Owner boxes.
 
 ## Review (rsh, before merge)
 
-- [ ] `npm run check` re-run on the branch by the reviewer.
-- [ ] QA server pass on a fixture with a multi-line `synopsis:` and a garbled `characters:`
+- [x] `npm run check` re-run on the branch by the reviewer.
+- [x] QA server pass on a fixture with a multi-line `synopsis:` and a garbled `characters:`
       block: both notes show the new text in the editor fields and the Characters panel.
-- [ ] The growth popover foot shows the new text.
+- [x] The growth popover foot shows the new text.
 
 ## Owner review
 
