@@ -8,7 +8,7 @@
  */
 import { deriveContinuityIndex } from './continuity.js';
 import { deriveGrowth } from './growth.js';
-import { getProject, getNote, saveNote, getManuscript, getReport, createItem, deleteItem, setSceneCharacters, reorderScenes, setWordTarget, setDailyTarget, createSnapshot, listSnapshots, getSnapshot, restoreSnapshot, diffSnapshot, setProjectPath, getConfig, getVersion, openProject, browseDirectories, createProject, ensureSceneListed } from './api.js';
+import { getProject, getNote, saveNote, getManuscript, getReport, createItem, deleteItem, setSceneCharacters, reorderScenes, setWordTarget, setDailyTarget, createSnapshot, listSnapshots, getSnapshot, restoreSnapshot, diffSnapshot, setProjectPath, getConfig, getVersion, openProject, browseDirectories, createProject, ensureSceneListed, getDictionary, putDictionary } from './api.js';
 import { getTimeline, putTimeline } from './api.js';
 import { mountTimeline, seedTimeline } from './timeline.js';
 import { normalizeEntry, seedEntries, fold } from './dictionary.js';
@@ -19,14 +19,10 @@ import { parseTheme, serializeTheme, resolveTheme, isValidTheme, DEFAULT_THEME }
 import { createEditorSession } from './session.js';
 
 const state = {
-  // Session-level keys (not per-project): view, autocorrectEnabled, dictionary,
-  // dictAddOpen, dictError, overlayOpen, pickerDir, pickerProjects, pickerError,
-  // pickerLoading, createForm, pickerParent
+  // Session-level keys (not per-project): view, autocorrectEnabled, overlayOpen,
+  // pickerDir, pickerProjects, pickerError, pickerLoading, createForm, pickerParent
   view: 'corkboard',
   autocorrectEnabled: true,  // session-scoped toolbar toggle (D10) — not persisted
-  dictionary: [],    // entries [{ typed, spelling }] — persisted to localStorage (T3)
-  dictAddOpen: false,        // is the + Add prompt open?
-  dictError: null,           // inline error message in the dictionary section
   overlayOpen: false,       // is the shortcuts overlay open?
   theme: { ...DEFAULT_THEME }, // session-level; persisted to localStorage (TICKET-corkboard-themes)
   settingsOpen: false,      // is the settings menu open?
@@ -84,6 +80,10 @@ const state = {
   timelineMtimeMs: null,    // sidecar mtime the client last saw (null = no file on disk)
   timelineZoom: 1,          // kept across view switches within a project (reset on close)
   timelinePan: { x: 0, y: 0 },
+  dictionary: [],           // entries [{ typed, spelling }] — per-project Studio/dictionary.json
+  dictAddOpen: false,       // is the + Add prompt open?
+  dictError: null,          // inline error message in the dictionary section
+  dictMtimeMs: null,        // sidecar mtime the client last saw (null = no file on disk)
 };
 
 const DICT_STORAGE_KEY = 'story-studio.dictionary';
@@ -1759,8 +1759,8 @@ function destroyEditor() {
 // popovers itself (each destroy is a no-op when nothing is alive, so a
 // caller that already destroyed the editor is safe), and bumps
 // timelineMountId so a pending timeline GET from the old project is stale
-// when it resolves. Session-level keys (view, dictionary, picker state,
-// overlayOpen) are intentionally untouched.
+// when it resolves. Session-level keys (view, picker state, overlayOpen)
+// are intentionally untouched.
 function resetProjectState() {
   destroyEditor();
   destroyTimelineInstance();
@@ -1811,6 +1811,10 @@ function resetProjectState() {
   state.timelineMtimeMs = null;
   state.timelineZoom = 1;
   state.timelinePan = { x: 0, y: 0 };
+  state.dictionary = [];
+  state.dictAddOpen = false;
+  state.dictError = null;
+  state.dictMtimeMs = null;
   state.growthOpen = false;
   state.growthSeq++;
 }
@@ -2988,33 +2992,103 @@ async function confirmRemove(kind, path, title) {
 
 // ---------- Dictionary rail (T3) ----------
 
-function loadDictionary() {
+/** Repair a raw entries list: normalize, drop invalid, first per folded trigger wins. */
+function repairDictionaryEntries(rawEntries) {
+  const out = [];
+  const seen = new Set();
+  for (const rawEntry of rawEntries) {
+    const r = normalizeEntry(rawEntry);
+    if (!r.ok) continue;
+    const trigger = fold(r.entry.typed);
+    if (!trigger || seen.has(trigger)) continue;
+    seen.add(trigger);
+    out.push(r.entry);
+  }
+  return out;
+}
+
+/** Read the legacy global localStorage entries, if any. Corrupt → []. */
+function readLegacyDictionary() {
   try {
-    const raw = localStorage.getItem(DICT_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const out = [];
-    const seen = new Set();
-    for (const rawEntry of parsed) {
-      const r = normalizeEntry(rawEntry);
-      if (!r.ok) continue;
-      const trigger = fold(r.entry.typed);
-      if (seen.has(trigger)) continue;
-      seen.add(trigger);
-      out.push(r.entry);
-    }
-    return out;
+    const parsed = JSON.parse(localStorage.getItem(DICT_STORAGE_KEY) || 'null');
+    return Array.isArray(parsed) ? repairDictionaryEntries(parsed) : [];
   } catch {
-    return []; // unreadable/corrupt storage — start from an empty list
+    return [];
   }
 }
 
-function saveDictionary() {
+/**
+ * Load the open project's dictionary from Studio/dictionary.json. Never
+ * throws: a fetch failure sets an empty dictionary and reports the status.
+ * First open of a project with no sidecar file migrates the legacy global
+ * localStorage entries once (D2), then removes the global key.
+ */
+async function loadDictionary() {
+  const requested = state.projectPath;
+  if (!requested) return;
+  let loaded;
   try {
-    localStorage.setItem(DICT_STORAGE_KEY, JSON.stringify(state.dictionary));
-  } catch {
-    // private mode / storage full — entries live in memory for this session
+    loaded = await getDictionary();
+  } catch (err) {
+    if (requested !== state.projectPath) return;
+    state.dictionary = [];
+    state.dictMtimeMs = null;
+    renderDictionary();
+    setStatus(`Dictionary could not be loaded — ${String(err?.message || err)}.`);
+    return;
+  }
+  if (requested !== state.projectPath) return; // project closed under us
+  state.dictionary = loaded.entries;
+  state.dictMtimeMs = loaded.mtimeMs;
+  if (loaded.mtimeMs !== null) {
+    renderDictionary();
+    return;
+  }
+  // No sidecar file yet: one-time migration from the legacy global key.
+  const legacy = readLegacyDictionary();
+  if (legacy.length === 0) {
+    renderDictionary();
+    return;
+  }
+  state.dictionary = legacy;
+  renderDictionary();
+  try {
+    const result = await putDictionary(legacy, null);
+    if (requested !== state.projectPath) return;
+    if (result.ok) {
+      state.dictMtimeMs = result.data?.mtimeMs ?? null;
+      try { localStorage.removeItem(DICT_STORAGE_KEY); } catch { /* storage unavailable — migration retries next open */ }
+    } else {
+      setStatus(result.message || 'Dictionary could not be saved.');
+    }
+  } catch (err) {
+    if (requested !== state.projectPath) return;
+    setStatus(`Dictionary could not be saved — ${String(err?.message || err)}.`);
+  }
+}
+
+/**
+ * Save the dictionary to the sidecar. Returns true on success. On failure
+ * reloads from the server (disk truth wins) and returns false.
+ */
+async function saveDictionary() {
+  const requested = state.projectPath;
+  if (!requested) return false;
+  try {
+    const result = await putDictionary(state.dictionary, state.dictMtimeMs);
+    if (requested !== state.projectPath) return false;
+    if (result.ok) {
+      state.dictMtimeMs = result.data?.mtimeMs ?? state.dictMtimeMs;
+      return true;
+    }
+    setStatus(result.message || 'Dictionary could not be saved.');
+    await loadDictionary();
+    return false;
+  } catch (err) {
+    if (requested !== state.projectPath) return false;
+    setStatus(`Dictionary could not be saved — ${String(err?.message || err)}.`);
+    await loadDictionary();
+    return false;
   }
 }
 
@@ -3134,7 +3208,7 @@ function cancelDictAdd() {
   renderDictAddSlot();
 }
 
-function submitDictAdd(rawTyped, rawSpelling) {
+async function submitDictAdd(rawTyped, rawSpelling) {
   const text = (rawTyped ?? '').trim();
   const spellingText = (rawSpelling ?? '').trim();
 
@@ -3159,14 +3233,14 @@ function submitDictAdd(rawTyped, rawSpelling) {
   }
 
   state.dictionary = [...state.dictionary, r.entry];
-  saveDictionary();
+  const saved = await saveDictionary();
   state.dictAddOpen = false;
   state.dictError = null;
   renderDictionary();
-  setStatus(`Entry added — ${r.entry.typed} → ${r.entry.spelling}.`);
+  if (saved) setStatus(`Entry added — ${r.entry.typed} → ${r.entry.spelling}.`);
 }
 
-function confirmRemoveEntry(entry) {
+async function confirmRemoveEntry(entry) {
   const ok = window.confirm(
     `Remove entry "${entry.typed}" (→ ${entry.spelling})?\n\nTyping "${entry.typed}" will no longer be autocorrected.`,
   );
@@ -3174,14 +3248,14 @@ function confirmRemoveEntry(entry) {
   const i = state.dictionary.indexOf(entry);
   if (i === -1) return;
   state.dictionary = state.dictionary.filter((_, idx) => idx !== i);
-  saveDictionary();
+  const saved = await saveDictionary();
   state.dictAddOpen = false;
   state.dictError = null;
   renderDictionary();
-  setStatus(`Entry removed — ${entry.typed}.`);
+  if (saved) setStatus(`Entry removed — ${entry.typed}.`);
 }
 
-function importFromVault() {
+async function importFromVault() {
   const titles = [];
   if (state.project) {
     for (const c of state.project.characters) titles.push(c.title);
@@ -3189,14 +3263,15 @@ function importFromVault() {
     if (state.project.plot) titles.push(state.project.plot.title);
   }
   const { entries, added, skipped } = seedEntries(titles, state.dictionary);
+  let saved = true;
   if (added > 0) {
     state.dictionary = [...state.dictionary, ...entries];
-    saveDictionary();
+    saved = await saveDictionary();
   }
   state.dictAddOpen = false;
   state.dictError = null;
   renderDictionary();
-  setStatus(`Dictionary imported — ${added} added, ${skipped} titles ignored.`);
+  if (saved) setStatus(`Dictionary imported — ${added} added, ${skipped} titles ignored.`);
 }
 
 
@@ -3363,17 +3438,17 @@ function openAddPrompt(menu, word, editorControls) {
     spelling.focus();
   }
 
-  function submit() {
+  async function submit() {
     const spellingText = spelling.value.trim();
     if (!spellingText) { showError('Spelling is required.'); return; }
     const r = normalizeEntry({ typed: word, spelling: spellingText });
     if (!r.ok) { showError(r.detail); return; }
 
     state.dictionary = [...state.dictionary, r.entry];
-    saveDictionary();
+    const saved = await saveDictionary();
     renderDictionary();
     closeMenu();
-    setStatus(`Entry added — ${r.entry.typed} → ${r.entry.spelling}.`);
+    if (saved) setStatus(`Entry added — ${r.entry.typed} → ${r.entry.spelling}.`);
     refocusEditor();
   }
 
@@ -3393,7 +3468,7 @@ function openAddPrompt(menu, word, editorControls) {
   requestAnimationFrame(() => spelling.focus());
 }
 
-function onRemoveClick(word, editorControls) {
+async function onRemoveClick(word, editorControls) {
   const entry = findEntry(word);
   // Nothing to remove — leave the popover where it is (it's already disabled).
   if (!entry) return;
@@ -3405,9 +3480,9 @@ function onRemoveClick(word, editorControls) {
   const i = state.dictionary.indexOf(entry);
   if (i === -1) return;
   state.dictionary = state.dictionary.filter((_, idx) => idx !== i);
-  saveDictionary();
+  const saved = await saveDictionary();
   renderDictionary();
-  setStatus(`Entry removed — ${entry.typed}.`);
+  if (saved) setStatus(`Entry removed — ${entry.typed}.`);
   refocusEditor();
 }
 
@@ -4098,6 +4173,7 @@ async function openProjectByPath(path) {
   document.title = `Story Studio — ${r.title}`;
   try {
     await refreshProject();
+    await loadDictionary();
   } catch (err) {
     setProjectPath(null);
     resetProjectState();
@@ -4286,7 +4362,6 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('resize', () => { /* unsaved input survives; nothing to reset */ });
 
 async function boot() {
-  state.dictionary = loadDictionary();
   showBuildChip().catch(() => { /* non-fatal */ });
   document.getElementById('import-dictionary')?.addEventListener('click', importFromVault);
   wirePanelTabs();
@@ -4304,7 +4379,6 @@ async function boot() {
   wireSettingsMenu();
   const growthPill = document.getElementById('growth-pill');
   growthPill?.addEventListener('click', () => { state.growthOpen ? closeGrowthPopover() : openGrowthPopover(); });
-  renderDictionary(); // dictionary rail does not depend on the project model
 
   const hashRoute = parseHash();
   const stored = loadStoredProject();
@@ -4316,6 +4390,7 @@ async function boot() {
         setProjectPath(probe.dir);
         state.projectPath = probe.dir;
         state.projectTitle = probe.title;
+        await loadDictionary();
         storeProject(probe.dir, probe.title);
         recordRecent(probe.dir, probe.title);
         projectOpened = true;

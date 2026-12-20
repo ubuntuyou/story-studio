@@ -2,8 +2,8 @@
  * dictionary.js — the dictionary autocorrect engine.
  *
  * Pure module: no DOM, no fs, no network. The editor reads entries through a
- * getter and calls createDictionary + matchAt; the rail owns persistence via
- * localStorage (see app.js) — the dictionary never touches the vault.
+ * getter and calls createDictionary + matchAt; app.js owns persistence via
+ * the per-project Studio/dictionary.json sidecar (see server/dictionary.js).
  *
  * Covered here (archive/specs/SPEC_dictionary.md):
  *  - fold(text)            — lowercase → NFD → strip diacritics → quote/dash

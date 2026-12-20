@@ -27,6 +27,7 @@ export const REASON_STATUS = Object.freeze({
   'bad-order': 400,
   'bad-items': 400,
   'bad-acts': 400,
+  'bad-entries': 400,
   'bad-request': 400,
   'bad-target': 400,
   'bad-note': 400,
