@@ -6,6 +6,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+/** Visible folder inside a project that holds studio-owned data (timeline,
+ *  daily goal, snapshots). Visible so vault sync carries it. */
+export const STUDIO_DIR = 'Studio';
+
 /**
  * Resolve `rel` against the project dir. Rejects anything that escapes the
  * project folder: absolute paths, "..", symlink escapes.
@@ -573,8 +577,8 @@ export function compile(project) {
  * Timeline sidecar — raw file IO. The timeline module owns the format
  * ({ version, items }) and its validation; this module hides the disk
  * placement and the at-disk contract (missing file is a fresh start, never
- * an error). The file lives in a hidden dotdir (`.story-studio/`) so Obsidian
- * never renders it.
+ * an error). The file lives in the visible `Studio/` folder so vault sync
+ * carries it.
  */
 export function statTimelineMtime(absPath) {
   try {
@@ -595,6 +599,13 @@ export function readTimelineRaw(absPath) {
 }
 
 export function writeTimelineFile(absPath, newContent, expectedMtimeMs) {
+  fs.mkdirSync(path.dirname(absPath), { recursive: true });
+  return writeTextAtomic(absPath, newContent, expectedMtimeMs);
+}
+
+/** Atomic write that creates parent folders first. `writeTextAtomic` does
+ *  not create parent folders, so sidecar writes under `Studio/` use this. */
+export function writeTextAtomicCreatingDirs(absPath, newContent, expectedMtimeMs) {
   fs.mkdirSync(path.dirname(absPath), { recursive: true });
   return writeTextAtomic(absPath, newContent, expectedMtimeMs);
 }

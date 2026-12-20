@@ -214,14 +214,14 @@ test('API /api/snapshots/diff: vs previous on a two-snapshot project', async (t)
 
 test('API /api/snapshots/diff: missing header is a 400', async (t) => {
   await withServer(t, async ({ base }) => {
-    const res = await fetch(`${base}/api/snapshots/diff?rel=.snapshots/whatever.md`);
+    const res = await fetch(`${base}/api/snapshots/diff?rel=Studio/snapshots/whatever.md`);
     assert.equal(res.status, 400);
   });
 });
 
 test('API /api/snapshots/diff: unknown snapshot path is a 400 (no vault writes)', async (t) => {
   await withServer(t, async ({ base, project }) => {
-    const res = await fetch(`${base}/api/snapshots/diff?rel=.snapshots/nope.md`, { headers: { 'x-project-path': project } });
+    const res = await fetch(`${base}/api/snapshots/diff?rel=Studio/snapshots/nope.md`, { headers: { 'x-project-path': project } });
     assert.equal(res.status, 400);
     const data = await res.json();
     assert.ok(data.ok === false);

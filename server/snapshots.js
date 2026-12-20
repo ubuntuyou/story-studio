@@ -5,7 +5,7 @@
  * this module resolves and guards every path before touching disk.
  *
  * Layout (inside the project dir):
- *   .snapshots/<timestamp>-<slug>.md
+ *   Studio/snapshots/<timestamp>-<slug>.md
  *
  * File format — human-readable header + fenced base64 payload:
  *   # Snapshot — <project name>
@@ -22,10 +22,10 @@
  * restore never rewrites the snapshot itself.
  */
 import path from 'node:path';
-import { resolveSafePath, readNote, writeTextAtomic, writeNewFile, splitFrontmatter, joinNote, dominantLineEnding, countWords, compile, fileExists, statMtimeMs, readTextFile, listDirEntries, realpathOf } from './vault.js';
+import { resolveSafePath, readNote, writeTextAtomic, writeNewFile, splitFrontmatter, joinNote, dominantLineEnding, countWords, compile, fileExists, statMtimeMs, readTextFile, listDirEntries, realpathOf, STUDIO_DIR } from './vault.js';
 import { readManifest, sceneRelPath } from './project.js';
 
-export const SNAPSHOTS_DIR = '.snapshots';
+export const SNAPSHOTS_DIR = path.join(STUDIO_DIR, 'snapshots');
 
 const PAYLOAD_OPEN = '<!-- story-studio:payload -->';
 const PAYLOAD_CLOSE = '<!-- /story-studio:payload -->';
@@ -173,8 +173,8 @@ function resolveSnapshotRel(dir, rel) {
   // compare it against the realpath of the project dir so symlinked temp dirs work.
   const realProject = realpathOf(dir);
   const parts = path.relative(realProject, abs).split(path.sep);
-  if (parts.length !== 2 || parts[0] !== SNAPSHOTS_DIR || !parts[1].endsWith('.md') || parts[1].includes('..')) {
-    throw new Error('Snapshot path must be a .md file inside .snapshots/.');
+  if (parts.length !== 3 || parts[0] !== STUDIO_DIR || parts[1] !== 'snapshots' || !parts[2].endsWith('.md') || parts[2].includes('..')) {
+    throw new Error('Snapshot path must be a .md file inside Studio/snapshots/.');
   }
   return abs;
 }

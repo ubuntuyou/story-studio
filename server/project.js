@@ -18,6 +18,8 @@ import {
   joinNote,
   dominantLineEnding,
   writeTextAtomic,
+  writeTextAtomicCreatingDirs,
+  STUDIO_DIR,
   writeNewFile,
   removeFile,
   fileExists,
@@ -379,7 +381,7 @@ function localDateString(now = new Date()) {
   return `${y}-${m}-${d}`;
 }
 
-const DAILY_GOAL_FILE = '.daily-goal.json';
+const DAILY_GOAL_FILE = path.join(STUDIO_DIR, 'daily-goal.json');
 
 /**
  * Read today's tracked words-added count from the daily-goal sidecar.
@@ -417,7 +419,7 @@ export function recordDailyGoalWrite(dir, wordsAdded) {
       ? existing.wordsAdded : 0;
     const count = prior + wordsAdded;
     const text = JSON.stringify({ date: today, wordsAdded: count }, null, 2) + '\n';
-    const result = writeTextAtomic(file, text);
+    const result = writeTextAtomicCreatingDirs(file, text);
     return { ok: true, changed: result.changed, count };
   } catch (err) {
     console.warn(`daily goal: could not record a write: ${err.message}`);

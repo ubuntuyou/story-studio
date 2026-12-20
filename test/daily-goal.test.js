@@ -100,7 +100,9 @@ function tmpDir() {
 }
 
 function sidecarPath(dir) {
-  return path.join(dir, '.daily-goal.json');
+  const p = path.join(dir, 'Studio', 'daily-goal.json');
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  return p;
 }
 
 function localToday() {
@@ -249,7 +251,7 @@ function splitManifest(text) {
 }
 
 function dailyTargetText(vaultPath) {
-  return fs.readFileSync(path.join(vaultPath, "Winter's Fire", '.daily-goal.json'), 'utf8');
+  return fs.readFileSync(path.join(vaultPath, "Winter's Fire", 'Studio', 'daily-goal.json'), 'utf8');
 }
 
 test('API: GET /api/project carries dailyGoal { target, count, date }', async (t) => {

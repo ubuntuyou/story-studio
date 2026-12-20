@@ -26,8 +26,8 @@ test('A-B3: four GET wrappers throw data.error when only error is present', asyn
   for (const [name, fn] of [
     ['getTimeline', () => getTimeline()],
     ['listSnapshots', () => listSnapshots()],
-    ['diffSnapshot', () => diffSnapshot('.snapshots/x.md')],
-    ['getSnapshot', () => getSnapshot('.snapshots/x.md')],
+    ['diffSnapshot', () => diffSnapshot('Studio/snapshots/x.md')],
+    ['getSnapshot', () => getSnapshot('Studio/snapshots/x.md')],
   ]) {
     await assert.rejects(fn, (err) => err instanceof Error && err.message === 'Project folder does not exist.', `${name} must surface data.error`);
   }
@@ -112,7 +112,7 @@ test('A-M2.9: a body with ok:false on a 200 returns ok:false', async (t) => {
 
 test('A-B3: four GET wrappers prefer data.message over data.error', async (t) => {
   stubFetch(t, () => ({ status: 400, body: { message: 'From message.', error: 'From error.' } }));
-  for (const fn of [() => getTimeline(), () => listSnapshots(), () => diffSnapshot('.snapshots/x.md'), () => getSnapshot('.snapshots/x.md')]) {
+  for (const fn of [() => getTimeline(), () => listSnapshots(), () => diffSnapshot('Studio/snapshots/x.md'), () => getSnapshot('Studio/snapshots/x.md')]) {
     await assert.rejects(fn, (err) => err.message === 'From message.');
   }
 });

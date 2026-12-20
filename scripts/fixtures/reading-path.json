@@ -18,7 +18,7 @@
       "content": "---\ncharacters:\n  - Áine\n---\n\nDelta closes the circle.\n\nShort closing beat.\n"
     },
     {
-      "path": ".story-studio/timeline.json",
+      "path": "Studio/timeline.json",
       "content": "{\n  \"version\": 1,\n  \"items\": [\n    { \"id\": \"scene:alpha scene\", \"kind\": \"scene\", \"title\": \"Alpha Scene\", \"x\": 300, \"side\": \"above\", \"createdAt\": null },\n    { \"id\": \"note:1\", \"kind\": \"note\", \"text\": \"Opening image — rain on the doorstep.\", \"x\": 380, \"side\": \"above\", \"createdAt\": null },\n    { \"id\": \"note:2\", \"kind\": \"note\", \"text\": \"Cross the threshold.\", \"x\": 300, \"side\": \"below\", \"createdAt\": null },\n    { \"id\": \"scene:beta scene\", \"kind\": \"scene\", \"title\": \"Beta Scene\", \"x\": 640, \"side\": \"below\", \"createdAt\": null },\n    { \"id\": \"scene:gamma scene\", \"kind\": \"scene\", \"title\": \"Gamma Scene\", \"x\": 980, \"side\": \"above\", \"createdAt\": null },\n    { \"id\": \"note:3\", \"kind\": \"note\", \"text\": \"Rain carries the battle.\", \"x\": 990, \"side\": \"below\", \"createdAt\": null },\n    { \"id\": \"scene:delta scene\", \"kind\": \"scene\", \"title\": \"Delta Scene\", \"x\": 1320, \"side\": \"below\", \"createdAt\": null },\n    { \"id\": \"note:4\", \"kind\": \"note\", \"text\": \"Closing beat — mirror image of the opening.\", \"x\": 1360, \"side\": \"above\", \"createdAt\": null }\n  ]\n}\n"
     }
   ]

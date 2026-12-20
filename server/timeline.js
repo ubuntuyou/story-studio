@@ -22,10 +22,10 @@
  * byte-surgery is needed (contrast the manifest's region edits).
  */
 import path from 'node:path';
-import { statTimelineMtime, readTimelineRaw, writeTimelineFile } from './vault.js';
+import { statTimelineMtime, readTimelineRaw, writeTimelineFile, STUDIO_DIR } from './vault.js';
 import { sanitizeTitle } from './projects.js';
 
-export const TIMELINE_DIR = '.story-studio';
+export const TIMELINE_DIR = STUDIO_DIR;
 export const TIMELINE_FILE = 'timeline.json';
 export const VERSION = 2;
 
