@@ -17,10 +17,24 @@ when a gotcha appears. Two modules live under one feature:
 - Sidecar writes use `writeTextAtomic(absPath, content, expectedMtimeMs)` with
   the exact-mtime match — no grace window. Stale (disk mtime ≠ expected) →
   `reason: 'stale-mtime'` at PUT → 409 at the route → "Reload from disk" notice
-  in the canvas. Whole-file rewrite, insertion order preserved, `{ version: 1,
-  items: [...] }` only.
+  in the canvas. Whole-file rewrite, insertion order preserved.
+- **Format v2 (TICKET-timeline-v2):** `{ version: 2, items: [...], acts: [2, 4] }`
+  in that key order. `acts` is cumulative **scene** counts (x-sorted, notes never
+  count); `[]` = single act. Act names are derived roman numerals, never stored.
+  `validateTimelineActs` refuses the whole document (400, nothing written) on
+  non-array, non-integer, duplicate, or out-of-range breaks (`1..sceneCount-1`;
+  0/1 scenes ⇒ `[]`). Acts-only changes still write (byte-identity no-op covers
+  "nothing changed").
+- **v1 migration:** `parseTimeline` accepts `version: 1` (no acts), derives
+  even-thirds breaks via `evenThirdsActs` (0/1 → `[]`, 2 → `[1]`, 5 → `[1, 3]`,
+  6 → `[2, 4]`), and the next PUT writes v2. Any other version still refuses
+  with `version-unsupported`. On load, stored `acts` out of range for the
+  current scene set are clamped in memory (`clampTimelineActs` / client
+  `clampActs`) and persisted only on the next commit; `commit()` re-clamps
+  before every write so a scene removal can never strand a break.
 - The `version` field is load-bearing: any future shape change gets an explicit
-  `version-unsupported` refusal (never a silent ignore).
+  `version-unsupported` refusal (never a silent ignore), except the v1→v2
+  migration above.
 
 ## Whole-file commit
 
@@ -53,8 +67,20 @@ when a gotcha appears. Two modules live under one feature:
 ## Seeding + mount
 
 - First view of a project seeds the in-memory list: scenes in manifest order at
-  `x = 300 + i * 340`, alternating sides (above for index 0). NEVER persisted —
+  `x = 300 + i * 340`, alternating sides (above for index 0), plus even-thirds
+  `acts` from `seedTimeline` (returns `{ items, acts }`). NEVER persisted —
   only user commits write the file.
+- `sceneMeta` (app-built, title-keyed lowercase) feeds card/panel rendering:
+  `{ wordCount, status, excerpt, synopsis, mtimeMs, missing, characters }`.
+  `timeline.js` stays pure — no `state`, no fetch. The status mapping is
+  duplicated from `renderCorkboard()` with cross-pointing comments.
+- **Inspector lives in the existing right panel** (owner override of the
+  ticket's 340px in-stage column): `mountTimeline` takes `ctx.panelRoot`
+  (`#panel`), hides its tab panes (hidden flags saved, restored by
+  `destroy()`), and renders Selection / Act balance / Needs attention into
+  it. Without `panelRoot` it falls back to an aside inside the stage.
+  `showView` calls `renderPanel()` after `destroyTimelineInstance()`, so the
+  normal Metrics/Characters panes repopulate on exit.
 - If the fresh GET returns anything other than missing-file AND 0 items, replace
   the provisional seed with the disk file. Otherwise keep the seed.
 - Per-project reset on close/open (H15 pattern): timeline keys (items, mtimeMs,
@@ -63,11 +89,30 @@ when a gotcha appears. Two modules live under one feature:
 
 ## Pointer model (web/timeline.js)
 
-- **Item drag** on a card: pointerdown captures, moving with pointer events
-  accumulates movement; threshold 4px grows the "dragging" intent state; above
-  threshold, rendering moves live; below threshold, treat as a click
-  (`scheduleItemOpen` → 240ms timer → editor/note open). Suppress the post-drag
-  click for 250ms via `suppressClickUntil`.
+- **Item drag** on a card: pointerdown, moving with pointer events accumulates
+  movement; threshold 4px grows the "dragging" intent state; above threshold,
+  rendering moves live; below threshold, treat as a click. Suppress the
+  post-drag click for 250ms via `suppressClickUntil`. Notes are cards too:
+  pills sit centred on the baseline (the above/below side rules are
+  overridden for `.kind-note`) and drag along the line like scenes.
+- **Pan is horizontal only:** `pan.y` never changes — background drags move
+  `pan.x` only, and wheel zoom anchors horizontally. The baseline stays
+  centred vertically at every pan/zoom.
+- **Handles reposition on every render:** `syncHandles()` early-returns when
+  the handle count is unchanged, so `render()` calls `updateActVisuals()`
+  itself after `syncHandles()` — otherwise the async GET swap (`setItems`)
+  moves the dividers but leaves handles at seed positions until the next
+  pan or grab.
+- **Lanes for clamping:** scenes clamp against same-side scenes; notes sit
+  on the baseline, so they clamp only against other notes (`laneItems` /
+  `dragBounds` / `clampNewX(x, kind, side)`). Clamping notes against
+  above-scenes (their stored `side: 'above'`) made drags stop at the
+  nearest scene.
+- **Click selects (v2, O3):** a click on a card or note pill selects it and
+  fills the inspector; empty-canvas clicks clear the selection (pan moves are
+  suppressed via `panning.moved`). `Enter` on a focused scene card opens the
+  editor; the note-edit popover is gone — notes edit inline in the inspector.
+  Double-click still flips the side.
 - All zoom changes happen purely on `zoom` — `item.x` is never rescaled, and
   total world width is always computed from stored unzoomed px.
 - Wheel zoom anchored to cursor: `worldX = (cursorX - pan.x) / zoom`; new
@@ -124,3 +169,21 @@ real browser click:
   in-memory items are replaced by disk (the local pending seed never resurrected).
 - If GET fails (network / project closed under us), keep provisional seed and do
   NOT write over disk; status line reports (or stays silent per canvas state).
+
+## Act delimiters (ruler)
+
+- The ruler is viewport-space (child of `.timeline-main`, not the world):
+  44px tall, never pans/zooms. Divider lines live in the world (full-height,
+  pan/zoom with the track). Handle screen x is recomputed from world x on
+  every `applyTransform()`: `screenX = pan.x + worldX * zoom`, where worldX
+  is the midpoint between the two neighbouring scene items' `x` values.
+  Ruler labels are centred on their act's on-screen segment and hidden when
+  the segment is narrower than 120px.
+- Handle drag follows the card gotchas: no `preventDefault()` and no
+  `setPointerCapture()` on `pointerdown`; capture only once the 4px threshold
+  is crossed (window listeners, so the drag survives leaving the handle).
+  On pointerup the break snaps to the nearest scene gap, clamped to its
+  neighbours (each act keeps ≥1 scene); exactly one PUT, only when the
+  value changed. `←`/`→` on a focused handle moves the break one scene and
+  commits, then refocuses the re-rendered handle. Handle count is fixed in
+  v2 (no add/remove acts).
