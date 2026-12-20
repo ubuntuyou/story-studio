@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- **M1 reason table** — the ten per-route reason-to-status chains in
+  `server/index.js` are replaced by `sendResult` over a pure
+  `server/reasons.js` table (`statusForReason`, frozen `REASON_STATUS`).
+  Statuses and bodies are unchanged, including the `not-found` 400
+  override on `/api/scene-ensure` and the 201 on project creation.
+
 ### Fixed
 - **Scan bugs B1–B4, B6, B7** — restore with an escaping payload path now
   answers 400 `bad-payload` (was 500); snapshot create with a missing scene
