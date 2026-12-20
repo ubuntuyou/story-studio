@@ -21,6 +21,7 @@ import { getTimeline, putTimeline } from './timeline.js';
 import { getDictionary, putDictionary } from './dictionary.js';
 import { resolveProject, createProject, browseDir } from './projects.js';
 import { statusForReason } from './reasons.js';
+import { checkRequest } from './request-guard.js';
 import { resolveSafePath, readNote, writeNote, countWords, fileExists, isDirectory, readBinaryFile, readTextFile, migrateStudioData } from './vault.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -516,6 +517,20 @@ export function startServer({ port, host = '127.0.0.1' } = {}) {
       url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     } catch {
       sendJson(res, 400, { error: 'Malformed URL or Host header.' });
+      return;
+    }
+    const h = req.headers;
+    const hasBody = Number(h['content-length']) > 0 || h['transfer-encoding'] !== undefined;
+    const guard = checkRequest({
+      method: req.method,
+      host: h.host,
+      origin: h.origin,
+      contentType: h['content-type'],
+      hasBody,
+      port: server.address().port,
+    });
+    if (!guard.ok) {
+      sendResult(res, guard, { project: true });
       return;
     }
     try {

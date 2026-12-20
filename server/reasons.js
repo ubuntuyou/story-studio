@@ -38,6 +38,11 @@ export const REASON_STATUS = Object.freeze({
   'bad-mode': 400,
   'unknown-snapshot': 400,
   'no-previous': 400,
+  // 403 — request guard (S4)
+  'forbidden-host': 403,
+  'forbidden-origin': 403,
+  // 415 — request guard (S4)
+  'unsupported-media-type': 415,
   // 404
   'not-found': 404,
 });

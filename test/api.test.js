@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
+import http from 'node:http';
+import os from 'node:os';
 
 async function freePort() {
   return new Promise((resolve, reject) => {
@@ -313,5 +315,69 @@ test('R-H11: malformed Host → 400, subsequent requests keep serving', async (t
     // the server still serves afterwards
     const res = await fetch(`${base}/api/config`, { headers: { 'x-project-path': projectPath } });
     assert.ok(res.ok, 'server must keep serving after a malformed Host');
+  });
+});
+
+/** Raw request through node:http — fetch forbids setting Host and Origin. */
+function rawRequest(base, { method = 'GET', pathname = '/api/config', headers = {}, body }) {
+  const port = Number(new URL(base).port);
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: pathname, headers }, (res) => {
+      let data = '';
+      res.on('data', d => data += d);
+      res.on('end', () => resolve({ status: res.statusCode, body: data }));
+    });
+    req.on('error', reject);
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
+}
+
+test('S4: foreign Host header → 403 forbidden-host (API and static)', async (t) => {
+  await withServer(t, async ({ base, projectPath }) => {
+    for (const pathname of ['/api/config', '/']) {
+      const r = await rawRequest(base, { pathname, headers: { host: 'evil.example', 'x-project-path': projectPath } });
+      assert.equal(r.status, 403, pathname);
+      assert.equal(JSON.parse(r.body).reason, 'forbidden-host');
+    }
+  });
+});
+
+test('S4: foreign Origin on a PUT → 403 forbidden-origin, nothing written', async (t) => {
+  await withServer(t, async ({ base, vaultPath, projectPath }) => {
+    const manifest = path.join(vaultPath, "Winter's Fire", "Winter's Fire Manuscript.md");
+    const before = fs.readFileSync(manifest);
+    const r = await rawRequest(base, {
+      method: 'PUT',
+      pathname: '/api/project/word-target',
+      headers: { origin: 'http://evil.example', 'content-type': 'application/json', 'x-project-path': projectPath },
+      body: JSON.stringify({ target: 1234 }),
+    });
+    assert.equal(r.status, 403);
+    assert.equal(JSON.parse(r.body).reason, 'forbidden-origin');
+    assert.equal(Buffer.compare(fs.readFileSync(manifest), before), 0, 'manifest unchanged');
+  });
+});
+
+test('S4: same-origin Origin still works', async (t) => {
+  await withServer(t, async ({ base, projectPath }) => {
+    const res = await fetch(`${base}/api/config`, { headers: { origin: base, 'x-project-path': projectPath } });
+    assert.equal(res.status, 200);
+  });
+});
+
+test('S4: text/plain POST /api/projects → 415 and no folder created', async (t) => {
+  await withServer(t, async ({ base, projectPath }) => {
+    const location = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-s4-loc-'));
+    t.after(() => fs.rmSync(location, { recursive: true, force: true }));
+    const r = await rawRequest(base, {
+      method: 'POST',
+      pathname: '/api/projects',
+      headers: { 'content-type': 'text/plain', 'x-project-path': projectPath },
+      body: JSON.stringify({ title: 'Evil Book', location }),
+    });
+    assert.equal(r.status, 415);
+    assert.equal(JSON.parse(r.body).reason, 'unsupported-media-type');
+    assert.deepEqual(fs.readdirSync(location), [], 'no folder created');
   });
 });
