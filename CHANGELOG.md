@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Security
+- **Local-only requests** — the server refuses a foreign `Host` (403), a
+  foreign `Origin` (403), and a write body that is not JSON (415). A web page
+  can no longer create folders or write notes through the localhost API (S4).
+
 ### Added
 - **Windows and Linux native apps** — `npm run app:build:win` packages an
   NSIS installer and `npm run app:build:linux` packages an `AppImage` and a
@@ -72,6 +77,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
   override on `/api/scene-ensure` and the 201 on project creation.
 
 ### Fixed
+- Scene add, remove, and reorder keep CRLF line endings in the manifest; a
+  no-op reorder no longer rewrites the file (S2).
+- Per-scene snapshot restore works when another scene in the snapshot has
+  left the manifest (S3).
+- A failed atomic write no longer leaves a `.tmp-` file in the vault (S5).
 - **Selected-item and button text on accent fills** — binder `.is-active`
   items (scenes, characters, plot) set the accent background but no `color`,
   so text inherited `--text` (dark on light themes, light on dark themes).

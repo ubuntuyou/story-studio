@@ -127,6 +127,14 @@ project, how to scaffold one, and how to choose another:
 `index.js` is deliberately thin. It serves static files from `web/` and the
 JSON API:
 
+Every request passes `checkRequest` (`server/request-guard.js`, pure) before
+routing (S4, `R-S4`). The `Host` must be `127.0.0.1:<port>` or
+`localhost:<port>` (else 403 `forbidden-host`). An `Origin`, when present,
+must be the same local origin (else 403 `forbidden-origin`). A write request
+with a body must send `Content-Type: application/json` (else 415
+`unsupported-media-type`). The guard blocks cross-site and DNS-rebinding
+writes. A malformed `Host` still gets 400 from the URL parse first.
+
 - `GET /api/project` — binder metadata, scene list, `totalWords`,
   `wordTarget`, `manifestMtimeMs`
 - `GET /api/note?path=<rel>` — frontmatter, body, mtime, word count
@@ -199,6 +207,10 @@ from the browser's; the dictionary still loads from the project's
 `Studio/dictionary.json`.
 
 ## Manifest ownership vs external tools
+
+Line endings (S2, `R-S2`): every manifest edit keeps the file's dominant line
+ending. `editScenesList*` split on `\r?\n`, and every server `joinNote` call
+passes `dominantLineEnding(text)`.
 
 The manifest uses the `longform:` block as its format; the studio parses it
 itself and no plugin is required. An external actor can rewrite `scenes:`
@@ -820,6 +832,11 @@ the shape.
   Snapshots restore scene text only — they do not restore removals.
 
 ## Deep module: `snapshots.js`
+
+Restore scope (S3): every payload path must stay inside the project. Only the
+scenes being restored must be current manifest scenes, so a departed scene
+blocks a whole-book restore but not a per-scene restore of another scene.
+`scenes` must be an array or absent.
 
 `snapshots.js` is the deep module for the snapshot feature:
 
