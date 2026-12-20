@@ -16,6 +16,7 @@ import {
   resolveLink,
   buildLinkIndex,
   compile,
+  writeTextAtomic,
 } from '../server/vault.js';
 import { readManifest, buildProject, sceneRelPath } from '../server/project.js';
 
@@ -359,4 +360,34 @@ test('H5: readNote after atomic rename write returns matching text and mtime', (
   assert.equal(after.body, 'Rewritten body\n');
   assert.equal(after.mtimeMs, fs.statSync(abs).mtimeMs);
   assert.ok(after.mtimeMs >= before.mtimeMs);
+});
+
+test('writeTextAtomic onto a non-empty directory throws and leaves no temp file', () => {
+  const dir = tempFixture();
+  const target = path.join(dir, 'Blocked.md');
+  fs.mkdirSync(target);
+  fs.writeFileSync(path.join(target, 'keep.txt'), 'x');
+  assert.throws(() => writeTextAtomic(target, 'new text'));
+  assert.deepEqual(fs.readdirSync(dir).filter((n) => n.startsWith('.tmp-')), []);
+});
+
+test('writeTextAtomic removes its temp file when the rename fails, and temp names differ', () => {
+  const dir = tempFixture();
+  const target = path.join(dir, 'Rename Fail.md');
+  fs.writeFileSync(target, 'old');
+  const realRename = fs.renameSync;
+  const seen = [];
+  fs.renameSync = (from) => {
+    seen.push(path.basename(from));
+    throw Object.assign(new Error('boom'), { code: 'EIO' });
+  };
+  try {
+    assert.throws(() => writeTextAtomic(target, 'new one'), /boom/);
+    assert.throws(() => writeTextAtomic(target, 'new two'), /boom/);
+  } finally { fs.renameSync = realRename; }
+  assert.equal(seen.length, 2);
+  assert.notEqual(seen[0], seen[1]);
+  for (const n of seen) assert.match(n, /^\.tmp-Rename Fail\.md\.\d+\.[0-9a-f]+$/);
+  assert.deepEqual(fs.readdirSync(dir).filter((n) => n.startsWith('.tmp-')), []);
+  assert.equal(fs.readFileSync(target, 'utf8'), 'old');
 });
