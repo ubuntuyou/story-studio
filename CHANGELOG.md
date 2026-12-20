@@ -6,6 +6,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Changed
+- **M2 API request core** — `web/api.js` now routes every wrapper through
+  one private core (`call` / `getJson` / `send`). Write wrappers return a
+  single `WriteResult` envelope with the response body under `data`
+  (previously `{ ok, status, data }` or spread-body shapes); read wrappers
+  still throw `Error` with `data.message` preferred over `data.error`.
+  `saveNote` keeps its hybrid (409 returns the stale result, other failures
+  throw). No user-visible text changed.
 - **M1 reason table** — the ten per-route reason-to-status chains in
   `server/index.js` are replaced by `sendResult` over a pure
   `server/reasons.js` table (`statusForReason`, frozen `REASON_STATUS`).

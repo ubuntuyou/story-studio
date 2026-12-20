@@ -189,6 +189,15 @@ path, note path,
 editor, dirty flag, inline add-prompt state, removing state, add-error
 state) and wires API → DOM. Nothing outside `api.js` talks to the filesystem.
 
+**API result shapes (M2).** `web/api.js` keeps one private request core:
+`call` (headers + body parsing), `getJson` (reads: return the body, throw
+`Error(message)` on failure, message from `data.message` then `data.error`
+then the `GET … failed (<status>)` fallback), and `send` (writes: one
+`WriteResult` envelope `{ ok, status, reason, message, data }` with the
+response body under `data`; `saveNote` keeps its hybrid — 409 returns the
+stale result, other failures throw). `openProject`, `browseDirectories`,
+`createProject`, and `getVersion` keep their special return shapes.
+
 Project lifecycle is the one state-machine area worth naming: a per-project
 slice (all 38 keys between the `// per-project keys` marker and `// session`
 marker — note paths, editor, dirty flag, add/removing/reorder, panelPicker,

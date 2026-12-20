@@ -461,8 +461,8 @@ async function addCharacterToScene(scene, name) {
     return;
   }
   state.panelStatus = { kind: 'info', text: `Added ${name} to ${scene.title}.` };
-  if (state.openNote && state.openNote.path === scene.path && result.mtimeMs !== undefined) {
-    state.openNote.mtimeMs = result.mtimeMs; // editor must save against the new mtime
+  if (state.openNote && state.openNote.path === scene.path && result.data?.mtimeMs !== undefined) {
+    state.openNote.mtimeMs = result.data.mtimeMs; // editor must save against the new mtime
   }
   await refreshProject();
 }
@@ -483,8 +483,8 @@ async function removeCharacterFromScene(scene, entry) {
     return;
   }
   state.panelStatus = { kind: 'info', text: `Removed ${name} from ${scene.title}.` };
-  if (state.openNote && state.openNote.path === scene.path && result.mtimeMs !== undefined) {
-    state.openNote.mtimeMs = result.mtimeMs; // editor must save against the new mtime
+  if (state.openNote && state.openNote.path === scene.path && result.data?.mtimeMs !== undefined) {
+    state.openNote.mtimeMs = result.data.mtimeMs; // editor must save against the new mtime
   }
   await refreshProject();
 }
@@ -752,7 +752,7 @@ async function commitWordTarget(rawValue) {
     state.targetEditing = false;
     state.targetDraft = null;
     await refreshProject();
-    if (result.changed === false) setStatus('Word target unchanged.');
+    if (result.data?.changed === false) setStatus('Word target unchanged.');
     else setStatus(target === null ? 'Word target cleared.' : `Word target set — ${fmtWords(target)}.`);
   } catch (err) {
     state.targetError = err.message || 'Could not update the word target.';
@@ -1128,7 +1128,7 @@ async function commitDailyGoal(rawValue) {
     state.dailyEditing = false;
     state.dailyDraft = null;
     await refreshProject();
-    if (result.changed === false) setStatus('Daily goal unchanged.');
+    if (result.data?.changed === false) setStatus('Daily goal unchanged.');
     else setStatus(target === null ? 'Daily goal cleared.' : `Daily goal set — ${fmtWords(target)}.`);
   } catch (err) {
     state.dailyError = err.message || 'Could not update the daily goal.';
@@ -1682,8 +1682,8 @@ async function timelineCommit(items, acts = []) {
   const result = await putTimeline({ items, acts }, state.timelineMtimeMs ?? null);
   if (result.ok && requested === state.projectPath) {
     state.timelineItems = items.map((i) => ({ ...i }));
-    state.timelineActs = [...(result.acts ?? acts)];
-    state.timelineMtimeMs = result.mtimeMs ?? state.timelineMtimeMs;
+    state.timelineActs = [...(result.data?.acts ?? acts)];
+    state.timelineMtimeMs = result.data?.mtimeMs ?? state.timelineMtimeMs;
   }
   return result;
 }
@@ -1696,7 +1696,7 @@ async function timelineAddScene(title) {
       setStatus(`Scene added — ${result.data.title}.`);
       return result;
     }
-    return { ok: false, message: (result.data && result.data.message) || 'The scene could not be added.' };
+    return { ok: false, message: result.message || 'The scene could not be added.' };
   } catch (err) {
     return { ok: false, message: err && err.message ? err.message : 'The scene could not be added.' };
   }
@@ -2030,11 +2030,11 @@ async function renderEditor(path) {
         saving = false;
         return;
       }
-      if (result.changed === false) {
+      if (result.data?.changed === false) {
         setStatus('No changes to save.');
       } else {
-        setStatus(`Saved — ${fmtWords(result.wordCount)}`);
-        if (result.mtimeMs !== undefined) note.mtimeMs = result.mtimeMs;
+        setStatus(`Saved — ${fmtWords(result.data?.wordCount)}`);
+        if (result.data?.mtimeMs !== undefined) note.mtimeMs = result.data.mtimeMs;
       }
       // The save persisted the sent values — move the loaded baseline
       // forward so a later save does not re-send an unchanged field.
@@ -2042,7 +2042,7 @@ async function renderEditor(path) {
         note.frontmatter.synopsis = flatSyn;
         note.frontmatter.status = flatStatus;
       }
-      if (typeof result.wordCount === 'number') state.liveWordCount = result.wordCount;
+      if (typeof result.data?.wordCount === 'number') state.liveWordCount = result.data.wordCount;
       clearTimeout(state.liveRenderTimer);
       clearTimeout(state.sceneRenderTimer);
       staleBtn.hidden = true;
@@ -2051,7 +2051,7 @@ async function renderEditor(path) {
       if (kind === 'scene') {
         const ensure = await ensureSceneListed(note.title, note.path).catch(() => null);
         if (staleSave()) { setStatus(`Saved — ${note.title}`); return; }
-        if (ensure && ensure.restored) setStatus('Scene list restored to block form');
+        if (ensure && ensure.data?.restored) setStatus('Scene list restored to block form');
       }
       // Only clear the dirty flag when the live body, synopsis, and status
       // all still equal what was sent — text typed during the save is
@@ -2521,7 +2521,7 @@ function renderSnapshotsPanel() {
           renderGrowthPill();
           if (state.growthOpen) renderGrowthPopover();
         } else {
-          state.snapshotNotice = { kind: 'error', text: (data && data.message) || 'Snapshot failed.' };
+          state.snapshotNotice = { kind: 'error', text: result.message || 'Snapshot failed.' };
           setStatus('Snapshot failed.');
         }
       } catch (err) {
@@ -2798,7 +2798,7 @@ async function runRestore(relPath, { sceneMtimes, scenes }, noticeSlot, label) {
     setStatus(`Restored ${label === 'all' ? 'all scenes' : label}.`);
     await refreshProject();
   } else {
-    const msg = (result.data?.message) || `Restore failed (${result.status ?? 'error'}).`;
+    const msg = result.message || `Restore failed (${result.status ?? 'error'}).`;
     await snapshotRestoreNotice(noticeSlot, 'error', msg);
     setStatus('Restore refused.');
   }
@@ -2866,7 +2866,7 @@ async function submitAdd(section, value) {
       if (section === 'scene') openItem(result.data.path);
       return;
     }
-    const message = result.data && result.data.message ? result.data.message : 'Could not add the item.';
+    const message = result.message || 'Could not add the item.';
     state.addError = { section, message };
     state.addPrompt = section;
     renderAddSlot(section);
@@ -2890,7 +2890,7 @@ async function submitPlotAdd() {
       setStatus('Plot note created.');
       return;
     }
-    const message = result.data && result.data.message ? result.data.message : 'Could not add the plot note.';
+    const message = result.message || 'Could not add the plot note.';
     state.addError = { section: 'plot', message };
     renderAddSlot('plot');
     setStatus(message);
@@ -2924,7 +2924,7 @@ async function confirmRemove(kind, path, title) {
     // delete. A stale manifest refuses server-side; the user confirms again
     // against the fresh binder instead of the client retrying silently.
     const result = await deleteItem(path, isScene ? state.project?.manifestMtimeMs : undefined);
-    if (!result.ok && isScene && result.data && result.data.reason === 'stale-mtime') {
+    if (!result.ok && isScene && result.reason === 'stale-mtime') {
       const fresh = await getProject().catch(() => null);
       if (requested !== state.projectPath) {
         // The project was closed/reopened mid-delete — abort with B's state intact.
@@ -2946,7 +2946,7 @@ async function confirmRemove(kind, path, title) {
     }
 
     if (!result.ok) {
-      const message = result.data && result.data.message ? result.data.message : 'Could not remove the item.';
+      const message = result.message || 'Could not remove the item.';
       setStatus(message);
       state.removing = null;
       renderBinder(); // recover the disabled button
