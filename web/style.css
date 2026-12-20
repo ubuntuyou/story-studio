@@ -1778,6 +1778,10 @@ html[data-theme-mode="dark"] .shortcuts-overlay { background: rgba(0, 0, 0, 0.55
 }
 .picker-dir-nav button:hover { border-color: var(--accent); }
 .picker-dir-nav button:disabled { opacity: 0.45; cursor: not-allowed; }
+.picker-jump { display: flex; gap: 8px; margin-bottom: 12px; }
+.picker-jump input { flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; color: var(--text); padding: 5px 10px; font-size: 13px; }
+.picker-jump button { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; color: var(--text); padding: 5px 12px; font-size: 13px; cursor: pointer; }
+.picker-jump button:hover { border-color: var(--accent); }
 .picker-dirs, .picker-projects { list-style: none; padding: 0; margin: 0; }
 .picker-dirs li, .picker-projects li { margin: 0 0 6px; }
 .project-row {

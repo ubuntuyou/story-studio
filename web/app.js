@@ -13,6 +13,7 @@ import { getTimeline, putTimeline } from './api.js';
 import { mountTimeline, seedTimeline } from './timeline.js';
 import { normalizeEntry, seedEntries, fold } from './dictionary.js';
 import { renderMarkdown } from './markdown.js';
+import { startDirCandidates } from './picker.js';
 import { isWrapped } from './format.js';
 import { splitManuscriptByScenes, assignBeats } from './reading.js';
 import { parseTheme, serializeTheme, resolveTheme, isValidTheme, DEFAULT_THEME } from './theme.js';
@@ -3820,6 +3821,7 @@ function resolveWikiLinkName(name) {
 
 // ---- Projects (open / close / create) ----
 const PROJECT_STORAGE_KEY = 'story-studio.project';
+const PICKER_DIR_KEY = 'story-studio.picker-dir';
 const RECENT_KEY = 'story-studio.recents';
 const RECENT_MAX = 5;
 // Preset targets are provisional values, owner-confirmed at sign-off — the
@@ -3855,45 +3857,98 @@ function storeProject(path, title) {
 function clearStoredProject() {
   localStorage.removeItem(PROJECT_STORAGE_KEY);
 }
+function loadStoredPickerDir() {
+  try { return localStorage.getItem(PICKER_DIR_KEY) || null; } catch { return null; }
+}
+function storePickerDir(dir) {
+  try { localStorage.setItem(PICKER_DIR_KEY, dir); } catch { /* storage unavailable — ignore */ }
+}
 
-async function currentDefaultLocation() {
+async function loadPickerConfig() {
+  try { return await getConfig(); } catch { return null; }
+}
+
+/** Show a successful browse result and remember the directory. */
+async function showBrowseResult(res) {
+  state.pickerParent = res.parent;
+  const entries = await Promise.all(res.entries.map(async (e) => {
+    const probe = await openProject(e.path);
+    return { ...e, isProject: probe.ok, title: probe.ok ? probe.title : null };
+  }));
+  state.pickerProjects = entries;
+  storePickerDir(state.pickerDir);
+}
+
+/** First picker open: try the remembered directory, then the default
+ *  location, then home. A failed candidate falls through to the next. */
+async function loadStartDir() {
+  const cfg = await loadPickerConfig();
+  const candidates = startDirCandidates({
+    stored: loadStoredPickerDir(),
+    defaultLocation: cfg?.defaultLocation,
+    homeDir: cfg?.homeDir,
+  });
+  state.pickerLoading = true;
+  state.pickerError = null;
+  renderProjectsView();
+  let lastError = 'The server could not report a default location. Set VAULT on the server and reload.';
   try {
-    const cfg = await getConfig();
-    return cfg.defaultLocation;
-  } catch {
-    return state.pickerDir || null;
+    for (const candidate of candidates) {
+      state.pickerDir = candidate;
+      const res = await browseDirectories(candidate);
+      if (res.ok) { await showBrowseResult(res); return; }
+      lastError = res.error;
+    }
+    state.pickerDir = null;
+    state.pickerProjects = [];
+    state.pickerParent = null;
+    state.pickerError = { text: lastError };
+  } finally {
+    state.pickerLoading = false;
+    renderProjectsView();
   }
 }
 
-/** Refresh the browsed directory listing and re-render the picker. */
+/** Refresh the browsed directory listing and re-render the picker. A failed
+ *  browse keeps the previous good directory and its listing. */
 async function refreshPicker() {
   if (state.pickerLoading) return;
-  if (!state.pickerDir) {
-    const def = await currentDefaultLocation();
-    state.pickerDir = def || null;
-  }
-  if (!state.pickerDir) return;
+  if (!state.pickerDir) { await loadStartDir(); return; }
+  const prevDir = state.pickerDir;
+  const prevParent = state.pickerParent;
+  const prevProjects = state.pickerProjects;
   state.pickerLoading = true;
   state.pickerError = null;
   renderProjectsView();
   try {
     const res = await browseDirectories(state.pickerDir);
     if (!res.ok) {
+      state.pickerDir = prevDir;
+      state.pickerParent = prevParent;
+      state.pickerProjects = prevProjects;
       state.pickerError = { text: res.error };
-      state.pickerProjects = [];
-      state.pickerParent = null;
     } else {
-      state.pickerParent = res.parent;
-      const entries = await Promise.all(res.entries.map(async (e) => {
-        const probe = await openProject(e.path);
-        return { ...e, isProject: probe.ok, title: probe.ok ? probe.title : null };
-      }));
-      state.pickerProjects = entries;
+      await showBrowseResult(res);
     }
   } finally {
     state.pickerLoading = false;
     renderProjectsView();
   }
+}
+
+/** Jump to a typed absolute path, validating before switching so a bad
+ *  path keeps the current directory and its listing. */
+async function jumpToFolder(target) {
+  const dir = target.trim();
+  if (!dir) return;
+  const res = await browseDirectories(dir);
+  if (!res.ok) {
+    state.pickerError = { text: res.error };
+    renderProjectsView();
+    return;
+  }
+  state.pickerDir = res.current;
+  await refreshPicker();
 }
 
 function renderPickerHeader() {
@@ -3902,6 +3957,21 @@ function renderPickerHeader() {
       <h1>Choose a project</h1>
       <p>Open an existing writing project, or create a new one in this location.</p>
     </div>`;
+}
+
+function renderJumpForm() {
+  const jump = document.createElement('form');
+  jump.className = 'picker-jump';
+  jump.dataset.action = 'jump-form';
+  const jumpInput = document.createElement('input');
+  jumpInput.type = 'text';
+  jumpInput.setAttribute('aria-label', 'Jump to folder');
+  jumpInput.placeholder = 'Type a folder path…';
+  const jumpBtn = document.createElement('button');
+  jumpBtn.type = 'submit';
+  jumpBtn.textContent = 'Go';
+  jump.append(jumpInput, jumpBtn);
+  return jump;
 }
 
 function renderProjectsView() {
@@ -3917,8 +3987,9 @@ function renderProjectsView() {
   if (!state.pickerDir) {
     const err = document.createElement('div');
     err.className = 'picker-error';
-    err.textContent = 'The server could not report a default location. Set VAULT on the server and reload.';
+    err.textContent = state.pickerError?.text || 'The server could not report a default location. Set VAULT on the server and reload.';
     el.appendChild(err);
+    el.appendChild(renderJumpForm());
     return;
   }
 
@@ -4096,6 +4167,8 @@ function renderProjectsView() {
   nav.append(cur);
   el.appendChild(nav);
 
+  el.appendChild(renderJumpForm());
+
   if (state.pickerError) {
     const err = document.createElement('div');
     err.className = 'picker-error';
@@ -4248,6 +4321,10 @@ function wirePickerEvents() {
   el.addEventListener('submit', (e) => {
     e.preventDefault();
     if (e.target.dataset.action === 'create-form') createProjectFromPicker();
+    if (e.target.dataset.action === 'jump-form') {
+      const input = e.target.querySelector('input');
+      if (input) jumpToFolder(input.value);
+    }
   });
 }
 
