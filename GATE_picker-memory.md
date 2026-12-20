@@ -24,17 +24,17 @@ check the Review or Owner boxes.
 Run every check on a `/tmp` fixture project (`node scripts/qa-server.js`),
 never the real vault.
 
-- [ ] `npm run check` re-run on the branch by the reviewer.
-- [ ] Browse deep into a fixture subfolder, reload: the picker restores it.
-- [ ] Close and reopen the project: the picker restores the last folder.
-- [ ] Jump to a typed absolute path lands there; a bad path errors and keeps
+- [x] `npm run check` re-run on the branch by the reviewer.
+- [x] Browse deep into a fixture subfolder, reload: the picker restores it.
+- [x] Close and reopen the project: the picker restores the last folder.
+- [x] Jump to a typed absolute path lands there; a bad path errors and keeps
       the current folder.
-- [ ] With the default location missing, the picker starts at home instead of
+- [x] With the default location missing, the picker starts at home instead of
       dead-ending.
-- [ ] Create a project in a browsed folder and open it; existing flows
+- [x] Create a project in a browsed folder and open it; existing flows
       (open, recents, auto-reopen) still work.
 
 ## Owner review
 
-- [ ] Owner: the picker remembers the last folder across reloads, and the
+- [x] Owner: the picker remembers the last folder across reloads, and the
       jump field works on the real setup.
