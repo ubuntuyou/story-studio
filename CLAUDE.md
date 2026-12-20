@@ -6,7 +6,9 @@ Project-specific instructions and living memory for agents working in this repo.
 
 Local, Mac-only web app for the Winter's Fire novel (see `archive/specs/SPEC_story-studio.md`).
 Node server on localhost + vanilla ES-module frontend. Reads and writes the
-Obsidian vault at `~/Obsidian/My Vault` — never copies it.
+Obsidian vault at `~/Obsidian/My Vault` — never copies it. The
+studio is the only editor of the book; Obsidian stays only as the sync
+carrier (Remotely Save).
 
 ## Ground rules
 
@@ -174,7 +176,8 @@ match is a valid answer (`|| true`), not a failure.
 
 ## Cautions
 
-- The manifest (`Winter's Fire Manuscript.md`) is Longform 2.0+/2.1.0.
+- The manifest (`Winter's Fire Manuscript.md`) uses the `longform:` block as
+  its format, parsed by the studio itself; the Longform plugin is not required.
   `longform.scenes` is the authoritative scene order — never derive order from
   filenames or the plot note's `related:` list.
 - Only Birth of a Flame has a `synopsis:` in frontmatter. The vault has

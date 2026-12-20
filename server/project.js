@@ -211,7 +211,7 @@ export function editManifestKey(frontmatterText, key, target) {
     const m = lines[i].match(keyRe);
     if (m) matches.push({ index: i, indent: m[1], value: m[2] });
   }
-  if (matches.length > 1) throw new Error(`Manifest has multiple ${key} keys; fix it in Obsidian.`);
+  if (matches.length > 1) throw new Error(`Manifest has multiple ${key} keys. Open the manifest file in a text editor and remove the duplicate.`);
 
   // New lines take the line ending of the block they land in (LF or CRLF).
   const blockLines = lines.slice(lfIdx + 1, end).filter((l) => l.trim() !== '');

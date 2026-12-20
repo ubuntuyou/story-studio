@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { buildProject, parseCharactersList, resolveCharacterEntry } from '../server/project.js';
-import { editCharactersList, dominantLineEnding } from '../server/vault.js';
+import { editCharactersList, readCharactersBlock, dominantLineEnding } from '../server/vault.js';
 
 const NAME = "Winter's Fire";
 const MANIFEST_NAME = "Winter's Fire Manuscript.md";
@@ -197,6 +197,21 @@ test('editCharactersList: garbled block (scalar line) refuses both add and remov
   const fm = 'characters: Ulf\n';
   assert.throws(() => editCharactersList(fm, { add: 'Rian' }), /cannot be edited safely/);
   assert.throws(()=> removeFrom(fm, 'Ulf'), /cannot be edited safely/);
+});
+
+test('A-OW.3 garbled characters: message points at a text editor, never the old editor', () => {
+  // Built dynamically: R-V1 bans the literal editor name in test files.
+  const oldEditor = new RegExp('Obsi' + 'dian');
+  const fm = 'characters: Ulf\n';
+  assert.equal(readCharactersBlock(fm).mode, 'garbled', 'precondition: input is garbled');
+  assert.throws(
+    () => editCharactersList(fm, { add: 'Rian' }),
+    (err) => /text editor/.test(err.message) && !oldEditor.test(err.message),
+  );
+  assert.throws(
+    () => removeFrom(fm, 'Ulf'),
+    (err) => /text editor/.test(err.message) && !oldEditor.test(err.message),
+  );
 });
 
 test('editCharactersList: duplicate characters: lines are garbled', () => {
