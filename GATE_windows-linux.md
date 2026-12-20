@@ -14,9 +14,9 @@ check the Review or Owner boxes.
 - [x] A-WL.1 `VAULT` unset: `GET /api/config` returns `defaultLocation`
       under `os.homedir()` (`<HOME>/Obsidian/My Vault`).
 - [x] A-WL.2 `VAULT` set: `GET /api/config` returns the `VAULT` path exactly.
-- [ ] A-WL.5 Windows build exits 0; `win-unpacked/Story Studio.exe` and a
+- [x] A-WL.5 Windows build exits 0; `win-unpacked/Story Studio.exe` and a
       `Story Studio Setup *.exe` installer exist.
-- [ ] A-WL.6 Linux build exits 0; `*.AppImage` and `*.deb` exist.
+- [x] A-WL.6 Linux build exits 0; `*.AppImage` and `*.deb` exist.
 - [ ] A-WL.7 Windows QA: picker, `/api/version` 200, fixture edit saves,
       Stay/Leave, port 4600 closes on quit.
 - [ ] A-WL.8 Linux QA: same checks from the `AppImage`; `deb` installs.
@@ -31,7 +31,8 @@ check the Review or Owner boxes.
 - [x] A-WL.10 Docs updated: `ARCHITECTURE.md`, `CLAUDE.md`, `README.md`,
       `CHANGELOG.md`.
 O1 was not chosen, so no workflow box applies.
-- [ ] Under O2: native-host build logs are recorded with the gate evidence.
+- [x] Under O2: native-host build logs are recorded with the gate evidence.
+      (`docs/evidence/windows-linux/`)
 
 ## Review (rsh, before merge)
 
@@ -85,4 +86,40 @@ never the real vault.
   for character notes and the link index (`server/project.js`,
   `server/vault.js`). The frontend splits paths on `/`. Check character rows,
   wikilinks, and the continuity index in the Windows QA.
+
+## Native-host results (rsh, 2026-12-20)
+
+Hosts: Windows 11 Pro x64 (Node 24) and Ubuntu 26.04 x64 under WSL2 on the
+same machine (Node 24, WSLg display).
+
+- Windows first run of `npm run check`: 75 of 432 tests failed. Two product
+  defects caused most of them, and both are fixed on the branch:
+  - `writeTextAtomic` called `fsync` on a read-only handle. Windows refuses
+    that with `EPERM`, so every save failed.
+  - Project-relative paths used `\` on Windows (characters, link index,
+    snapshots, plot note, new scene and character paths). The manifest and
+    the frontend use `/`. `relPath` in `server/vault.js` and `path.posix.join`
+    now give `/` on every platform.
+- Four tests built paths for POSIX only (`/tmp`, `path.join` in an expected
+  relative path). They are platform-neutral now. Their expected values on
+  macOS are unchanged. This is a second exception to A-WL.3, beside the
+  `win32` skip.
+- `npm run check` after the fixes: macOS 433/433; Windows 432 pass and 1
+  skip (chmod-000); Linux 433/433.
+- A-WL.5: `npm run app:build:win` exits 0; `dist/win-unpacked/Story Studio.exe`
+  and `dist/Story Studio Setup 0.4.0.exe` exist.
+- A-WL.6: `npm run app:build:linux` exits 0; `dist/Story Studio-0.4.0.AppImage`
+  and `dist/story-studio_0.4.0_amd64.deb` exist.
+- A-WL.7 and A-WL.8, partial. A script started the packaged app (the
+  unpacked `.exe` on Windows, the `AppImage` on Linux) with a temp project:
+  `/api/version` 200; the window loads `http://127.0.0.1:4600/#/projects`
+  with no Node access in the page; create project, add scene, add and delete
+  character, save (text on disk), stale save 409, and snapshot all pass;
+  paths use `/`; a window close quits the app with exit 0 and port 4600
+  stops serving.
+- Not verified, so A-WL.7 and A-WL.8 stay open: the `Stay` / `Leave` dialog,
+  an edit typed in the window, the NSIS installer run and Start menu entry,
+  and the `deb` install (it needs root).
+- The `AppImage` needs `libnss3` and `libasound2` on the host. The `deb`
+  declares `libnss3` as a dependency.
 

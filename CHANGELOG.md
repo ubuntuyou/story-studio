@@ -12,6 +12,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
   vault path now uses `os.homedir()`, so Windows resolves
   `%USERPROFILE%\Obsidian\My Vault` instead of throwing on unset `HOME`.
   Tests: `test/platform-defaults.test.js` (A-WL.1–A-WL.2).
+  Windows fixes found on a native host: a save no longer fails with `EPERM`
+  (`fsync` now uses the write handle), and project-relative paths use `/`
+  on every platform (`relPath`).
 - **Electron wrapper** — Story Studio now runs as a macOS app.
   `electron/main.js` starts `startServer({ port: 4600 })` in the app process
   and opens one window on it; `electron/shell-rules.js` holds the pure
