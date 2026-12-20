@@ -285,8 +285,8 @@ and the item is still open — never before the attempt.
   location); hash routing and binder/panel/corkboard are inert until a project is
   open. Stored project in localStorage restores on boot; closing drops it back to
   the picker. The picker remembers its last browsed directory in localStorage
-  (`story-studio.picker-dir`) and restores it before the default location, then
-  home (`homeDir` from `/api/config`); a *Jump to folder…* field validates a typed
+  (`story-studio.picker-dir`) and restores it before the default location
+  (the home directory unless `VAULT` is set; `homeDir` from `/api/config`); a *Jump to folder…* field validates a typed
   absolute path before switching, and a failed browse keeps the previous good
   folder. The start order lives in pure `web/picker.js` (`startDirCandidates`).
   `beforeunload` still guards unsaved editor edits.

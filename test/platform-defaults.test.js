@@ -8,8 +8,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// Built dynamically so this file does not name the live vault (R-V1).
-const VAULT_SUBPATH = ['Obsi' + 'dian', 'My ' + 'Vault'];
 
 async function freePort() {
   return new Promise((resolve, reject) => {
@@ -46,14 +44,14 @@ async function withChildServer(t, envOverrides, fn) {
   }
 }
 
-test('A-WL.1 VAULT unset: defaultLocation is under os.homedir()', async (t) => {
+test('A-WL.1 VAULT unset: defaultLocation is os.homedir()', async (t) => {
   const home = path.join(os.tmpdir(), 'studio-home-a-wl1');
   await withChildServer(t, (dir) => ({
     // os.homedir() reads $HOME on POSIX and %USERPROFILE% on Windows.
     HOME: home, USERPROFILE: home,
   }), async ({ base }) => {
     const body = await (await fetch(`${base}/api/config`)).json();
-    assert.equal(body.defaultLocation, path.join(home, ...VAULT_SUBPATH));
+    assert.equal(body.defaultLocation, home);
   });
 });
 
