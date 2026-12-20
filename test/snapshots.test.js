@@ -282,6 +282,92 @@ test('R-H8: snapshot with an out-of-project payload path refuses before any writ
   assert.equal(fs.readFileSync(absAlpha, 'utf8'), alphaBefore, 'existing scenes must not be written');
 });
 
+// ---- Step 1 scan bugs (B1, B2, B6) — HTTP status regression tests ----
+
+test('A-B1: API restore with an escaping payload path answers 400 bad-payload, no writes', async (t) => {
+  await withServer(t, async ({ base, projectPath }) => {
+    const payload = [{ title: 'Birth of a Flame', path: '../outside.md', body: 'hijacked' }];
+    const b64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
+    const header = "# Snapshot — Winter's Fire\nCreated: 2026-12-18T00:00:00.000Z\nScenes: 1\nWords: 1\nNote: \n\n";
+    const snapDir = path.join(projectPath, '.snapshots');
+    fs.mkdirSync(snapDir, { recursive: true });
+    fs.writeFileSync(path.join(snapDir, 'crafted.md'), `${header}<!-- story-studio:payload -->\n${b64}\n<!-- /story-studio:payload -->\n`);
+    const before = fs.readFileSync(path.join(projectPath, 'Beats', 'Birth of a Flame.md'), 'utf8');
+    const res = await fetch(`${base}/api/snapshots/restore`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-project-path': projectPath },
+      body: JSON.stringify({ path: '.snapshots/crafted.md', sceneMtimes: { '../outside.md': 1 } }),
+    });
+    const data = await res.json();
+    assert.equal(res.status, 400);
+    assert.equal(data.ok, false);
+    assert.equal(data.reason, 'bad-payload');
+    assert.equal(fs.readFileSync(path.join(projectPath, 'Beats', 'Birth of a Flame.md'), 'utf8'), before, 'no scene file changes');
+    assert.equal(fs.existsSync(path.join(projectPath, 'outside.md')), false, 'no file at escaped path');
+  });
+});
+
+test('A-B2: API snapshot create with a missing scene file answers 409 missing-scenes, no snapshot written', async (t) => {
+  await withServer(t, async ({ base, projectPath }) => {
+    fs.rmSync(path.join(projectPath, 'Beats', 'Imbolc.md'));
+    const res = await fetch(`${base}/api/snapshots`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-project-path': projectPath }, body: '{}',
+    });
+    const data = await res.json();
+    assert.equal(res.status, 409);
+    assert.equal(data.ok, false);
+    assert.equal(data.reason, 'missing-scenes');
+    assert.equal(fs.existsSync(path.join(projectPath, '.snapshots')), false, 'no snapshot file written');
+  });
+});
+
+test('A-B6: browse ../ path answers 400 bad-path', async (t) => {
+  await withServer(t, async ({ base, projectPath }) => {
+    const res = await fetch(`${base}/api/snapshots/browse?path=${encodeURIComponent('../outside.md')}`, { headers: { 'x-project-path': projectPath } });
+    const data = await res.json();
+    assert.equal(res.status, 400);
+    assert.equal(data.reason, 'bad-path');
+  });
+});
+
+test('A-B6: browse garbled snapshot answers 500 unreadable with the parser message, no absolute path', async (t) => {
+  await withServer(t, async ({ base, projectPath }) => {
+    const snapDir = path.join(projectPath, '.snapshots');
+    fs.mkdirSync(snapDir, { recursive: true });
+    fs.writeFileSync(path.join(snapDir, 'garbled.md'), '# Snapshot — garbled\nCreated: 2026-12-18T00:00:00.000Z\nScenes: 1\n');
+    const res = await fetch(`${base}/api/snapshots/browse?path=${encodeURIComponent('.snapshots/garbled.md')}`, { headers: { 'x-project-path': projectPath } });
+    const text = await res.text();
+    const data = JSON.parse(text);
+    assert.equal(res.status, 500);
+    assert.equal(data.ok, false);
+    assert.equal(data.reason, 'unreadable');
+    assert.match(data.message, /Snapshot payload/, 'keeps the parser message');
+    assert.equal(text.includes(projectPath), false, 'no absolute path in body');
+  });
+});
+
+test('A-B6: browse unreadable (chmod 000) snapshot answers 500 unreadable, no absolute path', async (t) => {
+  await withServer(t, async ({ base, projectPath }) => {
+    const created = await (await fetch(`${base}/api/snapshots`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-project-path': projectPath }, body: '{}',
+    })).json();
+    assert.equal(created.ok, true);
+    const abs = path.join(projectPath, created.path);
+    fs.chmodSync(abs, 0o000);
+    try {
+      const res = await fetch(`${base}/api/snapshots/browse?path=${encodeURIComponent(created.path)}`, { headers: { 'x-project-path': projectPath } });
+      const text = await res.text();
+      const data = JSON.parse(text);
+      assert.equal(res.status, 500);
+      assert.equal(data.ok, false);
+      assert.equal(data.reason, 'unreadable');
+      assert.equal(data.message, 'The snapshot could not be read.');
+      assert.equal(text.includes(projectPath), false, 'no absolute path in body');
+    } finally {
+      fs.chmodSync(abs, 0o644);
+    }
+  });
+});
+
 test('R-H8: snapshot with a foreign (non-manifest) scene path refuses before any write', () => {
   const vault = path.join(minimalFixture(), "Winter's Fire");
   const absAlpha = path.join(vault, 'Beats', 'Alpha.md');

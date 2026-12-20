@@ -736,8 +736,9 @@ the shape.
   surgical add/remove/order edits (never a full re-serialization), always
   mtime-guarded.
 - **Static bind.** 127.0.0.1 only. No remote access, no auth.
-- **No undo/snapshots.** Removals are confirmed with the exact consequence
-  before they happen, not reversible after.
+- **Removals are confirmed, not reversible.** Removals are confirmed with
+  the exact consequence before they happen, and cannot be undone after.
+  Snapshots restore scene text only — they do not restore removals.
 
 ## Deep module: `snapshots.js`
 
