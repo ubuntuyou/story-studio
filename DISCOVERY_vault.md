@@ -156,4 +156,10 @@ file through to deletion (review V2).
   twice within the same tick keeps the same `mtimeMs`, so an mtime guard
   sees no change. A test that needs a stale mtime must set a later mtime
   with `fs.utimesSync`; a bare second write fails at random on Windows.
-
+- **CRLF manifests**: splitting frontmatter on `'\n'` leaves `\r` on each line,
+  and a two-argument `joinNote` writes `\n` delimiters. Both rewrite bytes
+  outside the edit. Split on `/\r?\n/` and pass `dominantLineEnding(text)`
+  (enforced by `R-S2`). A no-op edit must compare equal to the original.
+- **Temp files**: `writeTextAtomic` names its temp file
+  `.tmp-<base>.<pid>.<hex>` and unlinks it on any failure, so a failed write
+  or rename never leaves litter for Remotely Save to sync.
