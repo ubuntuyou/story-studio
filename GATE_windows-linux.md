@@ -176,4 +176,13 @@ did not exist, `Up one level` was disabled, and the picker had no path field.
   the branch picker fix (path field, `Go`, `parent` on a failed browse). The
   installed Windows build predates the merge and still has the branch
   picker.
+- rsh 2026-12-20, merged `main` on Windows: `npm run check` passes (436
+  pass, 1 skip) after a fix to one test that failed at random
+  (`875eb98`). `npm run app:build:win` exits 0. In the new unpacked build
+  with a temporary profile: the picker starts in the home folder (the
+  default location does not exist), *Jump to folder* opens `C:\` (`Up`
+  disabled at the root), and a bad path shows "Directory does not exist."
+  and keeps the folder. The quit closes port 4600.
+- Not repeated on merged `main`: the Linux run and the owner's hands-on
+  Windows checks.
 
