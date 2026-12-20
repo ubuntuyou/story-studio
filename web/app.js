@@ -238,7 +238,7 @@ function renderPanel() {
   if (garbled) {
     const note = document.createElement('p');
     note.className = 'panel-empty';
-    note.textContent = 'The characters: block in this scene cannot be edited as-is. Fix it in Obsidian to add or remove characters.';
+    note.textContent = 'The characters: block in this scene cannot be edited as-is. Fix the scene file in a text editor to add or remove characters.';
     section.append(note);
   } else if (entries.length === 0) {
     const empty = document.createElement('p');
@@ -989,7 +989,7 @@ async function renderGrowthPopover() {
 
   const foot = document.createElement('p');
   foot.className = 'growth-foot';
-  foot.textContent = 'Studio-external writes (e.g. Obsidian) are invisible — only Studio snapshots and your current total.';
+  foot.textContent = 'Writes made outside the studio are invisible — only Studio snapshots and your current total.';
   pop.append(foot);
 
   // Fresh snapshot list every open/refresh — no client cache.
@@ -1865,14 +1865,14 @@ async function renderEditor(path) {
     fieldNote.className = 'field-note';
 
     // A block/multi-line value cannot be edited through this single-line
-    // field — show it read-only and point at Obsidian instead.
+    // field — show it read-only and point at a text editor instead.
     const blockKeys = Array.isArray(note.blockKeys) ? note.blockKeys : [];
     const synBlocked = blockKeys.includes('synopsis');
     const statusBlocked = blockKeys.includes('status');
     if (synBlocked) {
       syn.value = '';
       syn.readOnly = true;
-      fieldNote.textContent = 'Multi-line value — edit in Obsidian';
+      fieldNote.textContent = 'Multi-line value — edit the file in a text editor';
     }
 
     // Synopsis and status edits are dirty-tracked like body edits, so
@@ -1910,7 +1910,7 @@ async function renderEditor(path) {
       statusInput.readOnly = true;
       fieldNote.textContent = fieldNote.textContent
         ? `${fieldNote.textContent} Status is also multi-line.`
-        : 'Multi-line value — edit in Obsidian';
+        : 'Multi-line value — edit the file in a text editor';
     }
 
     fieldRow.append(labelSyn, syn, labelStatus, statusInput);

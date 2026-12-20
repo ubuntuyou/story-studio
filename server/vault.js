@@ -176,7 +176,7 @@ export function editCharactersList(fmText, { add, remove } = {}) {
   const block = readCharactersBlock(fmText);
 
   if (addName !== undefined) {
-    if (block.mode === 'garbled') throw new Error(`The characters: block cannot be edited safely: ${block.reason}. Fix it in Obsidian.`);
+    if (block.mode === 'garbled') throw new Error(`The characters: block cannot be edited safely: ${block.reason}. Fix the scene file in a text editor.`);
     if (block.entries.some((e) => normalizeEntry(e.text) === normalizeEntry(addName))) {
       return fmText; // already present — no-op
     }
@@ -200,7 +200,7 @@ export function editCharactersList(fmText, { add, remove } = {}) {
   }
 
   // remove
-  if (block.mode === 'garbled') throw new Error(`The characters: block cannot be edited safely: ${block.reason}. Fix it in Obsidian.`);
+  if (block.mode === 'garbled') throw new Error(`The characters: block cannot be edited safely: ${block.reason}. Fix the scene file in a text editor.`);
   const target = normalizeEntry(removeName);
   const match = block.entries.find((e) => normalizeEntry(e.text) === target);
   if (!match) throw new Error(`characters: "${removeName}" is not in the characters: block.`);
@@ -242,7 +242,7 @@ export function readNote(absPath) {
  * Top-level keys whose value is not a single-line scalar (block scalar,
  * multi-line value). Scalar keys are absent from the returned list — an absent
  * key is not a block. The client uses this to render a read-only field with a
- * "edit in Obsidian" note instead of a broken editor.
+ * "edit in a text editor" note instead of a broken editor.
  */
 function frontmatterBlockKeys(fmText) {
   const keys = [];

@@ -6,6 +6,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Changed
+- **Studio is the only editor** — messages that pointed at Obsidian now point
+  at a text editor (garbled `characters:` blocks, multi-line `synopsis:` /
+  `status:` values, duplicate manifest keys, the growth popover note). The
+  Longform plugin is not required; the `longform:` block is the studio's
+  manifest format. Obsidian remains only as the Remotely Save sync carrier.
+  No behavior changed.
 - **Studio folder** — studio-owned data moves from hidden paths into a
   visible `Studio/` folder so vault sync carries it: timeline to
   `Studio/timeline.json`, daily goal to `Studio/daily-goal.json`, snapshots

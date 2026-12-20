@@ -174,8 +174,9 @@ is not exported; `reasons.js` imports nothing.
 
 ## Manifest ownership vs external tools
 
-The manifest is a Longform-managed file. An external actor (e.g. Obsidian's
-Longform plugin) can rewrite `scenes:` as inline `scenes: []` and add
+The manifest uses the `longform:` block as its format; the studio parses it
+itself and no plugin is required. An external actor can rewrite `scenes:`
+as inline `scenes: []` and add
 `ignoredFiles: []` at any time. Story Studio never removes scenes automatically —
 it only appends (create) or edits the note. When the user saves a scene, the app
 calls `ensureSceneListed()` (server/project.js → `scenes:` block form, no-op when
@@ -298,7 +299,7 @@ and the item is still open — never before the attempt.
 - **JSON API, not WebSockets.** One request per view change.
 - **`mtime` optimistic concurrency, not locking.** The studio writes a few
   lines per item, once per edit session. A mismatched mtime is the signal
-  that Obsidian or the owner edited the file under us; the honest response
+  that an external editor edited the file under us; the honest response
   is to refuse and ask for a reload.
 - **Inline prompts, no modals.** The rail is the only chrome; a modal would
   break the rail-editing model. Enter/Add creates, Escape/blank cancels.
@@ -456,8 +457,8 @@ Design decisions (owner-approved 2026-12-13):
   (which refuses block lists by design). Absent/scalar/unsupported shapes →
   `characters: []` with the raw content untouched. `buildProject` resolves
   the list before scenes; a scene with a missing file gets `characters: []`.
-- **No editing affordance in v1** — the owner maintains the list in Obsidian;
-  inline add/remove is a later, spec'd ticket (`TICKET-panel-characters.md`). No name-scan heuristic (a future
+- **No editing affordance in v1** — the owner maintains the list in a text
+  editor; inline add/remove is a later, spec'd ticket (`TICKET-panel-characters.md`). No name-scan heuristic (a future
   "hint" affordance at most, never the list's content).
 - **Frontend**: `renderPanel()` renders the shell + per-section content,
   called from the same places `renderCorkboard()` is called (refreshProject,
@@ -739,7 +740,7 @@ the shape.
 
 - Panel is driven by the **active scene**, never invented; concrete
   decisions in the section above. `characters:` is a studio-read-only list —
-  the owner maintains it in Obsidian; studio-side editing is a later ticket.
+  the owner maintains it in a text editor; studio-side editing is a later ticket.
   The parked tag-interaction/index ticket (`TICKET-tag-interaction.md`)
   inherits this panel as its home.
 
@@ -750,6 +751,16 @@ the shape.
   dictionary entries included. The right-hand panel's × is out of scope and
   unchanged. See the per-version section above.
 
+### 2026-12-20 — Studio is the only editor
+
+- The studio is the only editor of the book. Refused cases (a garbled
+  `characters:` block, a multi-line `synopsis:` or `status:` value, duplicate
+  manifest keys) point at a text editor as a repair tool, not a second editor.
+- The Longform plugin is not required. The `longform:` block is the studio's
+  manifest format, parsed by the studio itself.
+- Obsidian is the sync carrier only (Remotely Save). Studio data lives in the
+  visible `Studio/` folder inside the project.
+
 ## Known boundaries
 
 - **Structured data is not normalized.** `synopsis` and `status` are single
@@ -758,7 +769,7 @@ the shape.
   edits). Lines with line breaks are refused (400 `invalid-value`, zero
   writes). Multi-line and block values are refused, never re-serialized —
   body-only saves pass them through untouched. The client shows such fields
-  read-only with "Multi-line value — edit in Obsidian".
+  read-only with "Multi-line value — edit the file in a text editor".
 - **One item at a time.** The editor never opens two items concurrently.
 - **Order changes are surgical and manifest-only.** The rail and corkboard
   render the manifest order; the studio rewrites the manifest only through
