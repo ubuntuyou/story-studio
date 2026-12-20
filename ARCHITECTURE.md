@@ -277,7 +277,12 @@ and the item is still open — never before the attempt.
   project/not-a-project badges + Open), inline create form (title + current-dir
   location); hash routing and binder/panel/corkboard are inert until a project is
   open. Stored project in localStorage restores on boot; closing drops it back to
-  the picker. `beforeunload` still guards unsaved editor edits.
+  the picker. The picker remembers its last browsed directory in localStorage
+  (`story-studio.picker-dir`) and restores it before the default location, then
+  home (`homeDir` from `/api/config`); a *Jump to folder…* field validates a typed
+  absolute path before switching, and a failed browse keeps the previous good
+  folder. The start order lives in pure `web/picker.js` (`startDirCandidates`).
+  `beforeunload` still guards unsaved editor edits.
 - `web/timeline.js` — the canvas module (pan via click-hold drag, wheel zoom anchored to the cursor,
   right-click add scene/note, double-click side flip, drag with same-side no-overlap clamp, click-to-open /
   edit note, remove with scene-file-untouched confirm, missing-scene dim + non-editor). The `Add scene…`

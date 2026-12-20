@@ -10,6 +10,7 @@
  * location exposed via GET /api/config.
  */
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execSync } from 'node:child_process';
@@ -455,7 +456,7 @@ async function handleApi(req, res, url) {
     }
   }
   if (req.method === 'GET' && url.pathname === '/api/config') {
-    return sendJson(res, 200, { defaultLocation: VAULT });
+    return sendJson(res, 200, { defaultLocation: VAULT, homeDir: os.homedir() });
   }
   if (req.method === 'GET' && url.pathname === '/api/version') {
     return sendJson(res, 200, BUILD);

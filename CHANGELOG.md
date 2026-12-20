@@ -6,6 +6,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- **Picker memory** — the project picker remembers its last browsed
+  directory (`story-studio.picker-dir`), restores it before the default
+  location, and falls back to the home directory when the default is
+  missing. A *Jump to folder…* field validates a typed absolute path
+  before switching, and a failed browse keeps the current folder.
+  Tests: `test/picker.test.js` (A-P.1–A-P.3, A-P.5).
 - **Electron wrapper** — Story Studio now runs as a macOS app.
   `electron/main.js` starts `startServer({ port: 4600 })` in the app process
   and opens one window on it; `electron/shell-rules.js` holds the pure
