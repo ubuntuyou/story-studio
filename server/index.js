@@ -18,6 +18,7 @@ import { lintBook } from './lint.js';
 import { createSnapshot, listSnapshots, getSnapshot, restoreSnapshot, compareSnapshot } from './snapshots.js';
 import { getTimeline, putTimeline } from './timeline.js';
 import { resolveProject, createProject, browseDir } from './projects.js';
+import { statusForReason } from './reasons.js';
 import { resolveSafePath, readNote, writeNote, countWords, fileExists, isDirectory, readBinaryFile, readTextFile } from './vault.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -69,6 +70,17 @@ const TYPES = {
   '.ico': 'image/x-icon',
   '.md': 'text/markdown; charset=utf-8',
 };
+
+/** Send a domain result: 200 (or okStatus) with the result on success;
+ *  on failure, the status from the reason table (with per-route overrides)
+ *  and either the whole result or the { ok, reason, message } projection. */
+function sendResult(res, result, { okStatus = 200, overrides, project = false } = {}) {
+  if (result.ok) return sendJson(res, okStatus, result);
+  const status = statusForReason(result.reason, overrides);
+  return project
+    ? sendJson(res, status, { ok: false, reason: result.reason, message: result.message })
+    : sendJson(res, status, result);
+}
 
 function sendJson(res, status, obj) {
   const body = JSON.stringify(obj, null, 0);
@@ -199,12 +211,7 @@ async function handleApi(req, res, url) {
         return sendJson(res, 400, { ok: false, reason: 'invalid-title', message: 'title is required.' });
       }
       const result = ensureSceneListed(dir, { title, path: scenePath });
-      if (result.ok) return sendJson(res, 200, result);
-      const status = result.reason === 'manifest-append-failed' ? 409
-        : result.reason === 'stale-mtime' ? 409
-        : result.reason === 'invalid-title' || result.reason === 'bad-path' || result.reason === 'unknown-item' || result.reason === 'not-found' ? 400
-        : 500;
-      return sendJson(res, status, result);
+      return sendResult(res, result, { overrides: { 'not-found': 400 } });
     } catch (err) {
       return sendJson(res, 400, { ok: false, reason: 'bad-request', message: String(err) });
     }
@@ -220,9 +227,7 @@ async function handleApi(req, res, url) {
         const dir = projectDirFromRequest(req, res);
         if (!dir) return;
         const result = createItem(dir, { kind, title });
-        if (result.ok) return sendJson(res, 200, result);
-        const status = result.reason === 'conflict' ? 409 : result.reason === 'invalid-title' || result.reason === 'bad-kind' ? 400 : 500;
-        return sendJson(res, status, result);
+        return sendResult(res, result);
       } catch (err) {
         return sendJson(res , 400, { ok: false, reason: 'bad-request', message: String(err) });
       }
@@ -239,12 +244,7 @@ async function handleApi(req, res, url) {
           return sendJson(res, 400, { ok: false, reason: 'bad-request', message: 'expectedMtimeMs must be a number.' });
         }
         const result = deleteItem(dir, rel, { expectedMtimeMs });
-        if (result.ok) return sendJson(res, 200, result);
-        const status = result.reason === 'not-found' ? 404
-          : result.reason === 'stale-mtime' ? 409
-          : result.reason === 'unknown-item' || result.reason === 'expected-mtime-required' || result.reason === 'bad-path' ? 400
-          : 500;
-        return sendJson(res, status, result);
+        return sendResult(res, result);
       } catch (err) {
         return sendJson( res , 400, { ok: false, reason: 'bad-request', message: String(err) });
       }
@@ -258,11 +258,7 @@ async function handleApi(req, res, url) {
       const dir = projectDirFromRequest(req, res);
       if (!dir) return;
       const result = reorderScenes(dir, { order, expectedMtimeMs });
-      if (result.ok) return sendJson(res, 200, result);
-      const status = result.reason === 'stale-mtime' ? 409
-        : result.reason === 'bad-order' || result.reason === 'expected-mtime-required' ? 400
-        : 500;
-      return sendJson(res, status, { ok: false, reason: result.reason, message: result.message });
+      return sendResult(res, result, { project: true });
     } catch (err) {
       return sendJson(res , 400, { ok: false, reason: 'bad-request', message: String(err) });
     }
@@ -284,11 +280,7 @@ async function handleApi(req, res, url) {
       const dir = projectDirFromRequest(req, res);
       if (!dir) return;
       const result = await putTimeline(dir, { items: payload.items, acts: payload.acts, expectedMtimeMs: payload.expectedMtimeMs });
-      if (result.ok) return sendJson(res, 200, result);
-      const status = result.reason === 'stale-mtime' ? 409
-        : result.reason === 'bad-items' || result.reason === 'bad-acts' || result.reason === 'bad-request' || result.reason === 'expected-mtime-required' ? 400
-        : 500;
-      return sendJson(res, status, { ok: false, reason: result.reason, message: result.message });
+      return sendResult(res, result, { project: true });
     } catch (err) {
       return sendJson(res , 400, { ok: false, reason: 'bad-request', message: String(err) });
     }
@@ -300,11 +292,7 @@ async function handleApi(req, res, url) {
       const dir = projectDirFromRequest(req, res);
       if (!dir) return;
       const result = setWordTarget(dir, { target, expectedMtimeMs });
-      if (result.ok) return sendJson(res, 200, result);
-      const status = result.reason === 'stale-mtime' ? 409
-        : result.reason === 'bad-target' || result.reason === 'expected-mtime-required' ? 400
-        : 500;
-      return sendJson(res, status, { ok: false, reason: result.reason, message: result.message });
+      return sendResult(res, result, { project: true });
     } catch (err) {
       return sendJson(res , 400, { ok: false, reason: 'bad-request', message: String(err) });
     }
@@ -316,11 +304,7 @@ async function handleApi(req, res, url) {
       const dir = projectDirFromRequest(req, res);
       if (!dir) return;
       const result = setDailyTarget(dir, { target, expectedMtimeMs });
-      if (result.ok) return sendJson(res, 200, result);
-      const status = result.reason === 'stale-mtime' ? 409
-        : result.reason === 'bad-target' || result.reason === 'expected-mtime-required' ? 400
-        : 500;
-      return sendJson(res, status, { ok: false, reason: result.reason, message: result.message });
+      return sendResult(res, result, { project: true });
     } catch (err) {
       return sendJson(res , 400, { ok: false, reason: 'bad-request', message: String(err) });
     }
@@ -331,9 +315,7 @@ async function handleApi(req, res, url) {
       const dir = projectDirFromRequest(req, res);
       if (!dir) return;
       const result = createSnapshot(dir, { note: payload.note });
-      if (result.ok) return sendJson(res, 200, result);
-      const status = result.reason === 'collision' || result.reason === 'missing-scenes' ? 409 : result.reason === 'bad-note' ? 400 : 500;
-      return sendJson(res, status, { ok: false, reason: result.reason, message: result.message });
+      return sendResult(res, result, { project: true });
     } catch (err) {
       return sendJson(res, 400, { ok: false, reason: 'bad-request', message: String(err) });
     }
@@ -374,11 +356,7 @@ async function handleApi(req, res, url) {
       const dir = projectDirFromRequest(req, res);
       if (!dir) return;
       const result = restoreSnapshot(dir, { path: payload.path, sceneMtimes: payload.sceneMtimes ?? {}, scenes: payload.scenes });
-      if (result.ok) return sendJson(res, 200, result);
-      const status = result.reason === 'stale-mtime' || result.reason === 'missing-scene' ? 409
-        : result.reason === 'bad-path' || result.reason === 'bad-scope' || result.reason === 'bad-payload' ? 400
-        : 500;
-      return sendJson(res, status, { ok: false, reason: result.reason, message: result.message });
+      return sendResult(res, result, { project: true });
     } catch (err) {
       return sendJson(res, 400, { ok: false, reason: 'bad-request', message: String(err) });
     }
@@ -460,11 +438,7 @@ async function handleApi(req, res, url) {
       const payload = JSON.parse(await readBody(req) || '{}');
       const { title, location, preset } = payload;
       const result = createProject({ title, location, defaultLocation: VAULT, preset });
-      if (result.ok) return sendJson(res, 201, result);
-      const status = result.reason === 'collision' ? 409
-        : result.reason === 'invalid-title' || result.reason === 'invalid-location' || result.reason === 'invalid-preset' ? 400
-        : 500;
-      return sendJson(res, status, result);
+      return sendResult(res, result, { okStatus: 201 });
     } catch (err) {
       return sendJson(res, 400, { ok: false, reason: 'bad-request', message: String(err) });
     }
