@@ -1,6 +1,6 @@
 # SPEC: Result contract and editor session (deepen F1, F2) + scan bugs
 
-Status: draft, awaiting owner approval. Companion gate: `GATE_result-and-session.md`.
+Status: approved by the owner 2026-12-20. Implementation: Muse (pi). Companion gate: `GATE_result-and-session.md`.
 Source: `/tmp/deepen-story-studio-2026-12-20.md` (Part A of `/deepen`, at `dbc1c7b`).
 
 ## Part 1 — General

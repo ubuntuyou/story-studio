@@ -6,8 +6,8 @@ real vault). The owner signs off the boxes marked **Owner**.
 
 ## Owner approval (before build)
 
-- [ ] **Owner** approves `SPEC_result-and-session.md`.
-- [ ] **Owner** approves the step-1 behavior changes: B1 (400), B2 (409), B6
+- [x] **Owner** approves `SPEC_result-and-session.md` (2026-12-20).
+- [x] **Owner** approves (2026-12-20) the step-1 behavior changes: B1 (400), B2 (409), B6
       (500 `unreadable`, no absolute path), B4 (the other open item survives a remove).
 
 ## Every step
