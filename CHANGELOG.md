@@ -6,6 +6,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Fixed
+- **Review fixes V4–V10** — client lifecycle: a stale delete now asks again
+  instead of silently retrying (one DELETE per confirmation; on `stale-mtime`
+  it refetches, re-renders, and re-confirms); synopsis and status edits are
+  dirty-tracked; `themeMediaQuery` is created before `loadTheme()` so a
+  stored `system` mode resolves against the OS at boot; a save superseded by
+  a navigation no longer clears the next note's dirty state
+  (`editorRenderToken` guard); `resetProjectState()` destroys the editor,
+  timeline, and popovers itself and invalidates the timeline mount
+  (`timelineMountId` bump, rule `R-V2`), and `timelineCommit` refuses to PUT
+  after a project switch; timeline `commit()` is serialized through a
+  `commitChain` so rapid moves land as ordered 200s instead of racing on
+  `mtimeMs`.
 - **Review fixes V3** — wiki-link text is escaped once in `web/markdown.js`
   (the input was already escaped before the link pass, so `[[Winter's Fire]]`
   rendered `Winter&#39;s Fire` in the page); `data-link` is unchanged.

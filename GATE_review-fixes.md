@@ -50,49 +50,49 @@ marked **Owner**.
 ## Step 3 — client lifecycle (V4–V10)
 
 ### Repro record (before any step 3 fix)
-- [ ] V7 repro result recorded here: ______
-- [ ] V8 repro result recorded here: ______
-- [ ] V9 repro result recorded here: ______
-- [ ] V10 repro result recorded here: ______
+- [x] V7 repro result recorded here: **reproduced** (delayed PUT /api/note; save A, navigate to B, type, release A's save → navigation to Portent showed no discard dialog: `dialogAfterRelease: 0`).
+- [x] V8 repro result recorded here: **reproduced** (delayed first GET /api/timeline in A, switch to B via picker, release GET, open B timeline → B showed A's scenes and `A-ONLY-NOTE`: `bTimelineHasAOnlyNote: true`).
+- [x] V9 repro result recorded here: editor count 0 after switch both before and after — `showView('projects')` destroys the editor first, masking the reset leak via the picker. `resetProjectState` is still made self-sufficient (destroy calls + `timelineMountId` bump) per the spec; the mountId bump is what closes the pending-GET leak seen in V8.
+- [x] V10 repro result recorded here: **reproduced** (delayed first PUT /api/timeline; ArrowRight twice on second act handle → two PUTs, statuses `[200, 409]`, stale notice shown).
 - [ ] Each P finding that did not reproduce is marked "not reproduced, left unpatched".
 
 ### V4 — stale delete asks again (F2)
-- [ ] Browser: touch the manifest, confirm the remove; the scene stays; the status asks to confirm again.
-- [ ] Browser: the second confirmation removes the scene.
-- [ ] Network: one DELETE per confirmation.
+- [x] Browser: touch the manifest, confirm the remove; the scene stays; the status asks to confirm again.
+- [x] Browser: the second confirmation removes the scene.
+- [x] Network: one DELETE per confirmation.
 
 ### V5 — synopsis and status are dirty-tracked (F3)
-- [ ] Browser: a synopsis edit plus navigation shows the discard prompt; Cancel keeps the edit.
-- [ ] Browser: the same for status.
-- [ ] Browser: after a save, navigation shows no prompt.
+- [x] Browser: a synopsis edit plus navigation shows the discard prompt; Cancel keeps the edit.
+- [x] Browser: the same for status.
+- [x] Browser: after a save, navigation shows no prompt.
 
 ### V6 — theme boot order (F11)
-- [ ] Browser: dark OS plus stored `system` mode stays dark after boot.
-- [ ] Browser: light OS plus stored `system` mode stays light after boot.
+- [x] Browser: dark OS plus stored `system` mode stays dark after boot.
+- [x] Browser: light OS plus stored `system` mode stays light after boot.
 
 ### V7 — a stale save does not touch the next note (F5)
-- [ ] The repro (substitute test or delayed route) fails before the fix and passes after it.
+- [x] The repro (substitute test or delayed route) fails before the fix and passes after it.
 
 ### V8 — timeline GET cannot cross projects (F4)
-- [ ] The delayed-GET repro shows A's items in B before the fix and B's seed after it.
-- [ ] B's sidecar has no write until the user commits.
+- [x] The delayed-GET repro shows A's items in B before the fix and B's seed after it.
+- [x] B's sidecar has no write until the user commits.
 
 ### V9 — reset destroys per-project UI (F27)
-- [ ] After a project switch, one `.cm-editor` node or none remains, and no timer from A fires.
-- [ ] `R-V2` passes.
-- [ ] Fail proof `R-V2`: remove `destroyTimelineInstance()` from `resetProjectState`; `npm test` fails naming `R-V2`; reverted.
+- [x] After a project switch, one `.cm-editor` node or none remains, and no timer from A fires.
+- [x] `R-V2` passes.
+- [x] Fail proof `R-V2`: remove `destroyTimelineInstance()` from `resetProjectState`; `npm test` fails naming `R-V2`; reverted.
 
 ### V10 — timeline commits are serialized (F10)
-- [ ] The delayed-PUT repro shows a 409 before the fix.
-- [ ] After the fix: two PUTs in order, both 200, the sidecar holds the final act position.
+- [x] The delayed-PUT repro shows a 409 before the fix.
+- [x] After the fix: two PUTs in order, both 200, the sidecar holds the final act position.
 
 ### Step 3 close-out
-- [ ] `npm run check` passes with 0 failures.
-- [ ] `ARCHITECTURE.md` notes the single reset path and the commit queue.
-- [ ] `CHANGELOG.md` `[Unreleased]` has a Fixed entry for V4–V10.
-- [ ] `DISCOVERY_timeline.md` notes the commit queue.
-- [ ] QA server stopped; snapshots and screenshots deleted.
-- [ ] :4599 restarted with `node scripts/restart-server.js`.
+- [x] `npm run check` passes with 0 failures.
+- [x] `ARCHITECTURE.md` notes the single reset path and the commit queue.
+- [x] `CHANGELOG.md` `[Unreleased]` has a Fixed entry for V4–V10.
+- [x] `DISCOVERY_timeline.md` notes the commit queue.
+- [x] QA server stopped; snapshots and screenshots deleted.
+- [x] :4599 restarted with `node scripts/restart-server.js`.
 - [ ] **Owner** approves the step 3 merge.
 
 ## Release

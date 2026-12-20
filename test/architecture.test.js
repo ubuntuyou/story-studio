@@ -45,6 +45,18 @@ test('R-V1: no test file names the live vault (tests use makeProjectFixture)', (
   assert.deepEqual(offenders, [], `test files must not reference the live vault — use test/helpers/fixture.js: ${offenders.join(', ')}`);
 });
 
+test('R-V2: resetProjectState destroys per-project UI and invalidates the timeline mount', () => {
+  const src = fs.readFileSync(path.join(testDir, '..', 'web', 'app.js'), 'utf8');
+  const fnStart = src.indexOf('function resetProjectState');
+  const fnEnd = src.indexOf('\n}\n', fnStart);
+  assert.ok(fnStart !== -1 && fnEnd !== -1, 'could not locate resetProjectState()');
+  const fn = src.slice(fnStart, fnEnd);
+  assert.ok(fn.includes('destroyEditor()'), 'resetProjectState() must call destroyEditor()');
+  assert.ok(fn.includes('destroyTimelineInstance()'), 'resetProjectState() must call destroyTimelineInstance()');
+  assert.ok(/timelineMountId\s*\+=|timelineMountId\s*\+\+/.test(fn), 'resetProjectState() must bump timelineMountId');
+  assert.ok(fn.includes('timelineReady = null'), 'resetProjectState() must clear timelineReady');
+});
+
 test('only allowlisted server files import node:fs', () => {
   const unexpected = filesImportingFs().filter(f => !FS_ALLOWED.has(f));
   assert.deepEqual(unexpected, [], `unexpected node:fs importers — move the fs work behind vault.js/projects.js instead of adding to the allowlist: ${unexpected.join(', ')}`);
