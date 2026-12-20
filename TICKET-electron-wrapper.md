@@ -19,8 +19,9 @@ The server code and the frontend code keep their behavior. The browser workflow
 - `node server/index.js` must behave exactly as before: same port rules, same two log lines.
   Eight test files start the server this way and wait for the `listening on` line.
 - The app server listens on `127.0.0.1` only. Never `0.0.0.0`.
-- The app uses the fixed port **4600**. The browser's `localStorage` is keyed to the origin,
-  so a changing port would lose the theme, the dictionary, and the recent projects.
+- The app uses the fixed port **4600**. `localStorage` is keyed to the origin,
+  so a changing port would lose the theme and the recent projects. (The dictionary
+  is per-project server state in `Studio/dictionary.json` — the port does not affect it.)
 - New packages are dev dependencies only: `electron` and `electron-builder`. No other package.
 - `npm run check` must not need Electron. Tests run under plain Node.
 - Do not start, stop, or restart the `:4599` server. Do not use port 4599 for the app.
@@ -174,10 +175,10 @@ See `GATE_electron-wrapper.md`. The builder does not check the Review or Owner b
 
 ## Notes
 
-- **N1: Settings do not carry over.** The app has its own storage, separate from the
-  browser's. On first launch the app has the default theme, an empty dictionary, no recent
-  projects, and shows the onboarding note. The dictionary's vault-scan import rebuilds the
-  names from the vault; custom entries need a new add. A settings export/import is a
+- **N1: Browser settings do not carry over.** The app has its own storage, separate from
+  the browser's. On first launch the app has the default theme, no recent projects, and
+  shows the onboarding note. The dictionary is not affected: it loads from the project's
+  `Studio/dictionary.json`, the same file the browser uses. A settings export/import is a
   possible later ticket.
 - **N2: The app is a snapshot of the code.** `npm run app` runs the repo's current code.
   The packaged `.app` runs the code from its build. After a studio change, run
