@@ -1,6 +1,8 @@
 # TICKET: Windows and Linux native apps (Electron, no Proton)
 
-Status: **draft — awaiting owner approval before build**.
+Status: **in progress — owner chose O2 (native Windows and Linux hosts)
+2026-12-20. Steps 1–2 and docs are done on the Mac; A-WL.5–A-WL.8 await
+native-host builds.**
 Companion gate: `GATE_windows-linux.md`. Builder: Muse (pi). Branch: `ticket/windows-linux`.
 
 ## Part 1 — General
@@ -81,11 +83,13 @@ Choose one before step 3:
     guard keep their behavior.
 - `package.json`
   - Keep `"app:build": "npm run build && electron-builder --mac dir"`.
-  - Add `"app:build:win": "npm run build && electron-builder --win nsis"`.
-  - Add `"app:build:linux": "npm run build && electron-builder --linux AppImage deb"`.
-  - Add a `win` key under `build`: `{ "target": "nsis", "arch": ["x64"] }`.
+  - Add `"app:build:win": "npm run build && electron-builder --win nsis --arch=x64"`.
+  - Add `"app:build:linux": "npm run build && electron-builder --linux AppImage deb --arch=x64"`.
+  - Add a `win` key under `build`: `{ "target": "nsis" }`.
   - Add a `linux` key under `build`:
-    `{ "target": ["AppImage", "deb"], "category": "Utility", "arch": ["x64"] }`.
+    `{ "target": ["AppImage", "deb"], "category": "Utility" }`.
+  - `x64` is a CLI `--arch` flag, not a `win`/`linux` config key; electron-builder 26
+    rejects `arch` inside those keys.
   - Keep the existing `mac` key, `files`, `asar: false`, `appId`, and
     `productName` unchanged.
 - `.github/workflows/build-apps.yml` (only under O1): on `push` and
@@ -95,8 +99,9 @@ Choose one before step 3:
 - `test/` — new acceptance tests for the vault default (A-WL.1, A-WL.2), in
   `test/electron-shell.test.js` or a new `test/platform-defaults.test.js`.
   Follow `test/api.test.js` (near line 28): spawn `server/index.js` on a free
-  port with `VAULT` deleted and `HOME` set to a temp dir, then read
-  `GET /api/config`.
+  port with `VAULT` deleted and `HOME`/`USERPROFILE` set to a temp dir
+  (`os.homedir()` reads `$HOME` on POSIX and `%USERPROFILE%` on Windows),
+  then read `GET /api/config`.
 - `test/snapshots.test.js` — the `A-B6` chmod-000 test skips on `win32` only:
   permission bits do not block an Administrator read there. Every other
   expectation stays unchanged, including the Unix behavior.
@@ -132,8 +137,9 @@ Choose one before step 3:
 Command: `npm run check`. A-WL.1–A-WL.4 and A-WL.9 run under Node. A-WL.5–A-WL.8
 run on native hosts.
 
-- A-WL.1 `VAULT` unset and `HOME` set to a temp dir: `GET /api/config`
-  returns `defaultLocation` equal to `<HOME>/Obsidian/My Vault`.
+- A-WL.1 `VAULT` unset and `HOME`/`USERPROFILE` set to a temp dir:
+  `GET /api/config` returns `defaultLocation` equal to
+  `<home>/Obsidian/My Vault`.
 - A-WL.2 `VAULT` set to a temp dir: `GET /api/config` returns that exact
   path, even when `HOME` differs.
 - A-WL.3 `npm run check` is green; no existing expectation changed except the

@@ -24,8 +24,10 @@ Open the URL in a current Chrome or Safari.
 ## Electron app
 
 ```sh
-npm run app       # run the app from the repo (port 4600)
-npm run app:build # package dist/mac-arm64/Story Studio.app
+npm run app           # run the app from the repo (port 4600)
+npm run app:build     # package dist/mac-arm64/Story Studio.app (macOS)
+npm run app:build:win   # Windows NSIS installer (build on a Windows host)
+npm run app:build:linux # Linux AppImage + deb (build on a Linux host)
 ```
 
 Then open `dist/mac-arm64/Story Studio.app` and copy it to `/Applications`

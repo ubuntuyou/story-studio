@@ -10,6 +10,7 @@
  * location exposed via GET /api/config.
  */
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execSync } from 'node:child_process';
@@ -25,7 +26,7 @@ import { resolveSafePath, readNote, writeNote, countWords, fileExists, isDirecto
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const WEB = path.join(ROOT, 'web');
-const VAULT = process.env.VAULT || path.join(process.env.HOME, 'Obsidian', 'My Vault');
+const VAULT = process.env.VAULT || path.join(os.homedir(), 'Obsidian', 'My Vault');
 const PORT = Number(process.env.PORT || 4599);
 
 /** Build identity, computed once at startup: what the server is serving right now.
