@@ -90,3 +90,39 @@ test('R-H15: every per-project key in state is assigned by resetProjectState', (
   const missing = marked.filter(k => !fn.includes(`state.${k} =`));
   assert.deepEqual(missing, [], `per-project key(s) missing from resetProjectState(): ${missing.join(', ')} — add an assignment or remove the key from the per-project block`);
 });
+
+// R-S2: every joinNote call in server/ passes the line ending (third argument),
+// so a manifest or note edit never rewrites CRLF bytes outside its region.
+function joinNoteCallsMissingEnding() {
+  const bad = [];
+  for (const file of fs.readdirSync(serverDir).filter(f => f.endsWith('.js'))) {
+    const src = fs.readFileSync(path.join(serverDir, file), 'utf8');
+    const re = /(?<!function\s)\bjoinNote\(/g;
+    let m;
+    while ((m = re.exec(src))) {
+      let depth = 1, i = m.index + m[0].length, commas = 0;
+      for (; i < src.length && depth > 0; i++) {
+        const c = src[i];
+        if ('([{'.includes(c)) depth++;
+        else if (')]}'.includes(c)) depth--;
+        else if (c === ',' && depth === 1) commas++;
+      }
+      if (commas < 2) bad.push(`${file}:${src.slice(0, m.index).split('\n').length}`);
+    }
+  }
+  return bad;
+}
+
+test('R-S2: every server joinNote call passes the line ending', () => {
+  assert.deepEqual(joinNoteCallsMissingEnding(), [], 'pass dominantLineEnding(text) as the third joinNote argument');
+});
+
+test('R-S4: the request guard runs before routing', () => {
+  const src = fs.readFileSync(path.join(serverDir, 'index.js'), 'utf8');
+  assert.match(src, /import\s*\{\s*checkRequest\s*\}\s*from\s*'\.\/request-guard\.js'/, 'index.js must import checkRequest');
+  const handler = src.slice(src.indexOf('http.createServer('));
+  const guardAt = handler.indexOf('checkRequest(');
+  assert.ok(guardAt !== -1, 'the createServer handler must call checkRequest');
+  assert.ok(guardAt < handler.indexOf('handleApi(req'), 'checkRequest must run before handleApi');
+  assert.ok(guardAt < handler.indexOf('serveStatic(res'), 'checkRequest must run before serveStatic');
+});
