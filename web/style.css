@@ -2342,14 +2342,15 @@ html[data-theme-style="editorial"] .timeline-item:hover { box-shadow: none; }
 html[data-theme-style="editorial"] .timeline-item.is-selected { box-shadow: 0 0 0 2px var(--accent); }
 html[data-theme-style="editorial"] .timeline-title { font-family: var(--serif); letter-spacing: 0.02em; }
 html[data-theme-style="editorial"] .timeline-num { font-size: 22px; font-weight: 400; color: var(--accent); }
-html[data-theme-style="editorial"] .timeline-status { text-transform: uppercase; letter-spacing: 0.08em; }
+html[data-theme-style="editorial"] .timeline-card-head { flex-wrap: wrap; }
+html[data-theme-style="editorial"] .timeline-status { text-transform: uppercase; letter-spacing: 0.04em; }
 html[data-theme-style="editorial"] .timeline-excerpt { font-style: italic; }
 html[data-theme-style="editorial"] .timeline-baseline { height: 1px; background: var(--text); border-radius: 0; opacity: 1; }
 html[data-theme-style="editorial"] .timeline-ruler-label { text-transform: uppercase; letter-spacing: 0.08em; font-size: 14px; }
 html[data-theme-style="editorial"] .timeline-act-handle { border-radius: 0; box-shadow: none; }
 html[data-theme-style="editorial"] .timeline-act-divider { border-left: 1px solid var(--line); opacity: 1; }
 html[data-theme-style="editorial"] .timeline-item.kind-note {
-  background: transparent; border: none; border-left: 3px solid var(--accent); border-radius: 0;
+  background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 0;
 }
 html[data-theme-style="editorial"] .timeline-item.is-missing { border-left-color: var(--danger); }
 html[data-theme-style="editorial"] .timeline-balance-bar { border-radius: 0; }
