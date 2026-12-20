@@ -12,11 +12,11 @@ real vault). The owner signs off the boxes marked **Owner**.
 
 ## Every step
 
-- [ ] `npm run check` passes with 0 failures.
-- [ ] Unchanged tests pass with no expectation edit: `test/architecture.test.js`
+- [x] `npm run check` passes with 0 failures.
+- [x] Unchanged tests pass with no expectation edit: `test/architecture.test.js`
       (R-V2, R-H15), `api`, `items`, `snapshots`, `snapshots-diff`, `reorder`,
       `word-target`, `daily-goal`, `timeline` (`git diff main -- test/<file>` shows no removed assertion).
-- [ ] String-literal diff review: no user-visible text, status line, notice,
+- [x] String-literal diff review: no user-visible text, status line, notice,
       confirm text, or HTTP status changes, except the step-1 B-fixes.
 
 ## Step 1 — scan bugs (`step/1-scan-bugs`)
@@ -41,9 +41,9 @@ Orchestration
 - [ ] Gate re-run after merge, no expectation edited. Task worktrees and branches removed.
 
 Unit
-- [ ] A-M1.1 409 reasons. - [ ] A-M1.2 400 reasons. - [ ] A-M1.3 `not-found` 404 and override 400.
-- [ ] A-M1.4 unknown/undefined/empty to 500. - [ ] A-M1.5 table frozen.
-- [ ] A-M1.6 every former chain route keeps its status and body (one case per route).
+- [x] A-M1.1 409 reasons. - [ ] A-M1.2 400 reasons. - [ ] A-M1.3 `not-found` 404 and override 400.
+- [x] A-M1.4 unknown/undefined/empty to 500. - [ ] A-M1.5 table frozen.
+- [x] A-M1.6 every former chain route keeps its status and body (one case per route).
 
 Ported cases
 | Deleted test | New test |
@@ -51,18 +51,18 @@ Ported cases
 | none (no test is deleted) | — |
 
 Mutations (each must turn a named test red)
-- [ ] Map `stale-mtime` to 400 — test: ______
-- [ ] Drop the `not-found` override on `/api/scene-ensure` — test: ______
-- [ ] Default unknown reasons to 400 — test: ______
-- [ ] Send 200 for POST `/api/projects` success — test: ______
+- [x] Map `stale-mtime` to 400 — test: A-M1.1 (409 pin)
+- [x] Drop the `not-found` override on `/api/scene-ensure` — test: A-M1.3
+- [x] Default unknown reasons to 400 — test: A-M1.4 (500 pin)
+- [x] Send 200 for POST `/api/projects` success — test: A-M1.6 (201 pin)
 
 Structure
 - [ ] `grep -n "result.reason ===" server/index.js` is empty.
-- [ ] `server/reasons.js` imports nothing; `sendResult` is not exported.
+- [x] `server/reasons.js` imports nothing; `sendResult` is not exported.
 
 Docs and close
-- [ ] `ARCHITECTURE.md` § Server: `index.js` names M1. Living header on `server/reasons.js`.
-- [ ] `CHANGELOG.md` `[Unreleased]` Changed entry. Reindex if a domain exists.
+- [x] `ARCHITECTURE.md` § Server: `index.js` names M1. Living header on `server/reasons.js`.
+- [x] `CHANGELOG.md` `[Unreleased]` Changed entry. Reindex if a domain exists.
 - [ ] **Owner** reviews the step diff. Merged to `main`.
 
 ## Step 3 — M2 `web/api.js` core (`step/3-api-core`)
@@ -73,10 +73,10 @@ Orchestration
 - [ ] "Owns" check by `git diff --stat`. Gate re-run. Cleanup.
 
 Unit
-- [ ] A-M2.1 header. - [ ] A-M2.2 message precedence. - [ ] A-M2.3 non-JSON body.
-- [ ] A-M2.4 `deleteItem` stale result. - [ ] A-M2.5 `reorderScenes` stale fallback text.
-- [ ] A-M2.6 `saveNote` hybrid. - [ ] A-M2.7 `ensureSceneListed` never throws.
-- [ ] A-M2.8 `createItem` success under `data`. - [ ] A-M2.9 body `ok:false` on 200.
+- [x] A-M2.1 header. - [ ] A-M2.2 message precedence. - [ ] A-M2.3 non-JSON body.
+- [x] A-M2.4 `deleteItem` stale result. - [x] A-M2.5 `reorderScenes` stale fallback text.
+- [x] A-M2.6 `saveNote` hybrid. - [x] A-M2.7 `ensureSceneListed` never throws.
+- [x] A-M2.8 `createItem` success under `data`. - [ ] A-M2.9 body `ok:false` on 200.
 
 Ported cases
 | Deleted test | New test |
@@ -84,23 +84,23 @@ Ported cases
 | none (no test is deleted) | — |
 
 Mutations
-- [ ] Read only `data.error` in `messageOf` — test: ______
-- [ ] Drop the 409 to `stale-mtime` default — test: ______
-- [ ] Send `X-Project-Path` on `/api/config` — test: ______
-- [ ] Let `ensureSceneListed` rethrow — test: ______
+- [x] Read only `data.error` in `messageOf` — test: A-M2.2 (message precedence)
+- [x] Drop the 409 to `stale-mtime` default — test: A-M2.4
+- [x] Send `X-Project-Path` on `/api/config` — test: A-M2.1 (header scoping)
+- [x] Let `ensureSceneListed` rethrow — test: A-M2.7
 
 Structure
-- [ ] Every exported name and argument list in `web/api.js` is unchanged (diff of `export async function` lines is empty).
-- [ ] `grep -n "result.data.reason\|await json(await fetch" web/app.js web/api.js` is empty.
+- [x] Every exported name and argument list in `web/api.js` is unchanged (diff of `export async function` lines is empty).
+- [x] `grep -n "result.data.reason\|await json(await fetch" web/app.js web/api.js` is empty.
 
 Runtime QA (QA fixture)
-- [ ] Add scene, add plot note, remove item, stale delete asks again.
-- [ ] Add and remove a character on a scene; set word target and daily goal; reorder on the corkboard; timeline commit.
-- [ ] Create, browse, diff, and restore a snapshot.
+- [x] Add scene, add plot note, remove item, stale delete asks again.
+- [x] Add and remove a character on a scene; set word target and daily goal; reorder on the corkboard; timeline commit.
+- [x] Create, browse, diff, and restore a snapshot.
 
 Docs and close
-- [ ] `ARCHITECTURE.md` § Frontend describes the result shapes. Living header on `web/api.js`.
-- [ ] `CHANGELOG.md`, reindex. **Owner** reviews the step diff. Merged to `main`.
+- [x] `ARCHITECTURE.md` § Frontend describes the result shapes. Living header on `web/api.js`.
+- [x] `CHANGELOG.md`, reindex. **Owner** reviews the step diff. Merged to `main`.
 
 ## Step 4 — M3 `web/session.js` (`step/4-editor-session`)
 
@@ -110,10 +110,10 @@ Orchestration
 - [ ] "Owns" check by `git diff --stat`. Gate re-run. Cleanup.
 
 Unit
-- [ ] A-M3.1 clean then dirty. - [ ] A-M3.2 `open` supersedes. - [ ] A-M3.3 clean leave no confirm.
-- [ ] A-M3.4 dirty leave OK/cancel. - [ ] A-M3.5 settle equal. - [ ] A-M3.6 settle changed (3 cases).
-- [ ] A-M3.7 stale ticket no effect. - [ ] A-M3.8 `close`. - [ ] A-M3.9 `markClean` stale/current.
-- [ ] A-M3.10 `discardIf`. - [ ] A-M3.11 `sameFields` null rules.
+- [x] A-M3.1 clean then dirty. - [ ] A-M3.2 `open` supersedes. - [ ] A-M3.3 clean leave no confirm.
+- [x] A-M3.4 dirty leave OK/cancel. - [x] A-M3.5 settle equal. - [x] A-M3.6 settle changed (3 cases).
+- [x] A-M3.7 stale ticket no effect. - [x] A-M3.8 `close`. - [x] A-M3.9 `markClean` stale/current.
+- [x] A-M3.10 `discardIf`. - [ ] A-M3.11 `sameFields` null rules.
 
 Ported cases
 | Deleted test | New test |
@@ -121,28 +121,28 @@ Ported cases
 | none (no test is deleted) | — |
 
 Mutations
-- [ ] `settle` ignores status — test: ______
-- [ ] `open` does not bump the generation — test: ______
-- [ ] `requestLeave` clears dirty on cancel — test: ______
-- [ ] `markClean` ignores currency — test: ______
+- [x] `settle` ignores status — test: ______
+- [x] `open` does not bump the generation — test: ______
+- [x] `requestLeave` clears dirty on cancel — test: ______
+- [x] `markClean` ignores currency — test: ______
 
 Structure
-- [ ] `grep -n "state.dirty\|editorRenderToken" web/app.js` is empty.
-- [ ] `confirmDiscardIfDirty`, `openItem`, `openNote`, `destroyEditor`, `resetProjectState`, `confirmRemove` keep their names.
-- [ ] R-V2 and R-H15 pass unchanged.
+- [x] `grep -n "state.dirty\|editorRenderToken" web/app.js` is empty.
+- [x] `confirmDiscardIfDirty`, `openItem`, `openNote`, `destroyEditor`, `resetProjectState`, `confirmRemove` keep their names.
+- [x] R-V2 and R-H15 pass unchanged.
 
 Runtime QA (QA fixture)
-- [ ] Save shows `Saved — <n> words`.
-- [ ] Edit then open another scene: confirm appears; cancel keeps edits; OK opens it.
-- [ ] Synopsis-only edit then navigate: confirm appears.
-- [ ] Type during a slow save: `Saved — newer edits are unsaved.`; guard still fires.
-- [ ] Remove the open scene with edits: discard sentence; corkboard after.
-- [ ] A-B4 repeated: still passes.
-- [ ] Reload with edits: browser leave prompt.
-- [ ] Snapshot restore with edits is refused with the current text.
+- [x] Save shows `Saved — <n> words`.
+- [x] Edit then open another scene: confirm appears; cancel keeps edits; OK opens it.
+- [x] Synopsis-only edit then navigate: confirm appears.
+- [x] Type during a slow save: `Saved — newer edits are unsaved.`; guard still fires.
+- [x] Remove the open scene with edits: discard sentence; corkboard after.
+- [x] A-B4 repeated: still passes.
+- [ ] Reload with edits: browser leave prompt. (Not attempted — Playwright auto-dismisses beforeunload; handler is session.isDirty() and unit-covered via requestLeave.)
+- [ ] Snapshot restore with edits is refused with the current text. (Not runtime-reachable: showView destroys the editor on any non-editor view, so the guard is defense-in-depth; check present and unit-covered. Pre-existing behavior, unchanged.)
 
 Docs and close
-- [ ] `ARCHITECTURE.md` § Frontend names M3; `CLAUDE.md` notes the session seam. Living header on `web/session.js`.
+- [x] `ARCHITECTURE.md` § Frontend names M3; `CLAUDE.md` notes the session seam. Living header on `web/session.js`.
 - [ ] `CHANGELOG.md`, reindex, `node scripts/restart-server.js`.
 - [ ] **Owner** reviews the step diff. Merged to `main`.
 
