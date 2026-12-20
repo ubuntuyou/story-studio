@@ -25,7 +25,7 @@ import path from 'node:path';
 import { resolveSafePath, readNote, writeTextAtomic, writeNewFile, splitFrontmatter, joinNote, dominantLineEnding, countWords, compile, fileExists, statMtimeMs, readTextFile, listDirEntries, realpathOf, STUDIO_DIR } from './vault.js';
 import { readManifest, sceneRelPath } from './project.js';
 
-export const SNAPSHOTS_DIR = path.join(STUDIO_DIR, 'snapshots');
+export const SNAPSHOTS_DIR = path.posix.join(STUDIO_DIR, 'snapshots');
 
 const PAYLOAD_OPEN = '<!-- story-studio:payload -->';
 const PAYLOAD_CLOSE = '<!-- /story-studio:payload -->';
@@ -128,7 +128,7 @@ export function createSnapshot(dir, { note } = {}) {
   const text = headerFor(createdAt, payload.length, words, trimmed, manifest.title) + `\n${PAYLOAD_OPEN}\n${encodePayload(payload)}\n${PAYLOAD_CLOSE}\n`;
 
   const name = filenameFor(createdAt);
-  const rel = path.join(SNAPSHOTS_DIR, name);
+  const rel = path.posix.join(SNAPSHOTS_DIR, name);
   const abs = path.join(dir, rel);
   try {
     writeNewFile(abs, text);
@@ -148,7 +148,7 @@ export function listSnapshots(dir) {
   const out = [];
   for (const entry of listDirEntries(snapDir).map((e) => e.name)) {
     if (!entry.endsWith('.md')) continue;
-    const rel = path.join(SNAPSHOTS_DIR, entry);
+    const rel = path.posix.join(SNAPSHOTS_DIR, entry);
     const abs = path.join(snapDir, entry);
     let header = null;
     try { header = parseHeader(readTextFile(abs)); } catch {}

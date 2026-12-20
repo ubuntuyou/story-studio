@@ -127,7 +127,7 @@ test('buildProject: missing scene file → characters: []', () => {
   const rebuilt = buildProject(dir);
   assert.equal(rebuilt.scenes[0].missing, true);
   assert.deepEqual(rebuilt.scenes[0], {
-    path: path.join('Beats', 'Compass.md'),
+    path: 'Beats/Compass.md',
     title: 'Compass',
     synopsis: null,
     status: null,
