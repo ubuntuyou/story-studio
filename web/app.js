@@ -15,6 +15,7 @@ import { normalizeEntry, seedEntries, fold } from './dictionary.js';
 import { renderMarkdown } from './markdown.js';
 import { isWrapped } from './format.js';
 import { splitManuscriptByScenes, assignBeats } from './reading.js';
+import { parseTheme, serializeTheme, resolveTheme, isValidTheme, DEFAULT_THEME } from './theme.js';
 
 const state = {
   // Session-level keys (not per-project): view, autocorrectEnabled, dictionary,
@@ -26,6 +27,8 @@ const state = {
   dictAddOpen: false,        // is the + Add prompt open?
   dictError: null,           // inline error message in the dictionary section
   overlayOpen: false,       // is the shortcuts overlay open?
+  theme: { ...DEFAULT_THEME }, // session-level; persisted to localStorage (TICKET-corkboard-themes)
+  settingsOpen: false,      // is the settings menu open?
   growthOpen: false,        // is the word-growth popover open?
   growthSeq: 0,              // fetch-sequencing guard for the growth popover
   diffOpen: false,         // is the snapshot-diff modal open?
@@ -83,6 +86,7 @@ const state = {
 };
 
 const DICT_STORAGE_KEY = 'story-studio.dictionary';
+const THEME_STORAGE_KEY = 'story-studio.theme';
 
 const SECTION_LABEL = { scene: 'Scene', plot: 'Plot', character: 'Character' };
 const ADD_STATIC_LABEL = { scene: '+ Add scene', plot: '+ Add plot note', character: '+ Add character' };
@@ -773,6 +777,97 @@ function fmtGrowthAxisTime(iso) {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
+// ---------- Themes (TICKET-corkboard-themes) ----------
+let themeMediaQuery = null;
+
+function systemDark() {
+  return Boolean(themeMediaQuery && themeMediaQuery.matches);
+}
+
+function applyTheme() {
+  const resolved = resolveTheme(state.theme, systemDark());
+  document.documentElement.dataset.themeStyle = resolved.style;
+  document.documentElement.dataset.themeMode = resolved.resolved;
+  syncSettingsMenu();
+}
+
+function loadTheme() {
+  let stored = null;
+  try { stored = localStorage.getItem(THEME_STORAGE_KEY); } catch { /* storage unavailable — defaults */ }
+  state.theme = parseTheme(stored);
+  applyTheme();
+}
+
+function saveTheme() {
+  try { localStorage.setItem(THEME_STORAGE_KEY, serializeTheme(state.theme)); } catch { /* storage unavailable — in-memory only */ }
+}
+
+function setTheme(patch) {
+  state.theme = { ...state.theme, ...patch };
+  if (!isValidTheme(state.theme)) state.theme = { ...DEFAULT_THEME };
+  saveTheme();
+  applyTheme();
+}
+
+function syncSettingsMenu() {
+  for (const btn of document.querySelectorAll('[data-theme-style]')) {
+    const on = btn.dataset.themeStyle === state.theme.style;
+    btn.classList.toggle('is-active', on);
+    btn.setAttribute('aria-checked', String(on));
+  }
+  for (const btn of document.querySelectorAll('[data-theme-mode]')) {
+    const on = btn.dataset.themeMode === state.theme.mode;
+    btn.classList.toggle('is-active', on);
+    btn.setAttribute('aria-checked', String(on));
+  }
+}
+
+function closeSettingsMenu({ restoreFocus = false } = {}) {
+  if (!state.settingsOpen) return;
+  state.settingsOpen = false;
+  const menu = document.getElementById('settings-menu');
+  if (menu) menu.hidden = true;
+  const btn = document.getElementById('settings-btn');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+  if (restoreFocus && btn) btn.focus();
+}
+
+function openSettingsMenu() {
+  closeGrowthPopover();
+  state.settingsOpen = true;
+  const menu = document.getElementById('settings-menu');
+  if (menu) menu.hidden = false;
+  const btn = document.getElementById('settings-btn');
+  if (btn) btn.setAttribute('aria-expanded', 'true');
+  syncSettingsMenu();
+}
+
+function wireSettingsMenu() {
+  const btn = document.getElementById('settings-btn');
+  const menu = document.getElementById('settings-menu');
+  if (!btn || !menu) return;
+  btn.addEventListener('click', () => { state.settingsOpen ? closeSettingsMenu() : openSettingsMenu(); });
+  menu.addEventListener('click', (e) => {
+    const target = e.target.closest('[data-theme-style], [data-theme-mode]');
+    if (!target) return;
+    if (target.dataset.themeStyle) setTheme({ style: target.dataset.themeStyle });
+    else if (target.dataset.themeMode) setTheme({ mode: target.dataset.themeMode });
+  });
+  menu.addEventListener('keydown', (e) => {
+    if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) return;
+    const current = e.target.closest('[data-theme-style], [data-theme-mode]');
+    if (!current) return;
+    e.preventDefault();
+    const group = current.parentElement.querySelectorAll('[data-theme-style], [data-theme-mode]');
+    const idx = [...group].indexOf(current);
+    const delta = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+    const next = group[(idx + delta + group.length) % group.length];
+    next.focus();
+    if (next.dataset.themeStyle) setTheme({ style: next.dataset.themeStyle });
+    else if (next.dataset.themeMode) setTheme({ mode: next.dataset.themeMode });
+  });
+}
+
 function closeGrowthPopover({ restoreFocus = false } = {}) {
   state.growthOpen = false;
   state.growthSeq++; // invalidate any in-flight snapshot fetch
@@ -1220,9 +1315,10 @@ function renderCorkboard() {
   const grid = document.createElement('div');
   grid.className = 'corkboard-grid';
 
-  for (const scene of state.project.scenes) {
+  for (const [index, scene] of state.project.scenes.entries()) {
     const card = document.createElement('article');
     card.className = 'card';
+    if (scene.missing) card.classList.add('is-missing');
 
     const grip = document.createElement('button');
     grip.type = 'button';
@@ -1259,16 +1355,27 @@ function renderCorkboard() {
       commitReorder(draggedTitle, scene.title, half);
     });
 
+    const num = document.createElement('span');
+    num.className = 'card-num';
+    num.textContent = String(index + 1).padStart(2, '0');
+
     const title = document.createElement('h2');
     title.textContent = scene.title;
 
     const status = document.createElement('span');
     status.className = 'card-status';
     const statusRaw = scene.status || 'unmarked';
-    status.textContent = statusRaw;
     const low = String(statusRaw).toLowerCase();
-    if (low === 'done' || low === 'complete' || low === 'final') status.classList.add('is-done');
-    else if (low === 'wip') status.classList.add('in-progress');
+    if (low === 'done' || low === 'complete' || low === 'final') {
+      status.textContent = '✓ Done';
+      status.classList.add('is-done');
+    } else if (low === 'wip') {
+      status.textContent = '◐ In progress';
+      status.classList.add('in-progress');
+    } else {
+      status.textContent = `○ ${statusRaw}`;
+      status.classList.add('unmarked');
+    }
 
     const body = document.createElement('p');
     body.className = 'card-body';
@@ -1290,7 +1397,7 @@ function renderCorkboard() {
     open.textContent = 'Open in editor';
     open.addEventListener('click', () => openItem(scene.path));
 
-    card.append(grip, title, status, body, meta, open);
+    card.append(grip, num, title, status, body, meta, open);
 
     grid.append(card);
   }
@@ -4045,6 +4152,12 @@ document.addEventListener('click', (e) => {
   if (zone && !zone.contains(e.target)) closeGrowthPopover();
 });
 
+document.addEventListener('click', (e) => {
+  if (!state.settingsOpen) return;
+  const zone = document.querySelector('.settings-zone');
+  if (zone && !zone.contains(e.target)) closeSettingsMenu();
+});
+
 document.addEventListener('keydown', (e) => {
   // Alt+1/2/3/4 switch views (corkboard / timeline / editor / compile); Escape returns to
   // the corkboard; ? opens the shortcuts overlay; Cmd/Ctrl+S saves. Guard rules:
@@ -4060,6 +4173,11 @@ document.addEventListener('keydown', (e) => {
 
   if (state.diffOpen) {
     if (e.key === 'Escape') { closeDiffModal(); e.preventDefault(); }
+    return;
+  }
+
+  if (state.settingsOpen) {
+    if (e.key === 'Escape') { closeSettingsMenu({ restoreFocus: true }); e.preventDefault(); }
     return;
   }
 
@@ -4114,7 +4232,13 @@ async function boot() {
   wirePanelTabs();
   setPanelTab(state.panelTab);
   wirePickerEvents();
-  document.getElementById('close-project')?.addEventListener('click', closeProject);
+  document.getElementById('close-project')?.addEventListener('click', () => { closeSettingsMenu(); closeProject(); });
+  loadTheme();
+  wireSettingsMenu();
+  if (window.matchMedia) {
+    themeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    themeMediaQuery.addEventListener('change', () => { if (state.theme.mode === 'system') applyTheme(); });
+  }
   const growthPill = document.getElementById('growth-pill');
   growthPill?.addEventListener('click', () => { state.growthOpen ? closeGrowthPopover() : openGrowthPopover(); });
   renderDictionary(); // dictionary rail does not depend on the project model

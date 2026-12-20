@@ -5,6 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Story Studio</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>">
+  <script>
+    // Pre-paint theme bootstrap (TICKET-corkboard-themes): set the theme
+    // attributes before the stylesheet loads so the first paint is in the
+    // chosen theme. Minimal self-contained copy of web/theme.js's id lists
+    // and resolution rule — never writes storage; app.js re-applies it.
+    (function () {
+      var STYLES = ['corkboard', 'editorial', 'nocturne', 'classic'];
+      var MODES = ['light', 'dark', 'system'];
+      var style = 'nocturne', mode = 'light';
+      try {
+        var saved = JSON.parse(localStorage.getItem('story-studio.theme') || 'null');
+        if (saved && STYLES.indexOf(saved.style) !== -1) style = saved.style;
+        if (saved && MODES.indexOf(saved.mode) !== -1) mode = saved.mode;
+      } catch (e) { /* storage unavailable — keep defaults */ }
+      var resolved = mode === 'system'
+        ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        : mode;
+      document.documentElement.dataset.themeStyle = style;
+      document.documentElement.dataset.themeMode = resolved;
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -29,7 +50,31 @@
         <button id="growth-pill" class="growth-pill" type="button" hidden aria-expanded="false" aria-controls="growth-popover"></button>
         <div id="growth-popover" class="growth-popover" role="dialog" aria-label="Word growth" hidden></div>
       </span>
-      <button id="close-project" class="close-project-btn" type="button" hidden>Close Project</button>
+      <span class="settings-zone">
+        <button id="settings-btn" class="settings-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-menu" title="Settings" aria-label="Settings">
+⚙
+        </button>
+        <div id="settings-menu" class="settings-menu" role="dialog" aria-label="Settings" hidden>
+          <div class="settings-group">
+            <span class="settings-heading" id="settings-theme-label">Theme</span>
+            <div class="segmented settings-segmented" role="radiogroup" aria-labelledby="settings-theme-label">
+              <button type="button" class="segmented-btn" role="radio" data-theme-style="corkboard" aria-checked="false">Corkboard</button>
+              <button type="button" class="segmented-btn" role="radio" data-theme-style="editorial" aria-checked="false">Editorial</button>
+              <button type="button" class="segmented-btn" role="radio" data-theme-style="nocturne" aria-checked="false">Ink &amp; Ember</button>
+              <button type="button" class="segmented-btn" role="radio" data-theme-style="classic" aria-checked="false">Classic</button>
+            </div>
+          </div>
+          <div class="settings-group">
+            <span class="settings-heading" id="settings-mode-label">Mode</span>
+            <div class="segmented settings-segmented" role="radiogroup" aria-labelledby="settings-mode-label">
+              <button type="button" class="segmented-btn" role="radio" data-theme-mode="light" aria-checked="false">Light</button>
+              <button type="button" class="segmented-btn" role="radio" data-theme-mode="dark" aria-checked="false">Dark</button>
+              <button type="button" class="segmented-btn" role="radio" data-theme-mode="system" aria-checked="false">System</button>
+            </div>
+          </div>
+          <button id="close-project" class="settings-close" type="button" hidden>Close Project</button>
+        </div>
+      </span>
     </div>
   </header>
 
