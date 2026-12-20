@@ -24,6 +24,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
   override on `/api/scene-ensure` and the 201 on project creation.
 
 ### Fixed
+- **Selected-item and button text on accent fills** — binder `.is-active`
+  items (scenes, characters, plot) set the accent background but no `color`,
+  so text inherited `--text` (dark on light themes, light on dark themes).
+  They now use `--accent-text`. Classic Dark `--accent-text` is `#23150c`
+  (near-black, matching Corkboard Dark's identical accent) instead of white,
+  and the project picker `.open-btn` / `.create-btn` use `--accent-text`
+  instead of hardcoded white.
 - **Scan bugs B1–B4, B6, B7** — restore with an escaping payload path now
   answers 400 `bad-payload` (was 500); snapshot create with a missing scene
   file answers 409 `missing-scenes` (was 500); the four snapshot/timeline
