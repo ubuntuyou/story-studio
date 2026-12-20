@@ -67,3 +67,10 @@ test('A-WL.2 VAULT set: defaultLocation is the VAULT path exactly', async (t) =>
     assert.equal(body.defaultLocation, path.join(dir, 'my-vault'));
   });
 });
+
+test('relPath returns / separators on every platform', async () => {
+  const { relPath } = await import('../server/vault.js');
+  const dir = path.join(os.tmpdir(), 'studio-relpath');
+  assert.equal(relPath(dir, path.join(dir, 'Characters', 'Ulf.md')), 'Characters/Ulf.md');
+  assert.equal(relPath(dir, path.join(dir, 'top.md')), 'top.md');
+});

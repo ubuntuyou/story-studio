@@ -552,7 +552,7 @@ export function createItem(dir, { kind, title }) {
   if (!s.ok) return { ok: false, reason: 'invalid-title', message: s.detail };
 
   if (kind === 'character') {
-    const rel = path.join('Characters', `${s.title}.md`);
+    const rel = path.posix.join('Characters', `${s.title}.md`);
     const hits = markdownBasenames(path.join(dir, 'Characters'));
     if (hits.has(s.title.toLowerCase())) {
       return { ok: false, reason: 'conflict', message: `A character named "${s.title}" already exists.` };
