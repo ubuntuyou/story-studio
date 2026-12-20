@@ -9,8 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - **Windows and Linux native apps** — `npm run app:build:win` packages an
   NSIS installer and `npm run app:build:linux` packages an `AppImage` and a
   `deb` (x64, built on each native host; no Proton or Wine). The default
-  vault path now uses `os.homedir()`, so Windows resolves
-  `%USERPROFILE%\Obsidian\My Vault` instead of throwing on unset `HOME`.
+  vault path now uses `os.homedir()` instead of the unset-on-Windows `HOME`.
   Tests: `test/platform-defaults.test.js` (A-WL.1–A-WL.2).
   Windows fixes found on a native host: a save no longer fails with `EPERM`
   (`fsync` now uses the write handle), and project-relative paths use `/`
@@ -30,6 +29,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
   Tests: `test/electron-shell.test.js` (A-EW.1–A-EW.6).
 
 ### Changed
+- **Default location is the home directory** — when `VAULT` is unset, the
+  picker starts at the user's home directory instead of
+  `~/Obsidian/My Vault`, so the app works for users without Obsidian.
+  The remembered browsed directory and `VAULT` still take precedence.
+  Tests: `test/platform-defaults.test.js` (A-WL.1).
 - **Dictionary per project** — entries move from one global `localStorage`
   key to a per-project `Studio/dictionary.json` sidecar (`server/dictionary.js`,
   mtime-guarded `GET`/`PUT /api/dictionary`). Entries no longer leak between
