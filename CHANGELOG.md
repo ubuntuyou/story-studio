@@ -6,6 +6,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Changed
+- **Studio folder** — studio-owned data moves from hidden paths into a
+  visible `Studio/` folder so vault sync carries it: timeline to
+  `Studio/timeline.json`, daily goal to `Studio/daily-goal.json`, snapshots
+  to `Studio/snapshots/`. On the first request per project, the server
+  migrates old-layout files with renames only (never overwrites, never
+  deletes a file; conflicts leave both files in place). File formats are
+  unchanged; snapshot `rel` values gain the `Studio/snapshots/` prefix.
 - **M3 editor session** — the dirty flag, editor-instance token,
   save-settle rule, and leave guard moved into a pure `web/session.js`
   with unit tests (`A-M3.1`–`A-M3.11`). `web/app.js` holds one session

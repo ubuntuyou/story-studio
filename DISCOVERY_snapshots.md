@@ -4,7 +4,7 @@ Gotchas and invariants for the snapshot module (`server/snapshots.js`).
 
 ## Layout / trust boundary
 
-- Snapshots live at `.snapshots/<stamp>.md` inside the vault. A snapshot is a
+- Snapshots live at `Studio/snapshots/<stamp>.md` inside the vault. A snapshot is a
   **markdown file with a machine-readable payload fenced at the bottom**:
   `<!-- story-studio:payload -->` + one fenced base64 line (the JSON list
   `[{title, path, body}]`), then `<!-- /story-studio:payload -->`. The header
@@ -18,9 +18,9 @@ Gotchas and invariants for the snapshot module (`server/snapshots.js`).
 
 `resolveSnapshotRel(projectDir, rel)` requires:
 - the realpath of the candidate **inside** the project root, AND
-- basename + dir = exactly `.snapshots/<file>.md` (no parent components).
+- path parts = exactly `Studio/snapshots/<file>.md` (no parent components).
 
-Resolving via the path argument alone would let `.snapshots/../../etc/passwd`
+Resolving via the path argument alone would let `Studio/snapshots/../../etc/passwd`
 through; the realpath check catches symlink tricks.
 
 ## Create rules
@@ -56,7 +56,10 @@ through; the realpath check catches symlink tricks.
   counted individually; identical bodies are skipped and reported as
   `warning: "no changes"`.
 - Restore never rewrites a snapshot file. Listing/browse/create/restore have no
-  write path outside `.snapshots/*.md` and scene body files in the vault.
+  write path outside `Studio/snapshots/*.md` and scene body files in the vault.
+- Old-layout `.snapshots/` files migrate into `Studio/snapshots/` via
+  `migrateStudioData` (`vault.js`) on the first request per project per
+  process; a conflict (new path already exists) leaves both files in place.
 
 ## Compare
 
