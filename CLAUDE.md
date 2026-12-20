@@ -44,6 +44,8 @@ npm test        # node --test "test/*.test.js"
 npm run check   # npm test + node --check web/markdown.js
 npm run app       # build bundle, then run the Electron app (port 4600)
 npm run app:build # build bundle, then package dist/mac-arm64/Story Studio.app
+npm run app:build:win   # Windows NSIS installer (build on a Windows host)
+npm run app:build:linux # Linux AppImage + deb (build on a Linux host)
 ```
 
 ## Electron app

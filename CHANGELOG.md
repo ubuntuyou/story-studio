@@ -6,6 +6,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- **Windows and Linux native apps** — `npm run app:build:win` packages an
+  NSIS installer and `npm run app:build:linux` packages an `AppImage` and a
+  `deb` (x64, built on each native host; no Proton or Wine). The default
+  vault path now uses `os.homedir()`, so Windows resolves
+  `%USERPROFILE%\Obsidian\My Vault` instead of throwing on unset `HOME`.
+  Tests: `test/platform-defaults.test.js` (A-WL.1–A-WL.2).
 - **Electron wrapper** — Story Studio now runs as a macOS app.
   `electron/main.js` starts `startServer({ port: 4600 })` in the app process
   and opens one window on it; `electron/shell-rules.js` holds the pure

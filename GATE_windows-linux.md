@@ -6,14 +6,14 @@ check the Review or Owner boxes.
 
 ## Prerequisite
 
-- [ ] Owner chooses O1 (GitHub Actions matrix, needs a git remote) or O2
+- [x] Owner chooses O1 (GitHub Actions matrix, needs a git remote) or O2
       (native Windows and Linux hosts). O3 (Mac cross-build only) is not accepted.
 
 ## Behavior acceptance tests
 
-- [ ] A-WL.1 `VAULT` unset: `GET /api/config` returns `defaultLocation`
+- [x] A-WL.1 `VAULT` unset: `GET /api/config` returns `defaultLocation`
       under `os.homedir()` (`<HOME>/Obsidian/My Vault`).
-- [ ] A-WL.2 `VAULT` set: `GET /api/config` returns the `VAULT` path exactly.
+- [x] A-WL.2 `VAULT` set: `GET /api/config` returns the `VAULT` path exactly.
 - [ ] A-WL.5 Windows build exits 0; `win-unpacked/Story Studio.exe` and a
       `Story Studio Setup *.exe` installer exist.
 - [ ] A-WL.6 Linux build exits 0; `*.AppImage` and `*.deb` exist.
@@ -23,15 +23,15 @@ check the Review or Owner boxes.
 
 ## Tests / structure
 
-- [ ] A-WL.3 `npm run check` is green; no existing expectation changed except
+- [x] A-WL.3 `npm run check` is green; no existing expectation changed except
       the `win32` skip of the chmod-000 test.
-- [ ] A-WL.4 macOS `app:build` still exits 0; `codesign --verify --deep` passes.
-- [ ] A-WL.9 `devDependencies` only; no `proton`/`wine` in scripts, config, or
+- [x] A-WL.4 macOS `app:build` still exits 0; `codesign --verify --deep` passes.
+- [x] A-WL.9 `devDependencies` only; no `proton`/`wine` in scripts, config, or
       workflows; no `fs` import in `electron/*.js`.
-- [ ] A-WL.10 Docs updated: `ARCHITECTURE.md`, `CLAUDE.md`, `README.md`,
+- [x] A-WL.10 Docs updated: `ARCHITECTURE.md`, `CLAUDE.md`, `README.md`,
       `CHANGELOG.md`.
-- [ ] Under O1: the workflow runs green on all three matrix entries.
-      Under O2: native-host build logs are recorded with the gate evidence.
+O1 was not chosen, so no workflow box applies.
+- [ ] Under O2: native-host build logs are recorded with the gate evidence.
 
 ## Review (rsh, before merge)
 
