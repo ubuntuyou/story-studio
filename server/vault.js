@@ -3,6 +3,7 @@
  * manifests, snapshots, and static assets (with projects.js for project
  * lifecycle). Everything else calls this module. See DISCOVERY_vault.md.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -363,16 +364,24 @@ export function writeTextAtomic(absPath, newContent, expectedMtimeMs) {
   }
 
   const dir = path.dirname(absPath);
-  const tmp = path.join(dir, `.tmp-${path.basename(absPath)}.${process.pid}`);
+  const tmp = path.join(
+    dir,
+    `.tmp-${path.basename(absPath)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}`,
+  );
   // One write handle for write + fsync: Windows refuses fsync on a read-only
   // handle (EPERM). The mode applies at creation, so a read-only original
-  // still gets a read-only replacement.
-  const fd = stat ? fs.openSync(tmp, 'w', stat.mode) : fs.openSync(tmp, 'w');
+  // still gets a read-only replacement. Any failure removes the temp file.
   try {
-    fs.writeFileSync(fd, newContent, { encoding: 'utf8' });
-    fs.fsyncSync(fd);
-  } finally { fs.closeSync(fd); }
-  fs.renameSync(tmp, absPath);
+    const fd = stat ? fs.openSync(tmp, 'w', stat.mode) : fs.openSync(tmp, 'w');
+    try {
+      fs.writeFileSync(fd, newContent, { encoding: 'utf8' });
+      fs.fsyncSync(fd);
+    } finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, absPath);
+  } catch (err) {
+    try { fs.unlinkSync(tmp); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    throw err;
+  }
 
   return { ok: true, changed: true, mtimeMs: fs.statSync(absPath).mtimeMs };
 }
