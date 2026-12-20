@@ -40,7 +40,7 @@ Run every check on a `/tmp` fixture project (`node scripts/qa-server.js` copy),
 never the real vault.
 
 - [x] `npm run check` re-run on the branch by the reviewer.
-- [ ] Windows: the installer installs and the app starts from the Start menu,
+- [x] Windows: the installer installs and the app starts from the Start menu,
       shows the project picker, and `curl http://127.0.0.1:4600/api/version`
       returns 200.
 - [ ] Linux: the `AppImage` starts and the `deb` installs; same picker and
@@ -140,5 +140,5 @@ did not exist, `Up one level` was disabled, and the picker had no path field.
 - Tests: macOS 434/434; Windows 433 pass and 1 skip. Not re-run on Linux.
 
 - Owner report 2026-12-20: the new NSIS installer installed and the picker works.
-  The Start menu shortcut exists. Not yet verified on the installed copy:
-  `/api/version` returns 200 (the app was closed when rsh checked).
+  rsh then started the installed copy through the Start menu shortcut on the
+  owner's desktop session: `/api/version` returns 200 (version 0.4.0).
