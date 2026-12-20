@@ -77,7 +77,7 @@ dependency change. `npm run check` must stay green.
 
 ## Owner review
 
-- [ ] Owner signs off the C5 look in all four styles (light + dark)
+- [x] Owner signs off the C5 look in all four styles (light + dark) — signed off by the owner 2026-12-20.
       against a fixture project, including dragging a delimiter and
       selecting a card/note in each.
       (Agent note: the inspector now replaces the existing right panel

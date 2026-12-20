@@ -97,4 +97,4 @@ marked **Owner**.
 
 ## Release
 
-- [ ] **Owner** approves the release tag.
+- [x] **Owner** approves the release tag. Approved 2026-12-20 (v0.4.0).

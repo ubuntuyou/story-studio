@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-20
+
 ### Fixed
 - **Review fixes V4–V10** — client lifecycle: a stale delete now asks again
   instead of silently retrying (one DELETE per confirmation; on `stale-mtime`
