@@ -139,3 +139,6 @@ did not exist, `Up one level` was disabled, and the picker had no path field.
   default: the picker starts in the nearest existing folder with no error.
 - Tests: macOS 434/434; Windows 433 pass and 1 skip. Not re-run on Linux.
 
+- Owner report 2026-12-20: the new NSIS installer installed and the picker works.
+  The Start menu shortcut exists. Not yet verified on the installed copy:
+  `/api/version` returns 200 (the app was closed when rsh checked).
