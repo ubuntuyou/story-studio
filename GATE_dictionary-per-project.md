@@ -26,12 +26,12 @@ check the Review or Owner boxes.
 
 Run on `/tmp` copies via `node scripts/qa-server.js` (two fixture projects), never the real vault.
 
-- [ ] `npm run check` re-run on the branch by the reviewer.
-- [ ] Entry added in project A; project B starts empty and does not correct; switching back to A restores the entry and the correction.
-- [ ] Right-click add and remove in A persist after a page reload; the editor autocorrect follows removal immediately.
-- [ ] Import from vault in B seeds B's titles only; A is unchanged.
-- [ ] Legacy global `localStorage` key seeded: opening a project with no sidecar migrates the entries into `Studio/dictionary.json` and removes the global key; a second project then starts empty.
-- [ ] The autocorrect toggle still works and stays session-scoped.
+- [x] `npm run check` re-run on the branch by the reviewer.
+- [x] Entry added in project A; project B starts empty and does not correct; switching back to A restores the entry and the correction.
+- [x] Right-click add and remove in A persist after a page reload; the editor autocorrect follows removal immediately.
+- [x] Import from vault in B seeds B's titles only; A is unchanged.
+- [x] Legacy global `localStorage` key seeded: opening a project with no sidecar migrates the entries into `Studio/dictionary.json` and removes the global key; a second project then starts empty.
+- [x] The autocorrect toggle still works and stays session-scoped.
 
 ## Owner review
 
