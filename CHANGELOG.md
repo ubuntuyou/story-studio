@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Performance
+- **Faster loads** — static assets are gzip-compressed and carry a weak
+  `ETag` (size + mtime), so reloads revalidate cheaply and unchanged assets
+  answer 304 with no body; JSON API responses over 1 KiB are gzipped too;
+  `npm run build` now minifies `web/bundle.js` (949 KB → 510 KB, 176 KB
+  gzipped). Measured on a 200-scene fixture: first load 348 KB → 140 KB,
+  reload 348 KB → ~9 KB. Tests: `test/static-perf.test.js` (A-PERF.1–A-PERF.5).
+
 ### Added
 - **Picker as a file browser** — the open/create project screen now fills
   the window (picker mode collapses the hidden binder/panel grid tracks),

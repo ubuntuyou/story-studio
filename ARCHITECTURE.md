@@ -125,7 +125,11 @@ project, how to scaffold one, and how to choose another:
 ## Server: `index.js`
 
 `index.js` is deliberately thin. It serves static files from `web/` and the
-JSON API:
+JSON API. Static text assets are gzip-compressed when the client accepts it
+(compressed bytes cached in memory, keyed by path + mtime + size) and carry a
+weak `ETag` (size + mtime) with `Cache-Control: private, no-cache`, so a
+matching `If-None-Match` answers 304 with no body; JSON responses over 1 KiB
+gzip the same way. `npm run build` minifies `web/bundle.js`.
 
 Every request passes `checkRequest` (`server/request-guard.js`, pure) before
 routing (S4, `R-S4`). The `Host` must be `127.0.0.1:<port>` or

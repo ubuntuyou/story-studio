@@ -728,6 +728,12 @@ export function statMtimeMs(abs) {
   return fs.statSync(abs).mtimeMs;
 }
 
+/** { mtimeMs, size } of a file; throws (caller handles ENOENT honestly). */
+export function statFile(abs) {
+  const st = fs.statSync(abs);
+  return { mtimeMs: st.mtimeMs, size: st.size };
+}
+
 /** utf8 read of a file; throws (caller handles ENOENT honestly). */
 export function readTextFile(abs) {
   return fs.readFileSync(abs, 'utf8');

@@ -124,5 +124,5 @@ test('R-S4: the request guard runs before routing', () => {
   const guardAt = handler.indexOf('checkRequest(');
   assert.ok(guardAt !== -1, 'the createServer handler must call checkRequest');
   assert.ok(guardAt < handler.indexOf('handleApi(req'), 'checkRequest must run before handleApi');
-  assert.ok(guardAt < handler.indexOf('serveStatic(res'), 'checkRequest must run before serveStatic');
+  assert.ok(guardAt < handler.indexOf('serveStatic('), 'checkRequest must run before serveStatic');
 });
