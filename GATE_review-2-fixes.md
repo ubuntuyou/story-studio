@@ -81,4 +81,4 @@ defensive fix, not a live data-loss fix.
 
 ## Release
 
-- [ ] **Owner** approves the release tag.
+- [x] **Owner** approves the release tag (2026-12-20, v0.5.0).
