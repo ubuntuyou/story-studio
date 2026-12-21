@@ -101,3 +101,7 @@ The tests use temporary folders only. They never read or write a real project.
 - `DISCOVERY_*.md`: gotchas found per module.
 - `GATE_*.md`, `TICKET-*.md`, `SPEC_*.md`: specs and acceptance checklists for
   each feature.
+
+## License
+
+MIT. See `LICENSE`.
