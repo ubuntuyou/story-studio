@@ -292,16 +292,19 @@ and the item is still open — never before the attempt.
   project's absolute path in `X-Project-Path`; new `getConfig` / `openProject` /
   `browseDirectories` / `createProject` RPCs; `setProjectPath()` sets the header.
 - `web/app.js` — compile view: appends a freshly fetched Report section (`getReport()` -> `GET /api/report`; never cached client-side; re-renders on view switch and project refresh). Zeros render as zeros; missing scenes show zeros + a `(missing)` marker; book-level stats plus the top-15 overused words and a per-scene table; hidden in print.
-- `web/app.js` — picker view is the entry state (`#/projects`): recent projects
-  (localStorage last-known, capped), immediate-directory navigator (children with
-  project/not-a-project badges + Open), inline create form (title + current-dir
-  location); hash routing and binder/panel/corkboard are inert until a project is
-  open. Stored project in localStorage restores on boot; closing drops it back to
+- `web/app.js` — picker view is the entry state (`#/projects`): a full-width
+  file browser (toolbar with Up, clickable breadcrumb, and Jump-to-folder;
+  listing of immediate child directories with project/not-a-project badges,
+  every folder enterable, Open only for projects, projects sorted first, a
+  name filter; sidebar with inline create form and recent projects);
+  hash routing and binder/panel/corkboard are inert until a project is open. Stored project in localStorage restores on boot; closing drops it back to
   the picker. The picker remembers its last browsed directory in localStorage
   (`story-studio.picker-dir`) and restores it before the default location
   (the home directory unless `VAULT` is set; `homeDir` from `/api/config`); a *Jump to folder…* field validates a typed
   absolute path before switching, and a failed browse keeps the previous good
-  folder. The start order lives in pure `web/picker.js` (`startDirCandidates`).
+  folder. The start order lives in pure `web/picker.js` (`startDirCandidates`);
+  the breadcrumb, sort, and filter rules live there too (`pathSegments`,
+  `sortPickerEntries`, `filterPickerEntries`).
   `beforeunload` still guards unsaved editor edits.
 - `web/timeline.js` — the canvas module (pan via click-hold drag, wheel zoom anchored to the cursor,
   right-click add scene/note, double-click side flip, drag with same-side no-overlap clamp, click-to-open /
