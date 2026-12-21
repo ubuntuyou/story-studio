@@ -37,7 +37,7 @@ defensive fix, not a live data-loss fix.
 - [x] API: `text/plain` `POST /api/projects` → 415; no folder created.
 - [x] API: all existing api tests pass.
 - [x] Browser (QA server): UI loads, saves a scene, creates a project.
-- [ ] Electron on a QA fixture: the app opens and saves. (Partial: the S6 harness ran the step 1 server on 4600 and a page fetch got 200; no scene save was driven. Owner checks with the S6 click-through.)
+- [x] Electron on a QA fixture: the app opens and saves. (2026-12-20 computer-use run on `3904a8d`: opened the fixture project, saved Portent, status "Saved — 26 words", file on disk changed.)
 - [x] Fail proof `R-S4`: removing the `checkRequest` call fails `npm test` with `R-S4` in the title; reverted.
 
 ### S5 — no temp litter (F21, F10)
@@ -64,7 +64,7 @@ defensive fix, not a live data-loss fix.
 - [x] Repro recorded: reproduced in an Electron harness (stubbed dialog returns Stay; server refused after Stay).
 - [x] If fixed: Cmd+Q, Stay, Save succeeds.
 - [x] If fixed: Cmd+Q, Leave quits cleanly.
-- [ ] **Owner** clicks through the real dialog once: dirty editor, Cmd+Q, Stay, Save works. (The agent could not drive the native dialog.)
+- [x] Real dialog click-through (owner delegated to the agent, 2026-12-20, computer use): dirty editor, Quit, Stay; server still 200; Save wrote the file. Dirty again, Quit, Leave; the app exited and nothing was saved.
 
 ### S7 — serialized dictionary saves (F8)
 - [x] Repro recorded: reproduced (double rail add lost the second entry).
