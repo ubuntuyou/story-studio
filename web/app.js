@@ -13,7 +13,7 @@ import { getTimeline, putTimeline } from './api.js';
 import { mountTimeline, seedTimeline } from './timeline.js';
 import { normalizeEntry, seedEntries, fold } from './dictionary.js';
 import { renderMarkdown } from './markdown.js';
-import { startDirCandidates } from './picker.js';
+import { startDirCandidates, pathSegments, sortPickerEntries, filterPickerEntries } from './picker.js';
 import { isWrapped } from './format.js';
 import { splitManuscriptByScenes, assignBeats } from './reading.js';
 import { parseTheme, serializeTheme, resolveTheme, isValidTheme, DEFAULT_THEME } from './theme.js';
@@ -38,6 +38,7 @@ const state = {
   pickerLoading: false,
   createForm: { title: '', open: false, error: null, busy: false, preset: '' },  // new-project form
   pickerParent: null,      // parent dir of the browsed dir (from the server)
+  pickerFilter: '',        // listing filter text (session-level, not persisted)
   // per-project keys — resetProjectState() must assign each of these:
   project: null,
   projectPath: null,        // absolute path of the open project (null = picker)
@@ -3996,6 +3997,168 @@ function renderJumpForm() {
   return jump;
 }
 
+/** Toolbar above the browser: Up, breadcrumb, and the jump form. */
+function renderPickerToolbar() {
+  const toolbar = document.createElement('div');
+  toolbar.className = 'picker-toolbar';
+  const up = document.createElement('button');
+  up.type = 'button';
+  up.textContent = '↑ Up one level';
+  up.dataset.action = 'up';
+  up.disabled = state.pickerLoading || !state.pickerParent;
+  toolbar.appendChild(up);
+  const crumbs = document.createElement('nav');
+  crumbs.className = 'picker-breadcrumb';
+  crumbs.setAttribute('aria-label', 'Current folder');
+  const segments = pathSegments(state.pickerDir);
+  segments.forEach((seg, i) => {
+    if (i > 0) {
+      const sep = document.createElement('span');
+      sep.className = 'picker-crumb-sep';
+      sep.setAttribute('aria-hidden', 'true');
+      sep.textContent = '›';
+      crumbs.appendChild(sep);
+    }
+    if (i === segments.length - 1) {
+      const current = document.createElement('span');
+      current.className = 'picker-crumb is-current';
+      current.setAttribute('aria-current', 'page');
+      current.textContent = seg.label;
+      crumbs.appendChild(current);
+    } else {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'picker-crumb';
+      btn.textContent = seg.label;
+      btn.dataset.action = 'crumb';
+      btn.dataset.path = seg.path;
+      crumbs.appendChild(btn);
+    }
+  });
+  toolbar.appendChild(crumbs);
+  toolbar.appendChild(renderJumpForm());
+  return toolbar;
+}
+
+/** Hide/show listing rows for the current filter text, without a
+ *  re-render, so typing in the filter field keeps focus. */
+function applyPickerFilter() {
+  const list = document.getElementById('picker-listing');
+  if (!list) return;
+  const q = state.pickerFilter.trim().toLowerCase();
+  let visible = 0;
+  for (const row of list.querySelectorAll('li[data-name]')) {
+    const show = q === '' || row.dataset.name.includes(q);
+    row.hidden = !show;
+    if (show) visible += 1;
+  }
+  const empty = document.getElementById('picker-filter-empty');
+  if (empty) empty.hidden = !(q !== '' && visible === 0 && list.querySelectorAll('li[data-name]').length > 0);
+}
+
+/** The browsed directory as a file-browser listing: projects first,
+ *  every folder enterable, Open only for projects. */
+function renderPickerListing() {
+  const section = document.createElement('section');
+  section.className = 'picker-section picker-browser';
+  const head = document.createElement('div');
+  head.className = 'picker-browser-head';
+  const h2 = document.createElement('h2');
+  h2.textContent = 'Folders';
+  head.appendChild(h2);
+  const projectCount = state.pickerProjects.filter((e) => e.isProject).length;
+  const count = document.createElement('span');
+  count.className = 'picker-count';
+  count.textContent = `${state.pickerProjects.length} folder${state.pickerProjects.length === 1 ? '' : 's'} · ${projectCount} project${projectCount === 1 ? '' : 's'}`;
+  head.appendChild(count);
+  const filter = document.createElement('input');
+  filter.type = 'text';
+  filter.className = 'picker-filter';
+  filter.setAttribute('aria-label', 'Filter folders by name');
+  filter.placeholder = 'Filter folders…';
+  filter.value = state.pickerFilter;
+  filter.autocomplete = 'off';
+  head.appendChild(filter);
+  section.appendChild(head);
+
+  if (state.pickerLoading && state.pickerProjects.length === 0) {
+    const loading = document.createElement('div');
+    loading.className = 'picker-loading';
+    loading.textContent = 'Loading…';
+    section.appendChild(loading);
+    return section;
+  }
+  if (state.pickerProjects.length === 0 && !state.pickerError) {
+    const empty = document.createElement('div');
+    empty.className = 'picker-loading';
+    empty.textContent = 'No folders here.';
+    section.appendChild(empty);
+    return section;
+  }
+
+  const visible = new Set(filterPickerEntries(state.pickerProjects, state.pickerFilter).map((e) => e.path));
+  const list = document.createElement('ul');
+  list.className = 'picker-projects';
+  list.id = 'picker-listing';
+  for (const entry of sortPickerEntries(state.pickerProjects)) {
+    const li = document.createElement('li');
+    li.className = 'project-row picker-row';
+    li.dataset.name = entry.name.toLowerCase();
+    li.hidden = !visible.has(entry.path);
+    const icon = document.createElement('span');
+    icon.className = 'picker-folder-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = entry.isProject ? '📖' : '📁';
+    li.appendChild(icon);
+    const meta = document.createElement('div');
+    meta.className = 'project-row-meta';
+    const name = document.createElement('button');
+    name.type = 'button';
+    name.className = 'project-row-name picker-enter';
+    name.textContent = entry.isProject && entry.title ? entry.title : entry.name;
+    name.dataset.action = 'enter';
+    name.dataset.path = entry.path;
+    meta.appendChild(name);
+    const pathEl = document.createElement('div');
+    pathEl.className = 'project-row-path';
+    pathEl.textContent = entry.path;
+    meta.appendChild(pathEl);
+    const badge = document.createElement('div');
+    badge.className = 'project-row-badge';
+    badge.textContent = entry.isProject ? `Project — ${entry.name}` : 'Not a project (no longform manifest)';
+    meta.appendChild(badge);
+    li.appendChild(meta);
+    const actions = document.createElement('div');
+    actions.className = 'picker-row-actions';
+    if (entry.isProject) {
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'open-btn';
+      open.textContent = 'Open';
+      open.dataset.action = 'open';
+      open.dataset.path = entry.path;
+      actions.appendChild(open);
+    }
+    const enter = document.createElement('button');
+    enter.type = 'button';
+    enter.className = 'open-btn ghost';
+    enter.textContent = 'Enter';
+    enter.dataset.action = 'enter';
+    enter.dataset.path = entry.path;
+    actions.appendChild(enter);
+    li.appendChild(actions);
+    list.appendChild(li);
+  }
+  section.appendChild(list);
+  const filterEmpty = document.createElement('div');
+  filterEmpty.className = 'picker-loading';
+  filterEmpty.id = 'picker-filter-empty';
+  filterEmpty.textContent = 'No folders match the filter.';
+  filterEmpty.hidden = visible.size > 0;
+  section.appendChild(filterEmpty);
+  return section;
+}
+
 function renderProjectsView() {
   const el = document.getElementById('view-projects');
   if (!el) return;
@@ -4014,6 +4177,30 @@ function renderProjectsView() {
     el.appendChild(renderJumpForm());
     return;
   }
+
+  el.appendChild(renderPickerToolbar());
+
+  if (state.pickerError) {
+    const err = document.createElement('div');
+    err.className = 'picker-error';
+    err.textContent = state.pickerError.text;
+    el.appendChild(err);
+  }
+
+  const layout = document.createElement('div');
+  layout.className = 'picker-layout';
+  const main = document.createElement('div');
+  main.className = 'picker-main';
+  main.appendChild(renderPickerListing());
+  layout.appendChild(main);
+  layout.appendChild(renderPickerSidebar());
+  el.appendChild(layout);
+}
+
+/** Sidebar: create a new project here, then recent projects. */
+function renderPickerSidebar() {
+  const aside = document.createElement('aside');
+  aside.className = 'picker-sidebar';
 
   // create section
   const create = document.createElement('section');
@@ -4134,7 +4321,7 @@ function renderProjectsView() {
       create.appendChild(note);
     }
   }
-  el.appendChild(create);
+  aside.appendChild(create);
 
   // recent projects section (localStorage)
   const recents = loadRecents();
@@ -4171,84 +4358,9 @@ function renderProjectsView() {
       rlist.appendChild(li);
     }
     rs.appendChild(rlist);
-    el.appendChild(rs);
+    aside.appendChild(rs);
   }
-
-  // nav: current dir + parent button
-  const nav = document.createElement('div');
-  nav.className = 'picker-dir-nav';
-  const up = document.createElement('button');
-  up.type = 'button';
-  up.textContent = '↑ Up one level';
-  up.dataset.action = 'up';
-  up.disabled = state.pickerLoading || !state.pickerParent;
-  nav.append(up);
-  const cur = document.createElement('span');
-  cur.className = 'picker-fs-path';
-  cur.textContent = state.pickerDir;
-  nav.append(cur);
-  el.appendChild(nav);
-
-  el.appendChild(renderJumpForm());
-
-  if (state.pickerError) {
-    const err = document.createElement('div');
-    err.className = 'picker-error';
-    err.textContent = state.pickerError.text;
-    el.appendChild(err);
-  }
-
-  const section = document.createElement('section');
-  section.className = 'picker-section';
-  const h2 = document.createElement('h2');
-  h2.textContent = `Projects in ${state.pickerDir}`;
-  section.appendChild(h2);
-
-  if (state.pickerLoading && state.pickerProjects.length === 0) {
-    const loading = document.createElement('div');
-    loading.className = 'picker-loading';
-    loading.textContent = 'Loading…';
-    section.appendChild(loading);
-  } else if (state.pickerProjects.length === 0 && !state.pickerError) {
-    const empty = document.createElement('div');
-    empty.className = 'picker-loading';
-    empty.textContent = 'No folders here.';
-    section.appendChild(empty);
-  } else {
-    const list = document.createElement('ul');
-    list.className = 'picker-projects';
-    for (const entry of state.pickerProjects) {
-      const li = document.createElement('li');
-      li.className = 'project-row';
-      const meta = document.createElement('div');
-      meta.className = 'project-row-meta';
-      const name = document.createElement('div');
-      name.className = 'project-row-name';
-      name.textContent = entry.isProject && entry.title ? entry.title : entry.name;
-      meta.appendChild(name);
-      const pathEl = document.createElement('div');
-      pathEl.className = 'project-row-path';
-      pathEl.textContent = entry.path;
-      meta.appendChild(pathEl);
-      const badge = document.createElement('div');
-      badge.className = 'project-row-badge';
-      badge.textContent = entry.isProject ? `Readable project — ${entry.name}` : 'Not a project (no longform manifest)';
-      meta.appendChild(badge);
-      li.appendChild(meta);
-      const open = document.createElement('button');
-      open.type = 'button';
-      open.className = 'open-btn';
-      open.textContent = 'Open';
-      open.disabled = !entry.isProject;
-      open.dataset.action = 'open';
-      open.dataset.path = entry.path;
-      li.appendChild(open);
-      list.appendChild(li);
-    }
-    section.appendChild(list);
-  }
-  el.appendChild(section);
-
+  return aside;
 }
 
 async function openProjectByPath(path) {
@@ -4292,6 +4404,7 @@ function closeProject() {
   resetProjectState();
   state.pickerDir = null;
   state.pickerProjects = [];
+  state.pickerFilter = '';
   state.createForm = { title: '', open: false, error: null, busy: false, preset: '' };
   document.title = 'Story Studio';
   showView('projects');
@@ -4331,6 +4444,11 @@ function wirePickerEvents() {
       refreshPicker();
       return;
     }
+    if (action === 'crumb' || action === 'enter') {
+      state.pickerDir = target.dataset.path;
+      refreshPicker();
+      return;
+    }
     if (action === 'open') { openProjectByPath(target.dataset.path); return; }
     if (action === 'new-project') { state.createForm.open = true; state.createForm.error = null; renderProjectsView(); return; }
     if (action === 'cancel-create') { state.createForm.open = false; state.createForm.error = null; renderProjectsView(); return; }
@@ -4338,6 +4456,12 @@ function wirePickerEvents() {
       try { localStorage.setItem(ONBOARDING_KEY, '1'); } catch { /* storage unavailable — the note stays */ }
       renderProjectsView();
       return;
+    }
+  });
+  el.addEventListener('input', (e) => {
+    if (e.target.matches('.picker-filter')) {
+      state.pickerFilter = e.target.value;
+      applyPickerFilter();
     }
   });
   el.addEventListener('submit', (e) => {
