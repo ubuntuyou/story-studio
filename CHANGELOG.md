@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.6.1] — 2026-12-21
+
+### Added
+- **Public repository** — `README.md` rewritten for new users (download,
+  features, project format, build from source) and an MIT `LICENSE`.
+
 ### Security
 - **QA server confined to its fixture** — `scripts/qa-server.js` starts the
   server with `PROJECT_ROOT` set to the fixture. The server refuses to open,
