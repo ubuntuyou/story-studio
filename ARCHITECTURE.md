@@ -193,7 +193,8 @@ navigation rules (`isAppUrl`, `navigationAction`); `main.js` supplies only
 the Electron calls and imports no `fs`. The app enforces a single instance,
 opens external http/https URLs in the default browser, denies other
 navigation, and asks `Stay` / `Leave` when a `beforeunload` guard blocks a
-close. `before-quit` closes the HTTP server. `npm run app` runs the repo's
+close. `will-quit` closes the HTTP server (S6): `before-quit` fires before
+the Stay/Leave prompt, so closing there left a Stay window with no server. `npm run app` runs the repo's
 current code; `npm run app:build` packages an ad-hoc-signed
 `dist/mac-arm64/Story Studio.app`. The same shell packages as native
 Windows (`nsis`, x64) and Linux (`AppImage`/`deb`, x64) apps with
@@ -351,6 +352,14 @@ and the item is still open — never before the attempt.
   never a read-only render.
 
 ## Dictionary autocorrect (v0.3)
+
+Dictionary saves run one at a time on `state.dictSaveChain` (S7). Each queued
+save reads `state.dictionary` and `state.dictMtimeMs` when it runs, so two
+quick mutations never send the same mtime. `resetProjectState` resets the chain.
+
+Save failure (S1): the note save handler treats every `!result.ok` as a
+failure. It keeps the dirty flag and the baseline, and never calls
+`ticket.settle`.
 
 The autocorrect engine is client-side; the entries are per-project server
 state (`Studio/dictionary.json`, see below). It is deliberately narrow:
