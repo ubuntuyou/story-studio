@@ -84,6 +84,7 @@ const state = {
   dictionary: [],           // entries [{ typed, spelling }] — per-project Studio/dictionary.json
   dictAddOpen: false,       // is the + Add prompt open?
   dictError: null,          // inline error message in the dictionary section
+  dictSaveChain: Promise.resolve(), // serializes sidecar saves (per project)
   dictMtimeMs: null,        // sidecar mtime the client last saw (null = no file on disk)
 };
 
@@ -1816,6 +1817,7 @@ function resetProjectState() {
   state.dictAddOpen = false;
   state.dictError = null;
   state.dictMtimeMs = null;
+  state.dictSaveChain = Promise.resolve();
   state.growthOpen = false;
   state.growthSeq++;
 }
@@ -3080,9 +3082,21 @@ async function loadDictionary() {
  * Save the dictionary to the sidecar. Returns true on success. On failure
  * reloads from the server (disk truth wins) and returns false.
  */
-async function saveDictionary() {
+function saveDictionary() {
   const requested = state.projectPath;
-  if (!requested) return false;
+  if (!requested) return Promise.resolve(false);
+  const run = state.dictSaveChain.then(() => saveDictionaryNow(requested));
+  // The chain never rejects: a failed save must not block the next one.
+  state.dictSaveChain = run.catch(() => false);
+  return run;
+}
+
+/**
+ * One queued save. Reads state.dictionary and state.dictMtimeMs when it runs
+ * (not when it was queued), so overlapping mutations send the fresh mtime.
+ */
+async function saveDictionaryNow(requested) {
+  if (requested !== state.projectPath) return false; // project switched while queued
   try {
     const result = await putDictionary(state.dictionary, state.dictMtimeMs);
     if (requested !== state.projectPath) return false;
