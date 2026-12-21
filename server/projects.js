@@ -110,11 +110,29 @@ export function findManifest(dir) {
 }
 
 /**
+ * True when `realDir` (already realpath-resolved) is `root` or inside it.
+ * A null root allows every folder. The QA server sets a root so a remembered
+ * real-vault path can never open in a fixture session. A root folder that
+ * does not exist allows nothing.
+ */
+export function isWithinRoot(realDir, root) {
+  if (root === null || root === undefined || root === '') return true;
+  let realRoot;
+  try {
+    realRoot = fs.realpathSync(root);
+  } catch {
+    return false;
+  }
+  const rel = path.relative(realRoot, realDir);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+/**
  * Validate a project folder. Returns { ok: true, dir, manifestAbs, manifestName, title }
  * or { ok: false, error }. The returned dir is the realpath-resolved absolute
  * path (same discipline as resolveSafePath).
  */
-export function resolveProject(rawPath) {
+export function resolveProject(rawPath, { root = null } = {}) {
   if (typeof rawPath !== 'string' || rawPath.trim() === '') {
     return { ok: false, error: 'A project path is required.' };
   }
@@ -136,6 +154,9 @@ export function resolveProject(rawPath) {
   }
   if (!stat.isDirectory()) {
     return { ok: false, error: 'Project path is not a directory.' };
+  }
+  if (!isWithinRoot(real, root)) {
+    return { ok: false, error: 'Project folder is outside the allowed root.' };
   }
   let discovered;
   try {
@@ -181,7 +202,7 @@ export function plotSeed() {
  * key is touched. Default (no preset) is byte-identical to the no-preset seed.
  * Returns { ok: true, dir, title, manifestPath } or { ok: false, reason, message }.
  */
-export function createProject({ title, location, defaultLocation, preset } = {}) {
+export function createProject({ title, location, defaultLocation, preset, root = null } = {}) {
   const s = sanitizeTitle(title);
   if (!s.ok) return { ok: false, reason: 'invalid-title', message: s.detail };
 
@@ -218,6 +239,9 @@ export function createProject({ title, location, defaultLocation, preset } = {})
   }
   if (!locStat.isDirectory()) {
     return { ok: false, reason: 'invalid-location', message: 'Location is not a directory.' };
+  }
+  if (!isWithinRoot(realLoc, root)) {
+    return { ok: false, reason: 'invalid-location', message: 'Location is outside the allowed root.' };
   }
 
   const dir = path.join(realLoc, s.title);

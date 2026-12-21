@@ -29,6 +29,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const WEB = path.join(ROOT, 'web');
 const VAULT = process.env.VAULT || os.homedir();
+/** Optional confinement root (set by scripts/qa-server.js). Projects outside it are refused. */
+const PROJECT_ROOT = process.env.PROJECT_ROOT || null;
 const PORT = Number(process.env.PORT || 4599);
 
 /** Build identity, computed once at startup: what the server is serving right now.
@@ -60,7 +62,7 @@ const migratedDirs = new Set();
  *  for a folder migrates old-layout studio data into Studio/. */
 function projectDirFromRequest(req, res) {
   const raw = req.headers['x-project-path'];
-  const result = resolveProject(typeof raw === 'string' ? raw : null);
+  const result = resolveProject(typeof raw === 'string' ? raw : null, { root: PROJECT_ROOT });
   if (!result.ok) {
     sendJson(req, res, 400, { error: result.error });
     return null;
@@ -478,7 +480,7 @@ async function handleApi(req, res, url) {
     return sendJson(req, res, 200, { current: result.current, parent: result.parent, entries: result.entries });
   }
   if (req.method === 'GET' && url.pathname === '/api/projects/open') {
-    const result = resolveProject(url.searchParams.get('path'));
+    const result = resolveProject(url.searchParams.get('path'), { root: PROJECT_ROOT });
     if (!result.ok) return sendJson(req, res, 400, { ok: false, error: result.error });
     return sendJson(req, res, 200, { ok: true, dir: result.dir, title: result.title });
   }
@@ -486,7 +488,7 @@ async function handleApi(req, res, url) {
     try {
       const payload = JSON.parse(await readBody(req) || '{}');
       const { title, location, preset } = payload;
-      const result = createProject({ title, location, defaultLocation: VAULT, preset });
+      const result = createProject({ title, location, defaultLocation: VAULT, preset, root: PROJECT_ROOT });
       return sendResult(req, res, result, { okStatus: 201 });
     } catch (err) {
       return sendJson(req, res, 400, { ok: false, reason: 'bad-request', message: String(err) });

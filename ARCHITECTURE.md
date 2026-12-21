@@ -70,6 +70,11 @@ and `removeFile` deletes a file the item logic has already verified.
   block form (`scenes:`) and inline empty form (`scenes: []` — converted to
   block form on append). Non-empty inline lists are refused honestly by the
   caller (`readManifest`)
+- Optional project root: `resolveProject(path, { root })` and `createProject({ …, root })` refuse
+  a realpath outside `root` (symlink escapes included). `isWithinRoot` holds the rule. The
+  server reads the root from `PROJECT_ROOT`; `scripts/qa-server.js` sets it to the fixture, so
+  a project path that the browser remembers from the real vault cannot open in a QA session.
+  With no `PROJECT_ROOT` (normal use, Electron) every folder is allowed.
 - `sanitizeTitle` — required, 1–80 chars, no `/\:*?"<>|` or control chars,
   no trailing dot, whitespace collapsed
 - item creation (`createItem`): plot note (fixed `Plot/Winter's Fire.md`

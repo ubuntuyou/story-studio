@@ -14,6 +14,7 @@ import {
   createProject,
   browseDir,
   manifestSeed,
+  isWithinRoot,
 } from '../server/projects.js';
 
 function tempParent() {
@@ -31,11 +32,11 @@ function freePort() {
   });
 }
 
-async function withServer(t, fn) {
+async function withServer(t, fn, extraEnv = {}) {
   const loc = tempParent();
   const port = await freePort();
   const child = spawn(process.execPath, ['server/index.js'], {
-    env: { ...process.env, VAULT: loc, PORT: String(port) },
+    env: { ...process.env, VAULT: loc, PORT: String(port), ...(extraEnv.rootIsLoc ? { PROJECT_ROOT: loc } : {}) },
     stdio: 'ignore',
   });
   t.after(() => { child.kill('SIGTERM'); fs.rmSync(loc, { recursive: true, force: true }); });
@@ -303,4 +304,71 @@ test('API: browse lists child directories only', async (t) => {
     assert.equal(json.current, fs.realpathSync(loc));
     assert.deepEqual(json.entries.map(e => e.name), ['Alpha', 'Beta']);
   });
+});
+
+// ---- project root confinement (QA server) ----
+
+test('isWithinRoot: null root allows all; inside/equal allowed; sibling and prefix-trick refused', () => {
+  const root = tempParent();
+  try {
+    const real = fs.realpathSync(root);
+    fs.mkdirSync(path.join(real, 'inner'));
+    assert.equal(isWithinRoot('/anything', null), true);
+    assert.equal(isWithinRoot(real, root), true);
+    assert.equal(isWithinRoot(path.join(real, 'inner'), root), true);
+    assert.equal(isWithinRoot(path.dirname(real), root), false);
+    assert.equal(isWithinRoot(real + '-evil', root), false);
+    assert.equal(isWithinRoot(real, path.join(real, 'missing')), false);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('resolveProject/createProject refuse folders outside the root (symlink escape included)', () => {
+  const root = tempParent();
+  const outside = tempParent();
+  try {
+    const inside = createProject({ title: 'In', location: root, root });
+    assert.equal(inside.ok, true);
+    assert.equal(resolveProject(inside.dir, { root }).ok, true);
+    const out = createProject({ title: 'Out', location: outside });
+    assert.equal(out.ok, true);
+    const refused = resolveProject(out.dir, { root });
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /outside the allowed root/);
+    fs.symlinkSync(out.dir, path.join(root, 'link'));
+    assert.equal(resolveProject(path.join(root, 'link'), { root }).ok, false);
+    const made = createProject({ title: 'Nope', location: outside, root });
+    assert.equal(made.ok, false);
+    assert.equal(made.reason, 'invalid-location');
+    assert.equal(fs.existsSync(path.join(outside, 'Nope')), false);
+    assert.equal(resolveProject(out.dir).ok, true, 'no root keeps the old behavior');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test('API with PROJECT_ROOT: open, project routes, and create refuse outside folders', async (t) => {
+  const outside = tempParent();
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  const out = createProject({ title: 'Real', location: outside });
+  assert.equal(out.ok, true);
+  await withServer(t, async ({ base, loc }) => {
+    const created = await fetch(`${base}/api/projects`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Fixture' }),
+    });
+    assert.equal(created.status, 201);
+    const open = await fetch(`${base}/api/projects/open?path=${encodeURIComponent(out.dir)}`);
+    assert.equal(open.status, 400);
+    const proj = await fetch(`${base}/api/project`, { headers: { 'X-Project-Path': out.dir } });
+    assert.equal(proj.status, 400);
+    const bad = await fetch(`${base}/api/projects`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Escape', location: outside }),
+    });
+    assert.equal(bad.status, 400);
+    assert.equal(fs.existsSync(path.join(outside, 'Escape')), false);
+    const ok = await fetch(`${base}/api/projects/open?path=${encodeURIComponent(path.join(loc, 'Fixture'))}`);
+    assert.equal(ok.status, 200);
+  }, { rootIsLoc: true });
 });
