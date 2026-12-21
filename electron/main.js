@@ -81,7 +81,9 @@ if (!app.requestSingleInstanceLock()) {
     app.quit();
   });
 
-  app.on('before-quit', () => {
+  // will-quit fires only once every window has closed, so a Stay on the
+  // unsaved-changes dialog cancels the quit while the server still answers.
+  app.on('will-quit', () => {
     if (server) server.close();
   });
 }
