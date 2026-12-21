@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+- **Picker as a file browser** — the open/create project screen now fills
+  the window (picker mode collapses the hidden binder/panel grid tracks),
+  with a toolbar (Up, clickable breadcrumb, Jump-to-folder) above a folder
+  listing and a sidebar (Create, Recents). Every folder can be entered,
+  projects sort first, and a filter narrows the listing by name.
+  Tests: `test/picker.test.js` (A-T1–A-T3).
+
 ## [0.5.0] — 2026-12-20
 
 ### Security
