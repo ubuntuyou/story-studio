@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-20
+
 ### Security
 - **Local-only requests** — the server refuses a foreign `Host` (403), a
   foreign `Origin` (403), and a write body that is not JSON (415). A web page
