@@ -5,6 +5,11 @@ review. Two steps run in order. The agent verifies with `npm run check` and a
 browser pass on a QA fixture (never the real vault). The owner signs off the
 boxes marked **Owner**.
 
+Correction (2026-12-20, during S1): the review overstated F1. `saveNote`
+(`web/api.js:81–85`) throws on every non-409 failure, and that `catch` already
+kept dirty. Only a non-stale 409 reached "Saved". S1 closes that path; it is a
+defensive fix, not a live data-loss fix.
+
 ## Owner approval (before build)
 
 - [x] **Owner** approves `SPEC_review-2-fixes.md` (2026-12-20).
@@ -32,7 +37,7 @@ boxes marked **Owner**.
 - [x] API: `text/plain` `POST /api/projects` → 415; no folder created.
 - [x] API: all existing api tests pass.
 - [x] Browser (QA server): UI loads, saves a scene, creates a project.
-- [ ] Electron on a QA fixture: the app opens and saves. (Pending: covered by the S6 run on 4600, which carries step 1.)
+- [ ] Electron on a QA fixture: the app opens and saves. (Partial: the S6 harness ran the step 1 server on 4600 and a page fetch got 200; no scene save was driven. Owner checks with the S6 click-through.)
 - [x] Fail proof `R-S4`: removing the `checkRequest` call fails `npm test` with `R-S4` in the title; reverted.
 
 ### S5 — no temp litter (F21, F10)
@@ -50,26 +55,27 @@ boxes marked **Owner**.
 ## Step 2 — client and shell (S1, S6, S7)
 
 ### S1 — honest save failure (F1)
-- [ ] Browser: a save after an outside rename shows the error notice and "Save failed".
-- [ ] Browser: after that failure, leaving the note still asks.
-- [ ] Browser: a normal save still says "Saved — N words" and clears dirty.
-- [ ] Browser: the `stale-mtime` path keeps its notice and Reload button.
+- [x] Browser: a save after an outside rename shows the error notice and "Save failed".
+- [x] Browser: after that failure, leaving the note still asks.
+- [x] Browser: a normal save still says "Saved — N words" and clears dirty.
+- [x] Browser: the `stale-mtime` path keeps its notice and Reload button.
 
 ### S6 — quit order (F7)
-- [ ] Repro recorded (reproduced, or not reproduced and left unpatched).
-- [ ] If fixed: Cmd+Q, Stay, Save succeeds.
-- [ ] If fixed: Cmd+Q, Leave quits cleanly.
+- [x] Repro recorded: reproduced in an Electron harness (stubbed dialog returns Stay; server refused after Stay).
+- [x] If fixed: Cmd+Q, Stay, Save succeeds.
+- [x] If fixed: Cmd+Q, Leave quits cleanly.
+- [ ] **Owner** clicks through the real dialog once: dirty editor, Cmd+Q, Stay, Save works. (The agent could not drive the native dialog.)
 
 ### S7 — serialized dictionary saves (F8)
-- [ ] Repro recorded (reproduced, or not reproduced and left unpatched).
-- [ ] If fixed: two overlapping adds both land in `Studio/dictionary.json` and the rail.
-- [ ] If fixed: a project switch during a queued save writes nothing to the new project.
+- [x] Repro recorded: reproduced (double rail add lost the second entry).
+- [x] If fixed: two overlapping adds both land in `Studio/dictionary.json` and the rail.
+- [ ] If fixed: a project switch during a queued save writes nothing to the new project. (Only a close-project stand-in was run: nothing written. A real two-project switch is not yet checked.)
 
 ### Step 2 close-out
-- [ ] `npm run check` passes with 0 failures.
-- [ ] Browser snapshots and screenshots from QA are deleted.
-- [ ] `ARCHITECTURE.md` notes the save-failure rule and the dictionary save chain.
-- [ ] `CHANGELOG.md` `[Unreleased]` has Fixed entries for S1, S6, S7.
+- [x] `npm run check` passes with 0 failures.
+- [x] Browser snapshots and screenshots from QA are deleted.
+- [x] `ARCHITECTURE.md` notes the save-failure rule and the dictionary save chain.
+- [x] `CHANGELOG.md` `[Unreleased]` has Fixed entries for S1, S6, S7.
 - [ ] `:4599` restarted with `node scripts/restart-server.js`.
 - [ ] **Owner** approves the step 2 merge.
 

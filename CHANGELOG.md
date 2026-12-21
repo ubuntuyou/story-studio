@@ -82,6 +82,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - Per-scene snapshot restore works when another scene in the snapshot has
   left the manifest (S3).
 - A failed atomic write no longer leaves a `.tmp-` file in the vault (S5).
+- A note save that the server refuses with a non-stale 409 no longer shows
+  "Saved" or clears the dirty flag (S1).
+- The Electron app keeps its server when the owner picks Stay at the
+  unsaved-changes prompt on quit (S6).
+- Two quick dictionary edits no longer lose the second entry (S7).
 - **Selected-item and button text on accent fills** — binder `.is-active`
   items (scenes, characters, plot) set the accent background but no `color`,
   so text inherited `--text` (dark on light themes, light on dark themes).
