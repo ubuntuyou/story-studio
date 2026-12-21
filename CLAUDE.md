@@ -28,10 +28,9 @@ carrier (Remotely Save).
   check those boxes, and do not declare the studio done without them.
 - **Only rebuild `web/bundle.js` when `web/editor.js` changes** — it is
   gitignored and buildable with `npm run build`.
-- **The default server is restartable — never hand-managed.** After finishing
-  changes in a session (and when it is owner-gate time), restart the default
-  :4599 server with `node scripts/restart-server.js`, never by hand. Never
-  kill/start it manually, never leave a stale server running for the owner.
+- **The default :4599 server is retired (owner, 2026-12-21).** The owner uses
+  the Electron app (port 4600). Do not start or restart :4599 at session end.
+  If the owner asks for it, start it only with `node scripts/restart-server.js`.
 
 ## Commands
 
@@ -39,7 +38,7 @@ carrier (Remotely Save).
 npm install
 npm run build   # esbuild bundle of web/editor.js → web/bundle.js
 npm start       # node server/index.js — manual start; restart via the script below
-node scripts/restart-server.js   # restart the default :4599 server (auto-run at session end / owner-gate time)
+node scripts/restart-server.js   # start/restart the :4599 browser server (retired; only on request)
 npm test        # node --test "test/*.test.js"
 npm run check   # npm test + node --check web/markdown.js
 npm run app       # build bundle, then run the Electron app (port 4600)
