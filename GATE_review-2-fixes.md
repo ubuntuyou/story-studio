@@ -69,7 +69,7 @@ defensive fix, not a live data-loss fix.
 ### S7 — serialized dictionary saves (F8)
 - [x] Repro recorded: reproduced (double rail add lost the second entry).
 - [x] If fixed: two overlapping adds both land in `Studio/dictionary.json` and the rail.
-- [ ] If fixed: a project switch during a queued save writes nothing to the new project. (Only a close-project stand-in was run: nothing written. A real two-project switch is not yet checked.)
+- [x] If fixed: a project switch during a queued save writes nothing to the new project. (Two-project QA: switch with no await and switch ~3 ms later; B gained no `dictionary.json` both times.)
 
 ### Step 2 close-out
 - [x] `npm run check` passes with 0 failures.
