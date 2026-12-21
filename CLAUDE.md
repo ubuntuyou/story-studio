@@ -80,7 +80,9 @@ and opens one window on it. Navigation rules live in the pure
   recorded there; the fixture is kept unless `--rm` was passed to `start`.
   Never a broad `pkill`; never hand-manage the default `:4599` server —
   restart it via `scripts/restart-server.js`. Never QA against the real
-  vault.
+  vault. The QA server sets `PROJECT_ROOT` to the fixture, so the server
+  refuses any project outside it (a remembered real-vault path falls back to
+  the picker).
 - Verifying everything: `npm run check` (unit tests + `web/markdown.js`
   syntax check).
 - Verify the app actually works (real state reads), not just pixels.

@@ -195,7 +195,7 @@ async function cmdStart(opts) {
 
   const logFd = fs.openSync(LOG_FILE, 'w');
   const child = spawn(process.execPath, [path.join(REPO, 'server', 'index.js')], {
-    env: { ...process.env, VAULT: fixture, PORT: String(port) },
+    env: { ...process.env, VAULT: fixture, PROJECT_ROOT: fixture, PORT: String(port) },
     stdio: ['ignore', logFd, logFd],
     detached: true,
   });

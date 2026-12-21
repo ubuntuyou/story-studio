@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Security
+- **QA server confined to its fixture** — `scripts/qa-server.js` starts the
+  server with `PROJECT_ROOT` set to the fixture. The server refuses to open,
+  read, or create a project outside that root, so a real-vault path that the
+  browser remembers can no longer load in a QA session. Normal use is
+  unchanged. Tests: `test/projects.test.js` (root confinement, 3 tests).
+
 ## [0.6.0] — 2026-12-21
 
 ### Performance
