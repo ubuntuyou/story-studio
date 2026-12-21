@@ -44,4 +44,4 @@ Builder verifies with `npm run check` and browser QA on a QA fixture
 
 ## Owner
 
-- [ ] **Owner** confirms the open/create screen reads as a file browser.
+- [x] **Owner** confirms the open/create screen reads as a file browser (2026-12-20).
