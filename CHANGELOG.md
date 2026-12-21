@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.6.2] — 2026-12-21
+
+### Fixed
+- **Project picker alignment** — the name, path, and badge of each browser card
+  now line up across rows. `.project-row-meta` takes the free space in the row.
+
 ## [0.6.1] — 2026-12-21
 
 ### Added
