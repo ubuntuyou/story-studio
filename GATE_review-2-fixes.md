@@ -49,8 +49,8 @@ defensive fix, not a live data-loss fix.
 - [x] `ARCHITECTURE.md` notes the request guard, the line-ending rule, and the restore scope.
 - [x] `DISCOVERY_vault.md` notes the CRLF and temp-file gotchas.
 - [x] `CHANGELOG.md` `[Unreleased]` has Fixed and Security entries for S2–S5.
-- [ ] `specialist-rag` domain re-indexed after the merge to `main` (if the domain exists).
-- [ ] **Owner** approves the step 1 merge.
+- [x] `specialist-rag` re-index: not applicable (no story-studio domain exists).
+- [x] **Owner** approves the step 1 merge (2026-12-20).
 
 ## Step 2 — client and shell (S1, S6, S7)
 
@@ -76,8 +76,8 @@ defensive fix, not a live data-loss fix.
 - [x] Browser snapshots and screenshots from QA are deleted.
 - [x] `ARCHITECTURE.md` notes the save-failure rule and the dictionary save chain.
 - [x] `CHANGELOG.md` `[Unreleased]` has Fixed entries for S1, S6, S7.
-- [ ] `:4599` restarted with `node scripts/restart-server.js`.
-- [ ] **Owner** approves the step 2 merge.
+- [x] `:4599` restarted with `node scripts/restart-server.js` (2026-12-20, /api/config 200).
+- [x] **Owner** approves the step 2 merge (2026-12-20).
 
 ## Release
 
