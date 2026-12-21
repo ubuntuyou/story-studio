@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-21
+
 ### Performance
 - **Faster loads** — static assets are gzip-compressed and carry a weak
   `ETag` (size + mtime), so reloads revalidate cheaply and unchanged assets
