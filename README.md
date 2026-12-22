@@ -71,12 +71,14 @@ My Novel/
 
 ## Build from source
 
-You need Node.js 20 or later.
+You need Node.js 20 or later and the Rust toolchain (Cargo) for the
+Tauri desktop shell. The build scripts fetch a pinned Node binary for
+the sidecar automatically.
 
 ```sh
 npm install
-npm run app               # build the editor bundle and run the app
-npm run app:build         # macOS: dist/mac-arm64/Story Studio.app
+npm run app               # build the editor bundle and run the app (tauri dev)
+npm run app:build         # macOS: src-tauri/target/release/bundle/macos/Story Studio.app
 npm run app:build:win     # Windows installer (build on Windows)
 npm run app:build:linux   # Linux AppImage and deb (build on Linux)
 ```
