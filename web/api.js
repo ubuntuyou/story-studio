@@ -10,7 +10,7 @@
  * one envelope — WriteResult = { ok, status, reason, message, data } — with
  * the response body under `data`. Exported function names and argument
  * lists are unchanged; only write-wrapper return shapes moved to the
- * envelope (see SPEC_result-and-session.md, D2).
+ * envelope (see archive/specs/SPEC_result-and-session.md, D2).
  */
 
 let projectPath = null;
