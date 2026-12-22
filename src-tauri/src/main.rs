@@ -11,7 +11,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -46,6 +46,28 @@ fn find_sidecar_binary(resource_dir: &Path) -> Option<PathBuf> {
 /// ourselves is not intercepted again.
 static CLOSE_CONFIRMED: AtomicBool = AtomicBool::new(false);
 
+/// The sidecar's PID, for the Unix signal handler below.
+#[cfg(unix)]
+static SIDECAR_PID: AtomicU32 = AtomicU32::new(0);
+
+/// SIGTERM/SIGINT bypass Tauri's `RunEvent::ExitRequested`, so install a
+/// handler that stops the sidecar before exiting. Unix only; a Windows
+/// graceful quit still goes through `RunEvent`.
+#[cfg(unix)]
+fn install_signal_handlers() {
+    unsafe extern "C" fn on_signal(_signal: libc::c_int) {
+        let pid = SIDECAR_PID.load(Ordering::SeqCst);
+        if pid != 0 {
+            libc::kill(pid as libc::pid_t, libc::SIGTERM);
+        }
+        libc::_exit(0);
+    }
+    unsafe {
+        libc::signal(libc::SIGTERM, on_signal as libc::sighandler_t);
+        libc::signal(libc::SIGINT, on_signal as libc::sighandler_t);
+    }
+}
+
 /// Poll `GET /api/version` until it answers 200, up to 10 seconds.
 fn server_ready() -> bool {
     for _ in 0..100 {
@@ -59,7 +81,11 @@ fn server_ready() -> bool {
             {
                 let mut buf = [0u8; 256];
                 if let Ok(n) = stream.read(&mut buf) {
-                    if n > 0 && buf[..n].starts_with(b"HTTP/1.0 200") {
+                    // Node answers HTTP/1.1 even to an HTTP/1.0 request.
+                    if n > 0
+                        && buf[..n].starts_with(b"HTTP/")
+                        && buf[..n].windows(4).any(|w| w == b" 200")
+                    {
                         return true;
                     }
                 }
@@ -95,11 +121,6 @@ fn spawn_sidecar(app: &AppHandle) -> Result<Child, String> {
         .env("PORT", APP_PORT.to_string())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
     for key in ["VAULT", "PROJECT_ROOT"] {
         if let Ok(value) = std::env::var(key) {
             command.env(key, value);
@@ -217,6 +238,11 @@ fn main() {
         .setup(|app| {
             match spawn_sidecar(app.handle()) {
                 Ok(child) => {
+                    #[cfg(unix)]
+                    {
+                        SIDECAR_PID.store(child.id(), Ordering::SeqCst);
+                        install_signal_handlers();
+                    }
                     *app.state::<Sidecar>().0.lock().unwrap() = Some(child);
                 }
                 Err(detail) => {
