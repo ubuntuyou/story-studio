@@ -1,6 +1,6 @@
 # TICKET: Picker as a proper file browser
 
-Status: **approved by owner 2026-12-20** (owner request: the open/create
+Status: **done** — built and owner-signed off (`GATE_picker-browser.md` all boxes checked). **Approved by owner 2026-12-20** (owner request: the open/create
 project screen looks like a thin strip on the left of a blank page; make it
 look like a proper file browser). Companion gate: `GATE_picker-browser.md`.
 

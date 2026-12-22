@@ -62,7 +62,7 @@ Agent-verified 2026-12-13 (tests + browser pass on a temp fixture); owner review
       (including a missing row), absent-block insert, failure handling —
       against a temp fixture. **Owner sign-off required before the feature
       is declared done.** This feature is a new write path (same guarantee
-      class as the A5–A7 write-proof items in `GATE.md` — signed off the same
+      class as the A5–A7 write-proof items in `GATE_story-studio.md` — signed off the same
       day); the owner's v0.6 panel approval covered only the read-only build.
       *Owner sign-off received 2026-12-13 — owner reviewed the add/remove flow
       and was satisfied (owner's message of 2026-12-13). Checked as the

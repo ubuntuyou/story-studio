@@ -9,7 +9,7 @@ Companion gate: `GATE_windows-linux.md`. Builder: Muse (pi). Branch: `ticket/win
 
 ### Scope
 
-The Electron shell built in `TICKET-electron-wrapper.md` ships today only as a
+The Electron shell built in `archive/tickets/TICKET-electron-wrapper.md` ships today only as a
 macOS `.app`. This ticket packages the same shell as native Windows and Linux
 apps with electron-builder. The server code, the frontend code, and the
 Electron shell keep their behavior. The browser workflow (`npm start`,

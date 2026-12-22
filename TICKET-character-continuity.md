@@ -1,6 +1,6 @@
 # TICKET: Character continuity index — global "where does this character appear"
 
-Status: **done** — built, verified, and owner-signed off 2026-12-18 (`GATE_continuity-index.md` all boxes checked). Continuity index renders in its own **right-panel tab** (Q1 record). No vault writes.
+Status: **done** — built, verified, and owner-signed off 2026-12-18 (`archive/gates/GATE_continuity-index.md` all boxes checked). Continuity index renders in its own **right-panel tab** (Q1 record). No vault writes.
 
 Scope: server (project model or new module) and frontend (characters section, right panel
 or left/binder — location TBD). No new dependency.

@@ -79,7 +79,7 @@ vault) — tests + two browser passes (light + dark) — plus unit/API suites.
       and the stale-mtime failure path — against a temp fixture. **Owner
       sign-off required before the feature is declared done.** This feature
       adds a new manifest write path (same guarantee class as the open A5–A7
-      write-proof items in `GATE.md` and the scene create/delete paths); the
+      write-proof items in `GATE_story-studio.md` and the scene create/delete paths); the
       owner's sign-off is required for that reason, not just the UX.
       **Owner sign-off received 2026-12-13** — owner (live session): "Reorder
       works as I would expect, survives a reload, and syncs properly with the

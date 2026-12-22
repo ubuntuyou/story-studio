@@ -19,7 +19,7 @@ check the Review or Owner boxes.
 
 - [x] A-DP.9 No `localStorage.setItem(DICT_STORAGE_KEY, ...)` remains; `node:fs` imports stay in `vault.js` and `projects.js` only.
 - [x] A-DP.10 `npm run check` is green with no other expectation changed.
-- [x] Docs updated: `ARCHITECTURE.md`, `DISCOVERY_dictionary.md`, `CLAUDE.md`, `CHANGELOG.md`.
+- [x] Docs updated: `ARCHITECTURE.md`, `docs/discovery/DISCOVERY_dictionary.md`, `CLAUDE.md`, `CHANGELOG.md`.
 - [x] `web/editor.js`, `web/index.html`, `web/style.css` untouched; `web/bundle.js` not rebuilt. (`web/dictionary.js` gained a header-comment-only persistence note.)
 
 ## Review (rsh, before merge)

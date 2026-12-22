@@ -1,6 +1,6 @@
 # TICKET: Picker memory — remember the last browsed directory
 
-Status: **approved by owner 2026-12-20 ("go")**.
+Status: **done** — built and owner-signed off (`GATE_picker-memory.md` all boxes checked). **Approved by owner 2026-12-20 ("go")**.
 Companion gate: `GATE_picker-memory.md`. Builder: Muse (pi). Branch: `ticket/picker-memory`.
 
 ## Part 1 — General

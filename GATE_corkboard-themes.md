@@ -43,7 +43,7 @@ manifest, dependency, `editor.js`, or `bundle.js` change.
       on the project-picker view (no project open).
 - [x] Corkboard behaviour unchanged except the owner-requested
       two-column grid (2026-12-20; supersedes the single-column
-      decision in `GATE_corkboard-reorder.md`, single column below
+      decision in `archive/gates/GATE_corkboard-reorder.md`, single column below
       1100px viewport): 190px cards, drag-to-reorder in both
       pointer halves, stale-mtime notice, missing-scene
       draggability — verified in Corkboard (tilted) and Editorial

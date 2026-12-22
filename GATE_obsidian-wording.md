@@ -1,7 +1,7 @@
 # Gate: Obsidian wording — the studio is the only editor
 
 Companion to `TICKET-obsidian-wording.md`. Branch: `ticket/obsidian-wording`.
-Build after `TICKET-studio-folder.md` is merged. The builder does not check the Review or
+Build after `archive/tickets/TICKET-studio-folder.md` is merged. The builder does not check the Review or
 Owner boxes.
 
 ## Behavior acceptance tests

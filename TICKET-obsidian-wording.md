@@ -2,7 +2,7 @@
 
 Status: **ready to build** (owner decision 2026-12-20: "studio will be the only editor from now on").
 Companion gate: `GATE_obsidian-wording.md`. Builder: Muse (pi). Branch: `ticket/obsidian-wording`.
-Build this ticket after `TICKET-studio-folder.md` is merged. Both tickets touch `server/vault.js`
+Build this ticket after `archive/tickets/TICKET-studio-folder.md` is merged. Both tickets touch `server/vault.js`
 and `CHANGELOG.md`.
 
 ## Part 1 — General

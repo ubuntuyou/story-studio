@@ -4,7 +4,7 @@
  * Pure functions over prose text: no fs, no imports from project.js. Bodies
  * arrive already de-frontmattered (readNote). The numbers are honest counts,
  * not a verdict — nothing here reads as proofreading or a “score”.
- * See DISCOVERY_lint.md for the heuristics, the stopword list and the
+ * See docs/discovery/DISCOVERY_lint.md for the heuristics, the stopword list and the
  * known failure modes of each pattern.
  */
 
