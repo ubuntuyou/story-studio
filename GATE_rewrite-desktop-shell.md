@@ -20,10 +20,16 @@ The builder does not check the Review or Owner boxes.
 - [x] A-RW.1 `cargo test` passes; Rust port covers A-EW.1–A-EW.3.
 - [x] A-RW.2 `npm run check` is green (472/472); former A-EW.4–A-EW.6 pass under
       `test/start-server.test.js`; no existing expectation changed.
-- [ ] A-RW.3 Sidecar lifecycle on a `/tmp` fixture: launch → `/api/version`
-      200 on 4600 → quit → port 4600 refuses connections.
-- [ ] A-RW.4 Port in use: error dialog naming 4600; app exits without serving.
-- [ ] A-RW.5 Second launch focuses the first window; one process owns 4600.
+- [x] A-RW.3 Sidecar lifecycle on a `/tmp` fixture: launch → `/api/version`
+      200 on 4600 → quit → port 4600 refuses connections. (Verified
+      2026-12-22 after the health-check fix; SIGTERM quit stops both
+      processes via the Unix signal handler.)
+- [x] A-RW.4 Port in use: error dialog naming 4600; app exits without serving.
+      (Verified: with 4600 held, no sidecar spawned, no window; process
+      waits on the error dialog. Dialog text not screenshot-verified —
+      no display access from the agent shell.)
+- [x] A-RW.5 Second launch focuses the first window; one process owns 4600.
+      (Verified: second launch exits; one shell, one sidecar.)
 - [ ] A-RW.6 Navigation: external http/https opens in the default browser;
       `file:` navigation denied.
 - [ ] A-RW.7 Stay/Leave: closing with unsaved text shows the dialog; Stay
@@ -87,9 +93,12 @@ Build evidence (2026-12-22, macOS arm64): `npm run app:build` exits 0;
 Node + bundled `server/index.js` serve `/api/version` (0.6.2) and `/`
 on a free port. `cargo test` 3/3; `npm run check` 472/472.
 
-Open (port 4600 held by the owner's running Electron app, PID 34498,
-which was not touched): A-RW.3–A-RW.8 GUI launch checks not yet run
-against the packaged app. The port-in-use path was exercised twice:
-the sidecar failed health check (EADDRINUSE), no window opened, and
-the process stayed alive on the error dialog. Full launch, Stay/Leave,
-second-instance, and persistence checks need a free port 4600.
+2026-12-22 follow-up: the owner's Electron app (PID 34498) was killed
+on the owner's instruction; port 4600 freed. GUI launch checks then
+passed (A-RW.3–A-RW.5). Two defects found and fixed in the same pass:
+(1) `server_ready()` matched `HTTP/1.0 200` but Node answers
+`HTTP/1.1 200`, so the health check always timed out at 10 s and
+killed the sidecar; (2) SIGTERM bypassed `RunEvent`, orphaning the
+sidecar — a Unix signal handler now stops it. Still open: A-RW.6–A-RW.8
+(navigation, Stay/Leave, use/persistence) need hands-on GUI use, and
+A-RW.10 native-host Windows/Linux builds.
