@@ -6,6 +6,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Changed
+- **Desktop shell: Electron → Tauri** — the app now runs the existing
+  Node server as a pinned, checksum-verified Node sidecar (v22.24.0)
+  inside a Tauri shell on the system webview. `server/` and `web/`
+  behavior is unchanged; the macOS build drops from 263 MB to 115.6 MB
+  and `codesign --verify --deep` passes. Navigation rules moved to
+  `src-tauri/src/shell_rules.rs` (`cargo test`, A-RW.1); the
+  `startServer` tests moved to `test/start-server.test.js`. `electron/`
+  and the `electron`/`electron-builder` dependencies are removed.
+  First launch after the rewrite starts with a fresh webview profile;
+  the dictionary still loads from the project's `Studio/dictionary.json`.
+
+### Changed
 - **Root folder cleanup** — finished gates, tickets, and specs moved to
   `archive/`; `DISCOVERY_*.md` moved to `docs/discovery/`; `GATE.md` renamed to
   `archive/gates/GATE_story-studio.md`. The root holds active work only. Older

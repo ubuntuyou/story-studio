@@ -3,39 +3,15 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { APP_PORT, appUrl, isAppUrl, navigationAction } from '../electron/shell-rules.js';
 import { startServer } from '../server/index.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-test('A-EW.1 isAppUrl accepts the app origin', () => {
-  assert.equal(APP_PORT, 4600);
-  assert.equal(appUrl(), 'http://127.0.0.1:4600/');
-  assert.equal(isAppUrl('http://127.0.0.1:4600/'), true);
-  assert.equal(isAppUrl('http://127.0.0.1:4600/api/version'), true);
-});
+// startServer seam tests, moved from the retired Electron shell tests
+// (A-EW.4–A-EW.6). The navigation rules now live in Rust
+// (src-tauri/src/shell_rules.rs, A-RW.1).
 
-test('A-EW.2 isAppUrl rejects look-alikes and non-app URLs', () => {
-  assert.equal(isAppUrl('http://localhost:4600/'), false);
-  assert.equal(isAppUrl('http://127.0.0.1:4599/'), false);
-  assert.equal(isAppUrl('https://127.0.0.1:4600/'), false);
-  assert.equal(isAppUrl('http://127.0.0.1:4600.evil.test/'), false);
-  assert.equal(isAppUrl('file:///etc/passwd'), false);
-  assert.equal(isAppUrl(''), false);
-  assert.equal(isAppUrl(null), false);
-});
-
-test('A-EW.3 navigationAction allows, externalizes, and denies', () => {
-  assert.equal(navigationAction('http://127.0.0.1:4600/'), 'allow');
-  assert.equal(navigationAction('https://example.com/'), 'external');
-  assert.equal(navigationAction('http://example.com/'), 'external');
-  assert.equal(navigationAction('file:///etc/passwd'), 'deny');
-  assert.equal(navigationAction('javascript:alert(1)'), 'deny');
-  assert.equal(navigationAction(''), 'deny');
-  assert.equal(navigationAction(null), 'deny');
-});
-
-test('A-EW.4 startServer({ port: 0 }) serves /api/version', async (t) => {
+test('A-RW.2 startServer({ port: 0 }) serves /api/version', async (t) => {
   const { server, port } = await startServer({ port: 0 });
   t.after(() => new Promise((resolve) => server.close(resolve)));
   assert.ok(port > 0, 'setup: server should report a real port');
@@ -46,7 +22,7 @@ test('A-EW.4 startServer({ port: 0 }) serves /api/version', async (t) => {
   assert.equal(typeof body.version, 'string');
 });
 
-test('A-EW.5 a second startServer on the same port rejects with EADDRINUSE', async (t) => {
+test('A-RW.2 a second startServer on the same port rejects with EADDRINUSE', async (t) => {
   const first = await startServer({ port: 0 });
   t.after(() => new Promise((resolve) => first.server.close(resolve)));
   assert.ok(first.port > 0, 'setup: first server should report a real port');
@@ -57,7 +33,7 @@ test('A-EW.5 a second startServer on the same port rejects with EADDRINUSE', asy
   );
 });
 
-test('A-EW.6 importing server/index.js starts no server', async () => {
+test('A-RW.2 importing server/index.js starts no server', async () => {
   const result = await new Promise((resolve, reject) => {
     const child = spawn(
       process.execPath,

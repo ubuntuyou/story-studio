@@ -5,16 +5,21 @@ The builder does not check the Review or Owner boxes.
 
 ## Prerequisite
 
-- [ ] Owner chooses O1 (Tauri + bundled Node sidecar), O2 (Tauri + system
-      Node), or O3 (port the server to Rust). O1 is the recommendation.
-- [ ] Step 1 spike: measured hand-assembled bundle size recorded below
+- [x] Owner chooses O1 (Tauri + bundled Node sidecar), O2 (Tauri + system
+      Node), or O3 (port the server to Rust). O1 chosen 2026-12-22.
+- [x] Step 1 spike: measured hand-assembled bundle size recorded below
       (O1 only; abort if uncompressed size exceeds 120 MB).
+      Spike 2026-12-22: Node v26.15.1 binary 141 MB — rejected (over
+      threshold). Node v22.24.0 binary 108 MB, checksum verified against
+      SHASUMS256.txt; `server/` + `web/` 1.0 MB. Pre-shell total 109 MB;
+      Tauri shell measured at packaging (A-RW.9). `strip` rejected: two
+      stripped copies were SIGKILLed on `--version`.
 
 ## Behavior acceptance tests
 
-- [ ] A-RW.1 `cargo test` passes; Rust port covers A-EW.1–A-EW.3.
-- [ ] A-RW.2 `npm run check` is green; former A-EW.4–A-EW.6 pass under
-      the new test file; no existing expectation changed.
+- [x] A-RW.1 `cargo test` passes; Rust port covers A-EW.1–A-EW.3.
+- [x] A-RW.2 `npm run check` is green (472/472); former A-EW.4–A-EW.6 pass under
+      `test/start-server.test.js`; no existing expectation changed.
 - [ ] A-RW.3 Sidecar lifecycle on a `/tmp` fixture: launch → `/api/version`
       200 on 4600 → quit → port 4600 refuses connections.
 - [ ] A-RW.4 Port in use: error dialog naming 4600; app exits without serving.
@@ -25,13 +30,14 @@ The builder does not check the Review or Owner boxes.
       keeps window and text; Leave closes.
 - [ ] A-RW.8 Use: fixture project opens, scene edit saves to disk, theme
       and dictionary entry survive a relaunch.
-- [ ] A-RW.9 Size: macOS uncompressed `.app` is at least 50% smaller than
-      the 263 MB Electron baseline. Measured: ____ MB (O2 target: ≤ 25 MB).
-- [ ] A-RW.10 Packaging: macOS `dir` exits 0; native-host Windows NSIS
+- [x] A-RW.9 Size: macOS uncompressed `.app` is at least 50% smaller than
+      the 263 MB Electron baseline. Measured: 115.56 MiB (56% smaller).
+- [ ] A-RW.10 Packaging: macOS `dir` exits 0 (verified, incl.
+      `codesign --verify --deep`); native-host Windows NSIS
       installer and Linux AppImage + deb build and launch.
-- [ ] A-RW.11 No Electron remains: no `electron`/`electron-builder` in
+- [x] A-RW.11 No Electron remains: no `electron`/`electron-builder` in
       `package.json`, no `electron/` directory.
-- [ ] A-RW.12 Docs updated: `ARCHITECTURE.md`, `CLAUDE.md`, `README.md`,
+- [x] A-RW.12 Docs updated: `ARCHITECTURE.md`, `CLAUDE.md`, `README.md`,
       `CHANGELOG.md`.
 
 ## Review (rsh, before merge)
@@ -75,3 +81,15 @@ copy), never the real vault.
 Baseline (2026-12-22, `main` at `14c955d`, v0.6.2): `dist/mac-arm64/Story
 Studio.app` 263 MB; Electron Framework 250 MB; `Resources/app` 5.0 MB.
 `npm run check` 475/475 on `rewrite/desktop-shell` before any change.
+
+Build evidence (2026-12-22, macOS arm64): `npm run app:build` exits 0;
+`codesign --verify --deep` passes; bundle 115.56 MiB. Bundled resource
+Node + bundled `server/index.js` serve `/api/version` (0.6.2) and `/`
+on a free port. `cargo test` 3/3; `npm run check` 472/472.
+
+Open (port 4600 held by the owner's running Electron app, PID 34498,
+which was not touched): A-RW.3–A-RW.8 GUI launch checks not yet run
+against the packaged app. The port-in-use path was exercised twice:
+the sidecar failed health check (EADDRINUSE), no window opened, and
+the process stayed alive on the error dialog. Full launch, Stay/Leave,
+second-instance, and persistence checks need a free port 4600.

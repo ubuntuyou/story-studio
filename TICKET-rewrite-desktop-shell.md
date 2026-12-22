@@ -122,7 +122,11 @@ server stopped on quit.
   live in `src-tauri/src/shell_rules.rs` (pure, no Tauri import in the
   decision functions).
 - `src-tauri/binaries/` — the fetched Node sidecar, gitignored, named
-  `<name>-<target-triple>` per Tauri's `externalBin` convention.
+  `story-studio-node-<target-triple>`. It ships as a bundle resource
+  (glob `binaries/story-studio-node-*`), not an `externalBin`: Tauri
+  re-signs `externalBin` with the Hardened Runtime flag, which breaks
+  Node's JIT (SIGTRAP, found in step 4). The shell finds it by prefix
+  under `Resources/binaries/` or `Resources/_up_/binaries/`.
 - `scripts/fetch-node-sidecar.sh` — pinned download + checksum verify.
 - `package.json` — `app` runs the Tauri dev shell; `app:build`,
   `app:build:win`, `app:build:linux` run `tauri build` with the platform
@@ -146,10 +150,13 @@ pub fn navigation_action(url: &str, port: u16) -> NavigationAction;
 
 ```sh
 # scripts/fetch-node-sidecar.sh — one host target per run
-NODE_VERSION=v20.19.0   # pinned; bump deliberately, with the checksum
+NODE_VERSION=v22.24.0   # pinned LTS; bump deliberately, with the checksum.
+# v26.15.1 was measured first: its binary is 141 MB, over the 120 MB spike
+# limit. v22.24.0 is 108 MB. Do not strip the binary: stripped copies were
+# SIGKILLed on startup in the spike.
 # downloads node-<version>-<platform>-<arch>.tar.xz from nodejs.org,
 # verifies SHASUMS256.txt, extracts the node binary, installs it as
-# src-tauri/binaries/story-studio-node-<target-triple>
+# src-tauri/binaries/story-studio-node-<target-triple> (bundle resource)
 ```
 
 The sidecar is spawned as `node <resource-dir>/server/index.js` with
@@ -193,7 +200,9 @@ gate; do not start a step whose prerequisite is unchecked.
    hand-assembled bundle (Tauri shell + sidecar + `server/` + `web/`)
    before writing the shell. If the measured uncompressed size exceeds
    120 MB, stop and return to the owner with the number — do not proceed
-   on hope.
+   on hope. Done 2026-12-22: O1 chosen; v22.24.0 binary 108 MB +
+   `server/` + `web/` 1.0 MB = 109 MB pre-shell; shell size measured
+   at packaging (A-RW.9).
 2. **Rust shell + sidecar lifecycle.** `shell_rules.rs` with tests,
    sidecar spawn/health-check/kill, single instance, port-in-use error.
    `cargo test` green; a scripted launch against a `/tmp` fixture shows
