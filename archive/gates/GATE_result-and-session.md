@@ -30,17 +30,18 @@ real vault). The owner signs off the boxes marked **Owner**.
 - [x] A-B6: EACCES answers 500 `unreadable` with no absolute path; garbled answers 500 `unreadable`; `../` answers 400 `bad-path`.
 - [x] B7: `ARCHITECTURE.md` § Known boundaries no longer says "No undo/snapshots".
 - [x] `CHANGELOG.md` `[Unreleased]` lists B1–B4, B6, B7 under Fixed.
-- [ ] **Owner** reviews the step diff. Merged to `main`.
+- [x] **Owner** reviews the step diff. Merged to `main`. (Signed off by the owner 2026-12-21.)
 
 ## Step 2 — M1 `server/reasons.js` (`step/2-reason-table`)
 
 Orchestration
 > **Not verifiable (2026-12-21).** Git holds one finished commit for this step (`089eb61`): no stub commit, no
-> task branches, and no record of the models. The open boxes in this block need an owner waiver.
+> task branches, and no record of the models. **Owner waived the open boxes in this block 2026-12-21.**
+> `[~]` marks a waived box: not verified, not met by evidence.
 
-- [ ] Step commit holds `server/reasons.js` with signatures and `TODO` bodies; `npm run check` green.
-- [ ] Wave dispatched with models: T2.1 sonnet, T2.2 haiku, T2.3 sonnet.
-- [ ] "Owns" check: `git diff --stat` per task branch touches only its Owns list.
+- [~] Step commit holds `server/reasons.js` with signatures and `TODO` bodies; `npm run check` green.
+- [~] Wave dispatched with models: T2.1 sonnet, T2.2 haiku, T2.3 sonnet.
+- [~] "Owns" check: `git diff --stat` per task branch touches only its Owns list.
 - [x] Gate re-run after merge, no expectation edited. Task worktrees and branches removed. (Checked 2026-12-21:
       475/475 on `main`; the listed tests have an empty diff from `3ef5264` to `db347a3`; no task branch or worktree exists.)
 
@@ -67,17 +68,18 @@ Structure
 Docs and close
 - [x] `ARCHITECTURE.md` § Server: `index.js` names M1. Living header on `server/reasons.js`.
 - [x] `CHANGELOG.md` `[Unreleased]` Changed entry. Reindex if a domain exists.
-- [ ] **Owner** reviews the step diff. Merged to `main`.
+- [x] **Owner** reviews the step diff. Merged to `main`. (Signed off by the owner 2026-12-21.)
 
 ## Step 3 — M2 `web/api.js` core (`step/3-api-core`)
 
 Orchestration
 > **Not verifiable (2026-12-21).** Git holds one finished commit for this step (`5ecee56`): no stub commit, no
-> task branches, and no record of the models. The open boxes in this block need an owner waiver.
+> task branches, and no record of the models. **Owner waived the open boxes in this block 2026-12-21.**
+> `[~]` marks a waived box: not verified, not met by evidence.
 
-- [ ] Step commit holds the private core signatures and the `WriteResult` shape; `npm run check` green.
-- [ ] Wave dispatched with models: T3.1 sonnet, T3.2 sonnet, T3.3 sonnet.
-- [ ] "Owns" check by `git diff --stat`. Gate re-run. Cleanup.
+- [~] Step commit holds the private core signatures and the `WriteResult` shape; `npm run check` green.
+- [~] Wave dispatched with models: T3.1 sonnet, T3.2 sonnet, T3.3 sonnet.
+- [~] "Owns" check by `git diff --stat`. Gate re-run. Cleanup.
 
 Unit
 - [x] A-M2.1 header. - [x] A-M2.2 message precedence. - [x] A-M2.3 non-JSON body.
@@ -113,11 +115,12 @@ Docs and close
 
 Orchestration
 > **Not verifiable (2026-12-21).** Git holds one finished commit for this step (`db347a3`): no stub commit, no
-> task branches, and no record of the models. The open boxes in this block need an owner waiver.
+> task branches, and no record of the models. **Owner waived the open boxes in this block 2026-12-21.**
+> `[~]` marks a waived box: not verified, not met by evidence.
 
-- [ ] Step commit holds `web/session.js` with signatures and `TODO` bodies; `npm run check` green.
-- [ ] Wave dispatched with models: T4.1 sonnet, T4.2 haiku, T4.3 opus.
-- [ ] "Owns" check by `git diff --stat`. Gate re-run. Cleanup.
+- [~] Step commit holds `web/session.js` with signatures and `TODO` bodies; `npm run check` green.
+- [~] Wave dispatched with models: T4.1 sonnet, T4.2 haiku, T4.3 opus.
+- [~] "Owns" check by `git diff --stat`. Gate re-run. Cleanup.
 
 Unit
 - [x] A-M3.1 clean then dirty. - [x] A-M3.2 `open` supersedes. - [x] A-M3.3 clean leave no confirm.
@@ -159,8 +162,8 @@ Docs and close
 - [x] `ARCHITECTURE.md` § Frontend names M3; `CLAUDE.md` notes the session seam. Living header on `web/session.js`.
 - [x] `CHANGELOG.md`, reindex, `node scripts/restart-server.js`. (Reindex: not applicable, no `story-studio` domain. Restart:
       done 2026-12-20 after this merge, see `archive/gates/GATE_review-2-fixes.md`. `:4599` is retired since 2026-12-21.)
-- [ ] **Owner** reviews the step diff. Merged to `main`.
+- [x] **Owner** reviews the step diff. Merged to `main`. (Signed off by the owner 2026-12-21.)
 
 ## Close
 
-- [ ] **Owner** final UX pass on the editor and remove flows.
+- [x] **Owner** final UX pass on the editor and remove flows. (Signed off by the owner 2026-12-21.)
