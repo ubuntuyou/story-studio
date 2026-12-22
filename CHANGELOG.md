@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- **Root folder cleanup** — finished gates, tickets, and specs moved to
+  `archive/`; `DISCOVERY_*.md` moved to `docs/discovery/`; `GATE.md` renamed to
+  `archive/gates/GATE_story-studio.md`. The root holds active work only. Older
+  entries below cite these files by bare name.
+
 ## [0.6.2] — 2026-12-21
 
 ### Fixed

@@ -1,6 +1,6 @@
 # TICKET: Studio folder — move studio data to a visible `Studio/` folder
 
-Status: **ready to build** (owner direction 2026-12-20: "move it to a visible folder").
+Status: **done** — built and owner-signed off 2026-12-20 (`GATE_studio-folder.md` all boxes checked). Originally ready to build (owner direction 2026-12-20: "move it to a visible folder").
 Companion gate: `GATE_studio-folder.md`. Builder: Muse (pi). Branch: `ticket/studio-folder`.
 Build this ticket before `TICKET-obsidian-wording.md`.
 

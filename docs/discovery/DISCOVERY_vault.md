@@ -7,7 +7,7 @@ filesystem. Update when a gotcha appears.
 
 - **Never re-serialize frontmatter.** Parse and join bytes, edit lines in
   place. A round-trip must be byte-identical outside the edited region
-  (GATE.md A5–A7).
+  (archive/gates/GATE_story-studio.md A5–A7).
 - **Never touch the file on a no-op save.** Identical content returns
   `{ ok: true, changed: false }` and the file is not written.
 - **Atomic writes.** Temp file in the same directory, fsync, rename, original

@@ -249,7 +249,7 @@ Legacy migration (D2), inside `loadDictionary()` after a successful GET:
 4. Rework `web/app.js`: state moves, async load/save, the two open paths,
    the five mutation sites. Run `npm run check`.
 5. Update the docs: `ARCHITECTURE.md` (dictionary section: sidecar storage,
-   mtime guard, migration), `DISCOVERY_dictionary.md` (replace the
+   mtime guard, migration), `docs/discovery/DISCOVERY_dictionary.md` (replace the
    localStorage persistence invariant), `CLAUDE.md` (dictionary persistence
    bullet), `CHANGELOG.md` under `[Unreleased]`.
 6. Browser QA on a `/tmp` copy via `node scripts/qa-server.js` (two

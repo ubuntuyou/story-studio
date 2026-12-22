@@ -98,9 +98,10 @@ The tests use temporary folders only. They never read or write a real project.
 
 - `ARCHITECTURE.md`: module seams, data flow, and design decisions.
 - `CHANGELOG.md`: changes per release.
-- `DISCOVERY_*.md`: gotchas found per module.
-- `GATE_*.md`, `TICKET-*.md`, `SPEC_*.md`: specs and acceptance checklists for
-  each feature.
+- `docs/discovery/`: gotchas found per module.
+- `GATE_*.md`, `TICKET-*.md`, `SPEC_*.md` in the root: specs and acceptance
+  checklists for active work.
+- `archive/`: the same files for finished work.
 
 ## License
 

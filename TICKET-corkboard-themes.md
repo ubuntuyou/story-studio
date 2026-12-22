@@ -31,7 +31,7 @@ Three mock-ups were built and approved (owner, 2026-12-19):
 
 The mock-ups used a two-column gallery grid. The owner liked it and
 asked for two columns in the real app (2026-12-20), superseding the
-single-column decision in `GATE_corkboard-reorder.md`. The real app
+single-column decision in `archive/gates/GATE_corkboard-reorder.md`. The real app
 therefore uses `repeat(2, minmax(0, 1fr))` with 24px stage padding,
 `min-height: 190px`, and 62px card left padding for the grip, falling
 back to one column below a 1100px viewport.
@@ -124,7 +124,7 @@ mock-up values for styles 1–3 and the current `:root` values for Classic. Toke
 ### 3. The three styles (corkboard)
 
 All styles keep: two-column grid (owner decision, 2026-12-20 —
-supersedes the single-column decision in `GATE_corkboard-reorder.md`;
+supersedes the single-column decision in `archive/gates/GATE_corkboard-reorder.md`;
 single column only below a 1100px viewport), 190px min-height, grip on the
 leading edge (34×44, `draggable` only on the grip), drop indicator,
 `--shadow`/hover ring, title, status pill, clamped body, meta, and

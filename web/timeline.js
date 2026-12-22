@@ -866,7 +866,7 @@ export function mountTimeline(container, ctx) {
   function onHandlePointerDown(e, index) {
     if (e.button !== 0) return;
     // No preventDefault and no pointer capture here — both kill the
-    // follow-up pointer events (see DISCOVERY_timeline.md).
+    // follow-up pointer events (see docs/discovery/DISCOVERY_timeline.md).
     const handleEl = e.currentTarget;
     handleDrag = { index, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, startValue: acts[index], moved: false, captured: false };
     const onMove = (ev) => {

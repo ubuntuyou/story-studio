@@ -1,6 +1,6 @@
 # TICKET: Timeline v2 — C5 combined layout, draggable act delimiters, four theme styles
 
-Status: **APPROVED 2026-12-20** (owner ruled on all open decisions O1–O5:
+Status: **done** — built and owner-signed off 2026-12-20 (`GATE_timeline-v2.md` all boxes checked). **Approved 2026-12-20** (owner ruled on all open decisions O1–O5:
 all go with the recommended options; see "Decisions" below).
 `GATE_timeline-v2.md` created with the approval. Build in a fresh session.
 Owner approved the C5 mockup look on 2026-12-20 (draggable act

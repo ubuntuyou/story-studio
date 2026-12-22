@@ -29,7 +29,7 @@ follow-word) and really/very/just/even hits — pure text heuristics with no fs,
 `timeline.js`'s logic-only discipline. Book-level figures are sums plus weighted `words/sentences`.
 Missing scenes contribute zeros and are marked, never invented. One contract caller: the route,
 `GET /api/report` — bodies are read fresh per request (`buildProjectWithBodies`), no cache.
-Heuristics, stopword list and failure modes: `DISCOVERY_lint.md`.
+Heuristics, stopword list and failure modes: `docs/discovery/DISCOVERY_lint.md`.
 
 `server/vault.js` keeps the file-op rules:
 
@@ -382,7 +382,7 @@ state (`Studio/dictionary.json`, see below). It is deliberately narrow:
   (longest folded-suffix match anchored at the caret, raw boundary rule,
   D8 canonical no-op), `seedEntries` (title → part entries: persons split at
   ` mac ` / ` Ó ` / single space keeping the diacritic; places full-title).
-  See `DISCOVERY_dictionary.md` for the invariants.
+  See `docs/discovery/DISCOVERY_dictionary.md` for the invariants.
 - `web/editor.js` — thin shell over CodeMirror. A `Prec.highest` keydown
   handler fires on any non-letter/number boundary character plus Enter (and
   only while the session-scoped toggle is on), reads the dictionary via an
@@ -406,8 +406,8 @@ state (`Studio/dictionary.json`, see below). It is deliberately narrow:
 - Session-scoped toggle: `state.autocorrectEnabled` (default true, never
   persisted). The editor is never re-inited on toggle.
 
-Known boundary: paste never triggers the autocorrect (no keydown on insert).
-Tracked as the future ticket `TICKET-dictionary-paste.md`.
+Paste also triggers the autocorrect: the editor evaluates the pasted fragment
+on its own. See `archive/tickets/TICKET-dictionary-paste.md`.
 
 ## Right-click text menu (v0.4)
 
@@ -420,7 +420,7 @@ are all untouched.
   marker pair; returns the new text plus inner start/end offsets for the
   editor to re-select), `isWrapped` (the raw-edge unwrap rule, shared with
   the menu's ✓ marker), `tokenAt` (the token used for the dictionary target
-  word — boundary caret → token to the left). See `DISCOVERY_format.md`.
+  word — boundary caret → token to the left). See `docs/discovery/DISCOVERY_format.md`.
 - `web/editor.js` — thin shell. `getSelectionInfo()` returns the selection
   state plus the target word (selected text trimmed/whitespace-collapsed,
   else `tokenAt` on the caret's line). `wrapSelection(open, close)` wraps
@@ -450,8 +450,8 @@ are all untouched.
   One transaction per toggle; no key event, so the autocorrect handler is
   never tripped by the menu.
 
-Known boundary: paste never triggers autocorrect (no keydown on insert).
-Tracked as the future ticket `TICKET-dictionary-paste.md`. The left-rail
+Paste autocorrect is a separate path (see `archive/tickets/TICKET-dictionary-paste.md`).
+The left-rail
 Dictionary section is intentionally unchanged — the rail re-home (menu +
 right-hand rail) is a separate later ticket.
 
@@ -498,7 +498,7 @@ scene** — and for later sections (the deferred tag index/collection).
 
 Sections stack top to bottom: **Total Words** (book total; same shared `renderGoalSection()` as the daily goal), **Scene**
 (read-only statistic — the open item's word count, live while typing with an "— unsaved" marker, else the active scene's
-persisted count; no goal, no bar), **Daily Goal** (`TICKET-daily-goal.md`), then **Characters in scene**. The scene-count
+persisted count; no goal, no bar), **Daily Goal** (`archive/tickets/TICKET-daily-goal.md`), then **Characters in scene**. The scene-count
 section has no interactive affordance and never claims a goal.
 Design decisions (owner-approved 2026-12-13):
 
@@ -530,7 +530,7 @@ Design decisions (owner-approved 2026-12-13):
   `characters: []` with the raw content untouched. `buildProject` resolves
   the list before scenes; a scene with a missing file gets `characters: []`.
 - **No editing affordance in v1** — the owner maintains the list in a text
-  editor; inline add/remove is a later, spec'd ticket (`TICKET-panel-characters.md`). No name-scan heuristic (a future
+  editor; inline add/remove is a later, spec'd ticket (`archive/tickets/TICKET-panel-characters.md`). No name-scan heuristic (a future
   "hint" affordance at most, never the list's content).
 - **Frontend**: `renderPanel()` renders the shell + per-section content,
   called from the same places `renderCorkboard()` is called (refreshProject,
@@ -762,7 +762,7 @@ the shape.
   canonical spelling; matches equal to the spelling are a no-op.
 - **Firing on any boundary character + Enter** in the editor body only
   (never synopsis/status/note/compile). Possessives and emphasis are
-  automatic (no special rules). Paste never triggers (future ticket).
+  automatic (no special rules). Paste did not trigger it in v0.3; a later ticket added that.
 - **Entry removal confirms the exact consequence**; the toggle is
   session-scoped (default on, never persisted).
 
@@ -816,7 +816,7 @@ the shape.
   The parked tag-interaction/index ticket (`TICKET-tag-interaction.md`)
   inherits this panel as its home.
 
-### v0.7 — Left-panel delete menu (`TICKET-left-panel-delete-menu.md`)
+### v0.7 — Left-panel delete menu (`archive/tickets/TICKET-left-panel-delete-menu.md`)
 
 - The × affordance is gone; delete is a right-click menu on the row, running
   the byte-identical confirm + delete flow. Pointer-only (no keyboard path);

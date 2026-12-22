@@ -147,7 +147,7 @@ UI —
   non-destructive guarantees as the existing write path (atomic, mtime-
   guarded, surgical) and its own owner-review gate at build time
   (`GATE_panel-characters.md` from this spec) — the open A5–A7 write-proof
-  items in `GATE.md` are the precedent for that guarantee class.
+  items in `GATE_story-studio.md` are the precedent for that guarantee class.
 - The v0.6 panel owner review (2026-12-13) covered the **read-only** build
   only; this feature needs a fresh owner review.
 - QA fixtures are declaration-driven (`scripts/fixtures/*.json`); the

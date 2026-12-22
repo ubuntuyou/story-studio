@@ -1,7 +1,7 @@
 /**
  * vault.js — the only server module that touches the filesystem for notes,
  * manifests, snapshots, and static assets (with projects.js for project
- * lifecycle). Everything else calls this module. See DISCOVERY_vault.md.
+ * lifecycle). Everything else calls this module. See docs/discovery/DISCOVERY_vault.md.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';

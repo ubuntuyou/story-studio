@@ -1,6 +1,6 @@
 # TICKET: Electron wrapper — Story Studio as a macOS app
 
-Status: **ready to build** (owner request 2026-12-20: "spec a ticket for the Electron wrapper").
+Status: **done** — built and owner-signed off (`GATE_electron-wrapper.md` all boxes checked). Originally ready to build (owner request 2026-12-20: "spec a ticket for the Electron wrapper").
 Companion gate: `GATE_electron-wrapper.md`. Builder: Muse (pi). Branch: `ticket/electron-wrapper`.
 
 ## Part 1 — General

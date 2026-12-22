@@ -119,7 +119,7 @@ match is a valid answer (`|| true`), not a failure.
 - Engine is pure (`web/dictionary.js`): `fold`, `normalizeEntry`,
   `createDictionary`, `matchAt` (longest folded-suffix match at the caret,
   D8 canonical no-op), `seedEntries` (persons per-part, places full-title).
-  See `DISCOVERY_dictionary.md` for the invariants and gotchas.
+  See `docs/discovery/DISCOVERY_dictionary.md` for the invariants and gotchas.
 - Editor firing lives in `web/editor.js` (thin shell over CodeMirror):
   `Prec.highest` keydown on any boundary character (non-letter/number) plus
   Enter; reads the dictionary via an injected getter; one transaction.
@@ -131,8 +131,8 @@ match is a valid answer (`|| true`), not a failure.
   migrates once into the first project opened with no sidecar file. Rail UI
   lives in `web/app.js` + `web/index.html` (`#binder-dictionary`, inline add
   prompt, remove × with exact-consequence confirm, vault-scan import).
-- Paste never triggers autocorrect (v0.3 boundary, not a bug). Tracked as
-  `TICKET-dictionary-paste.md` — do not "fix" it outside that ticket.
+- Paste also triggers autocorrect: the editor evaluates the pasted fragment on
+  its own. See `archive/tickets/TICKET-dictionary-paste.md`.
 
 ## v0.4 right-click text menu
 
@@ -143,7 +143,7 @@ match is a valid answer (`|| true`), not a failure.
 - `web/format.js` is the pure logic for the menu (`toggleWrap`, `isWrapped`,
   `tokenAt`) — no DOM. Raw-edge semantics: a selection wrapped in a *different*
   marker is not parsed; toggling another marker removes the outer pair as
-  it appears and inserts the new one. See `DISCOVERY_format.md`.
+  it appears and inserts the new one. See `docs/discovery/DISCOVERY_format.md`.
 - `web/editor.js` adds `getSelectionInfo()` (selection state + target word)
   and `wrapSelection(open, close)` (one dispatch, one undo step, no key
   event — the autocorrect handler never fires).
@@ -158,7 +158,7 @@ match is a valid answer (`|| true`), not a failure.
   placeholder protection.
 - `<u>` is the sanctioned underline spelling (no `++`). Strikethrough is
   `~~`.
-- Owner-review boxes in GATE_right-click-menu.md stay unchecked.
+- Owner-review boxes in archive/gates/GATE_right-click-menu.md stay unchecked.
 
 ## v0.5 tags (render-only)
 
@@ -235,18 +235,28 @@ match is a valid answer (`|| true`), not a failure.
   behind the single `window.confirm` adapter; `state.dirty` and
   `editorRenderToken` no longer exist.
 
+## Doc layout
+
+- The root holds active work only: `SPEC_*.md`, `TICKET-*.md`, `GATE_*.md`.
+- When every box in a gate is checked, move the gate, its spec, and its ticket
+  to `archive/gates/`, `archive/specs/`, and `archive/tickets/` with `git mv`.
+  Do it in the same change. Correct the `Status:` line and the path references
+  in living docs and code comments.
+- Keep a ticket in the root while any part of it is not built.
+- `DISCOVERY_<module>.md` files are living docs. Keep them in `docs/discovery/`.
+
 ## Keeping docs alive
 
 Update `ARCHITECTURE.md` when a seam or decision changes. Update `HANDOFF.md`
 after every change. Update `CHANGELOG.md` per the Keep a Changelog convention.
-Update `DISCOVERY_vault.md` when a gotcha appears.
+Update `docs/discovery/DISCOVERY_vault.md` when a gotcha appears.
 
 HANDOFF.md stays lean (~60 lines): current state only. Session history,
 QA evidence, and acceptance boxes live in `CHANGELOG.md`, `GATE_*.md`, and
-`archive/specs/SPEC_*.md` (archived history) — update those instead of
+`archive/` (archived history) — update those instead of
 restating them in HANDOFF.md. The rule is also in the file's header; follow it.
 
-The archived specs are frozen history. Durable decisions live in
+The files in `archive/` are frozen history. Durable decisions live in
 `ARCHITECTURE.md` (product decisions + per-version sections) — update that
 instead of an archived spec, and never edit the archived files except to
 fix a reference.
