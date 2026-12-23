@@ -14,9 +14,9 @@
     "test": "node --test \"test/*.test.js\"",
     "check": "npm test && node --check web/markdown.js",
     "app": "npm run build && PATH=\"$HOME/.cargo/bin:$PATH\" npx tauri dev",
-    "app:build": "npm run build && ./scripts/fetch-node-sidecar.sh && PATH=\"$HOME/.cargo/bin:$PATH\" npx tauri build --bundles app",
-    "app:build:win": "npm run build && ./scripts/fetch-node-sidecar.sh && PATH=\"$HOME/.cargo/bin:$PATH\" npx tauri build --bundles nsis",
-    "app:build:linux": "npm run build && ./scripts/fetch-node-sidecar.sh && PATH=\"$HOME/.cargo/bin:$PATH\" npx tauri build --bundles appimage,deb"
+    "app:build": "./scripts/tauri-build.sh app",
+    "app:build:win": "./scripts/tauri-build.sh nsis",
+    "app:build:linux": "./scripts/tauri-build.sh appimage,deb"
   },
   "homepage": "https://story-studio.invalid",
   "dependencies": {
