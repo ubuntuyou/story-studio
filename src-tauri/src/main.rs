@@ -5,13 +5,18 @@
 //! this file only supplies the Tauri calls. The shell reads no vault or
 //! project files: it only locates the bundled `server/` resource.
 
+// A release build on Windows must not open a console window.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod shell_rules;
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+#[cfg(unix)]
+use std::sync::atomic::AtomicU32;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -115,9 +120,11 @@ fn spawn_sidecar(app: &AppHandle) -> Result<Child, String> {
     // re-signs externalBin with the Hardened Runtime flag, which breaks
     // Node's JIT (SIGTRAP). A resource is sealed, not signed.
     let node_path = find_sidecar_binary(&resource_dir).ok_or("bundled Node binary not found")?;
-    let mut command = Command::new(&node_path);
+    // On Windows, `canonicalize` returns a `\\?\C:\...` path. Node cannot
+    // load a script from that form (EISDIR on `C:`), so remove the prefix.
+    let mut command = Command::new(dunce::simplified(&node_path));
     command
-        .arg(&server_path)
+        .arg(dunce::simplified(&server_path))
         .env("PORT", APP_PORT.to_string())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -125,6 +132,13 @@ fn spawn_sidecar(app: &AppHandle) -> Result<Child, String> {
         if let Ok(value) = std::env::var(key) {
             command.env(key, value);
         }
+    }
+    #[cfg(windows)]
+    {
+        // Node is a console program; without this flag it opens a console.
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
     }
     let mut child = command.spawn().map_err(|e| format!("spawn sidecar: {e}"))?;
     // Drain the sidecar's output so its pipes never fill.
