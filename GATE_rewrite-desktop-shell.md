@@ -38,9 +38,10 @@ The builder does not check the Review or Owner boxes.
       and dictionary entry survive a relaunch. (Owner-reviewed 2026-12-22.)
 - [x] A-RW.9 Size: macOS uncompressed `.app` is at least 50% smaller than
       the 263 MB Electron baseline. Measured: 115.56 MiB (56% smaller).
-- [ ] A-RW.10 Packaging: macOS `dir` exits 0 (verified, incl.
+- [x] A-RW.10 Packaging: macOS `dir` exits 0 (verified, incl.
       `codesign --verify --deep`); native-host Windows NSIS
       installer and Linux AppImage + deb build and launch.
+      (Verified 2026-12-22; see Evidence.)
 - [x] A-RW.11 No Electron remains: no `electron`/`electron-builder` in
       `package.json`, no `electron/` directory.
 - [x] A-RW.12 Docs updated: `ARCHITECTURE.md`, `CLAUDE.md`, `README.md`,
@@ -113,3 +114,17 @@ pass. Tests re-run: `npm run check` 472/472, `cargo test` 3/3. Still
 open: A-RW.10 (native-host Windows NSIS + Linux AppImage/deb) and two
 Review boxes — manuscript export via browser download, and `:4599` /
 QA server serving while the app runs.
+
+2026-12-22 native-host packaging (A-RW.10): each package was installed or
+run with a throwaway project folder. For all three: the window shows the
+picker, `/api/version` answers, a project create writes files, a second
+launch keeps one sidecar, and closing the window frees port 4600.
+- Windows 11, NSIS, 23.3 MiB. Tests 471 pass, 0 fail. The first build did
+  not start: Node rejects a `\\?\` path. Fixed in `2d51d3a`.
+- Linux deb 46.5 MiB and AppImage 116.5 MiB, built on Ubuntu 22.04, tests
+  472/472. Launched on Ubuntu 24.04 in a container with a virtual display,
+  not on a physical desktop. The AppImage needs `libGLESv2.so.2` from the host.
+- macOS rebuilt with the icon list: 113.86 MiB, `codesign` passes. The
+  earlier `.app` had no icon.
+Not tested on Windows or Linux: scene editing in the window, Stay/Leave.
+Still open: the two Review boxes (export; `:4599`/QA server while the app runs).
