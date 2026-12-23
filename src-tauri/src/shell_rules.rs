@@ -30,10 +30,12 @@ pub enum NavigationAction {
     Deny,
 }
 
-/// 'allow' for the app origin, 'external' for other http/https URLs,
+/// 'allow' for the app origin and its blob: URLs, 'external' for other http/https URLs,
 /// 'deny' for everything else.
 pub fn navigation_action(url: &str, port: u16) -> NavigationAction {
-    if is_app_url(url, port) {
+    // Manuscript export downloads a blob: URL that the app page made. WebKitGTK
+    // and WebView2 ask this rule before they start the download.
+    if is_app_url(url.strip_prefix("blob:").unwrap_or(url), port) {
         return NavigationAction::Allow;
     }
     if url.is_empty() {
@@ -92,5 +94,21 @@ mod tests {
             NavigationAction::Deny
         );
         assert_eq!(navigation_action("", APP_PORT), NavigationAction::Deny);
+    }
+
+    #[test]
+    fn a_rw_1_navigation_action_allows_only_the_app_origin_blobs() {
+        assert_eq!(
+            navigation_action("blob:http://127.0.0.1:4600/3f2a", APP_PORT),
+            NavigationAction::Allow
+        );
+        for url in [
+            "blob:https://example.com/3f2a",
+            "blob:http://127.0.0.1:4599/3f2a",
+            "blob:null/3f2a",
+            "blob:file:///etc/passwd",
+        ] {
+            assert_eq!(navigation_action(url, APP_PORT), NavigationAction::Deny);
+        }
     }
 }
