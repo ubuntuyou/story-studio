@@ -16,7 +16,8 @@ Get the latest build from the
   right-click the app and choose **Open**.
 - **Windows:** run `Story-Studio-Setup-<version>.exe`. The installer is not signed.
   If SmartScreen warns you, choose **More info**, then **Run anyway**.
-- **Linux:** build from source (see below). The build makes an `AppImage` and a `deb`.
+- **Linux (x86-64):** install `Story-Studio-<version>-amd64.deb`, or run
+  `Story-Studio-<version>-amd64.AppImage`.
 
 The app runs a small server on `127.0.0.1:4600`. It makes no network calls.
 
