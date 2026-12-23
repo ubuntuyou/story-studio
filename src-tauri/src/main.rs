@@ -21,7 +21,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use shell_rules::{app_url, navigation_action, NavigationAction, APP_PORT};
-use tauri::webview::NewWindowResponse;
+use tauri::webview::{DownloadEvent, NewWindowResponse};
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogResult};
 use tauri_plugin_dialog::DialogExt;
@@ -271,6 +271,7 @@ fn main() {
             }
             let handle = app.handle().clone();
             let handle_new_window = app.handle().clone();
+            let last_download: Mutex<Option<PathBuf>> = Mutex::new(None);
             let window = WebviewWindowBuilder::new(
                 app,
                 "main",
@@ -292,6 +293,25 @@ fn main() {
                     let _ = handle_new_window.opener().open_url(url.as_str(), None::<&str>);
                 }
                 NewWindowResponse::Deny
+            })
+            // macOS cancels every download when no handler is set. The webview
+            // supplies the Downloads folder and a file name that is not in use.
+            .on_download(move |webview, event| {
+                match event {
+                    DownloadEvent::Requested { destination, .. } => {
+                        *last_download.lock().unwrap() = Some(destination.clone());
+                    }
+                    DownloadEvent::Finished { success, .. } => {
+                        let path = last_download.lock().unwrap().take();
+                        // WebView2 shows its own download panel. The other
+                        // webviews show nothing, so show the file instead.
+                        if let (true, false, Some(path)) = (success, cfg!(windows), path) {
+                            let _ = webview.opener().reveal_item_in_dir(path);
+                        }
+                    }
+                    _ => {}
+                }
+                true
             })
             .build()?;
             let _ = window;

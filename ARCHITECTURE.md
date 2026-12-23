@@ -207,6 +207,9 @@ server does not answer, and kills the sidecar on `ExitRequested` / `Exit`.
 A crash skips those events, so the shell also holds the write end of the
 sidecar's stdin and sets `EXIT_WITH_PARENT=1`: the OS closes the pipe when
 the shell ends for any reason, and `server/index.js` then exits.
+The shell accepts webview downloads (manuscript export) and
+`capabilities/print.json` lets the app page call only the print command;
+macOS blocks both by default.
 The app uses the fixed port 4600, so `localStorage` keeps the theme and
 recent projects across launches. `src-tauri/src/shell_rules.rs` holds
 the pure navigation rules (`is_app_url`, `navigation_action`);
