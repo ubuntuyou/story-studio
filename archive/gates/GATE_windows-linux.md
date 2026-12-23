@@ -1,6 +1,10 @@
 # Gate: Windows and Linux native apps (Electron, no Proton)
 
-Companion to `TICKET-windows-linux.md`. Branch: `ticket/windows-linux`.
+Status: **superseded by the Tauri shell in v0.7.0; archived on the owner's
+instruction, 2026-12-22.** The three Owner boxes were never signed off. They stay
+unchecked because they describe the Electron builds.
+
+Companion to `archive/tickets/TICKET-windows-linux.md`. Branch: `ticket/windows-linux`.
 The build is done when every Behavior and Tests box is verified. The builder does not
 check the Review or Owner boxes.
 

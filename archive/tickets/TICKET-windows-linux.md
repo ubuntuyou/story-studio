@@ -1,9 +1,8 @@
 # TICKET: Windows and Linux native apps (Electron, no Proton)
 
-Status: **in progress — owner chose O2 (native Windows and Linux hosts)
-2026-12-20. Steps 1–2 and docs are done on the Mac; A-WL.5–A-WL.8 await
-native-host builds.**
-Companion gate: `GATE_windows-linux.md`. Builder: Muse (pi). Branch: `ticket/windows-linux`.
+Status: **superseded by the Tauri shell in v0.7.0; archived on the owner's
+instruction, 2026-12-22.** See `archive/tickets/TICKET-rewrite-desktop-shell.md`.
+Companion gate: `archive/gates/GATE_windows-linux.md`. Builder: Muse (pi). Branch: `ticket/windows-linux`.
 
 ## Part 1 — General
 
@@ -178,7 +177,7 @@ Rules for the tests:
 
 ### Gates
 
-See `GATE_windows-linux.md`. The builder does not check the Review or Owner
+See `archive/gates/GATE_windows-linux.md`. The builder does not check the Review or Owner
 boxes.
 
 ### Consistency
