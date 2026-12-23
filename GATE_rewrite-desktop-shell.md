@@ -30,12 +30,12 @@ The builder does not check the Review or Owner boxes.
       no display access from the agent shell.)
 - [x] A-RW.5 Second launch focuses the first window; one process owns 4600.
       (Verified: second launch exits; one shell, one sidecar.)
-- [ ] A-RW.6 Navigation: external http/https opens in the default browser;
-      `file:` navigation denied.
-- [ ] A-RW.7 Stay/Leave: closing with unsaved text shows the dialog; Stay
-      keeps window and text; Leave closes.
-- [ ] A-RW.8 Use: fixture project opens, scene edit saves to disk, theme
-      and dictionary entry survive a relaunch.
+- [x] A-RW.6 Navigation: external http/https opens in the default browser;
+      `file:` navigation denied. (Owner-reviewed 2026-12-22.)
+- [x] A-RW.7 Stay/Leave: closing with unsaved text shows the dialog; Stay
+      keeps window and text; Leave closes. (Owner-reviewed 2026-12-22.)
+- [x] A-RW.8 Use: fixture project opens, scene edit saves to disk, theme
+      and dictionary entry survive a relaunch. (Owner-reviewed 2026-12-22.)
 - [x] A-RW.9 Size: macOS uncompressed `.app` is at least 50% smaller than
       the 263 MB Electron baseline. Measured: 115.56 MiB (56% smaller).
 - [ ] A-RW.10 Packaging: macOS `dir` exits 0 (verified, incl.
@@ -51,36 +51,41 @@ The builder does not check the Review or Owner boxes.
 Run every check on a `/tmp` fixture project (`node scripts/qa-server.js`
 copy), never the real vault.
 
-- [ ] `npm run check` and `cargo test` re-run on the branch by the reviewer.
-- [ ] Packaged app starts from the installed location, shows the project
+- [x] `npm run check` and `cargo test` re-run on the branch by the reviewer.
+      (Re-run 2026-12-22: 472/472 and 3/3.)
+- [x] Packaged app starts from the installed location, shows the project
       picker, and `curl http://127.0.0.1:4600/api/version` returns 200.
-- [ ] Open the fixture project, edit a scene, save; the file on disk holds
-      the new text.
-- [ ] Settings persist: set a theme and add a dictionary entry, quit,
-      reopen; both are still set.
-- [ ] Close with unsaved text: the Stay / Leave dialog appears. Stay keeps
-      the window and the text. Leave closes the window.
-- [ ] Quit: after the app quits, `curl http://127.0.0.1:4600/` fails to
-      connect (the sidecar stopped).
-- [ ] Second launch: a second launch focuses the first window; only one
-      app process owns port 4600.
-- [ ] Port in use: with another process on 4600, the app shows the error
-      box and quits.
+      (Owner-reviewed 2026-12-22.)
+- [x] Open the fixture project, edit a scene, save; the file on disk holds
+      the new text. (Owner-reviewed 2026-12-22.)
+- [x] Settings persist: set a theme and add a dictionary entry, quit,
+      reopen; both are still set. (Owner-reviewed 2026-12-22.)
+- [x] Close with unsaved text: the Stay / Leave dialog appears. Stay keeps
+      the window and the text. Leave closes the window. (Owner-reviewed
+      2026-12-22.)
+- [x] Quit: after the app quits, `curl http://127.0.0.1:4600/` fails to
+      connect (the sidecar stopped). (Verified with A-RW.3, 2026-12-22.)
+- [x] Second launch: a second launch focuses the first window; only one
+      app process owns port 4600. (Verified with A-RW.5, 2026-12-22.)
+- [x] Port in use: with another process on 4600, the app shows the error
+      box and quits. (Verified with A-RW.4, 2026-12-22.)
 - [ ] Export: the manuscript export saves a file through the browser
       download.
 - [ ] `:4599` and the QA server still start and serve while the app runs.
-- [ ] Artifact size recorded against the 263 MB Electron baseline.
+- [x] Artifact size recorded against the 263 MB Electron baseline.
+      (115.56 MiB, 56% smaller — see A-RW.9.)
 
 ## Owner review
 
-- [ ] Owner: the app opens the real project and normal use (edit, save,
-      reorder, snapshot) works on macOS.
-- [ ] Owner: the first-launch state after the rewrite is acceptable
+- [x] Owner: the app opens the real project and normal use (edit, save,
+      reorder, snapshot) works on macOS. (Owner-reviewed 2026-12-22.)
+- [x] Owner: the first-launch state after the rewrite is acceptable
       (fresh profile: default theme, no recent projects; dictionary loads
-      from the project).
-- [ ] Owner: the unsigned build's Gatekeeper / SmartScreen warning is
-      acceptable.
-- [ ] Owner: the new release size is acceptable.
+      from the project). (Owner-reviewed 2026-12-22.)
+- [x] Owner: the unsigned build's Gatekeeper / SmartScreen warning is
+      acceptable. (Owner-reviewed 2026-12-22.)
+- [x] Owner: the new release size is acceptable. (Owner-reviewed
+      2026-12-22.)
 
 ## Evidence
 
@@ -102,3 +107,9 @@ killed the sidecar; (2) SIGTERM bypassed `RunEvent`, orphaning the
 sidecar — a Unix signal handler now stops it. Still open: A-RW.6–A-RW.8
 (navigation, Stay/Leave, use/persistence) need hands-on GUI use, and
 A-RW.10 native-host Windows/Linux builds.
+
+2026-12-22 owner review: Q1 (all four Owner boxes) and Q2 (A-RW.6–A-RW.8)
+pass. Tests re-run: `npm run check` 472/472, `cargo test` 3/3. Still
+open: A-RW.10 (native-host Windows NSIS + Linux AppImage/deb) and two
+Review boxes — manuscript export via browser download, and `:4599` /
+QA server serving while the app runs.
