@@ -204,6 +204,9 @@ Tauri re-signs externalBin with the Hardened Runtime flag, which breaks
 Node's JIT. The shell polls `GET /api/version` for up to 10 seconds
 before showing the window, shows an error dialog and exits when the
 server does not answer, and kills the sidecar on `ExitRequested` / `Exit`.
+A crash skips those events, so the shell also holds the write end of the
+sidecar's stdin and sets `EXIT_WITH_PARENT=1`: the OS closes the pipe when
+the shell ends for any reason, and `server/index.js` then exits.
 The app uses the fixed port 4600, so `localStorage` keeps the theme and
 recent projects across launches. `src-tauri/src/shell_rules.rs` holds
 the pure navigation rules (`is_app_url`, `navigation_action`);

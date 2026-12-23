@@ -126,6 +126,10 @@ fn spawn_sidecar(app: &AppHandle) -> Result<Child, String> {
     command
         .arg(dunce::simplified(&server_path))
         .env("PORT", APP_PORT.to_string())
+        // The sidecar exits when this pipe closes. `Child` keeps our end open,
+        // so the OS closes it when the shell ends, also after a crash.
+        .env("EXIT_WITH_PARENT", "1")
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     for key in ["VAULT", "PROJECT_ROOT"] {

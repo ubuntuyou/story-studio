@@ -594,5 +594,11 @@ export function startServer({ port, host = '127.0.0.1' } = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // The desktop shell holds the write end of our stdin. The OS closes it when
+  // the shell dies for any reason, a crash included, so the port is freed.
+  if (process.env.EXIT_WITH_PARENT === '1') {
+    const exit = () => process.exit(0);
+    process.stdin.on('end', exit).on('error', exit).resume();
+  }
   startServer({ port: PORT });
 }

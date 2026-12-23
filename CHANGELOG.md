@@ -27,6 +27,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - **Windows desktop launch** — the Tauri shell removes the `\\?\` prefix from
   the paths it gives Node; Node exits with `EISDIR` on that form. The app and
   its sidecar no longer open a console window.
+- **Shell crash left the server running** — the Node sidecar now exits when the
+  shell ends for any reason, a crash or a force-kill included. Before, it kept
+  port 4600 and blocked the next launch.
 - **App icon** — `tauri.conf.json` lists the bundle icons. The macOS app had no
   icon, and the Linux AppImage build failed without the list.
 - **A-PERF.5 test** — builds its own folder listing and no longer depends on
