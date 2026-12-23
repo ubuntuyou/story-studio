@@ -53,3 +53,33 @@ test('A-RW.2 importing server/index.js starts no server', async () => {
   assert.equal(result.code, 0, `setup: child should exit 0, output: ${result.output}`);
   assert.equal(result.output.includes('listening on'), false, 'importing must not start the server');
 });
+
+/** Start server/index.js as a child with a stdin pipe; resolve once it listens. */
+async function spawnServer(t, env) {
+  const child = spawn(process.execPath, ['server/index.js'], {
+    cwd: ROOT, env: { ...process.env, PORT: '0', ...env }, stdio: ['pipe', 'pipe', 'inherit'],
+  });
+  const exited = new Promise((resolve) => child.once('exit', (code) => resolve({ code })));
+  t.after(async () => { child.kill('SIGKILL'); await exited; });
+  await new Promise((resolve, reject) => {
+    child.stdout.on('data', (chunk) => { if (String(chunk).includes('listening')) resolve(); });
+    child.once('exit', () => reject(new Error('setup: server exited before it listened')));
+  });
+  const exitWithin = (ms) => Promise.race([
+    exited, new Promise((resolve) => { setTimeout(() => resolve('running'), ms); }),
+  ]);
+  return { child, exitWithin };
+}
+
+test('a sidecar exits when the shell end of its stdin pipe closes', async (t) => {
+  const { child, exitWithin } = await spawnServer(t, { EXIT_WITH_PARENT: '1' });
+  assert.equal(await exitWithin(300), 'running', 'setup: an open pipe keeps the server up');
+  child.stdin.end();
+  assert.deepEqual(await exitWithin(5000), { code: 0 });
+});
+
+test('a server started without EXIT_WITH_PARENT ignores a closed stdin', async (t) => {
+  const { child, exitWithin } = await spawnServer(t, { EXIT_WITH_PARENT: '' });
+  child.stdin.end();
+  assert.equal(await exitWithin(700), 'running');
+});
