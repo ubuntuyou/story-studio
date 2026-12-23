@@ -5,11 +5,43 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-22
+
+### Changed
+- **Desktop shell: Electron → Tauri** — the app now runs the existing
+  Node server as a pinned, checksum-verified Node sidecar (v22.24.0)
+  inside a Tauri shell on the system webview. `server/` and `web/`
+  behavior is unchanged; the macOS build drops from 263 MB to 115.6 MB
+  and `codesign --verify --deep` passes. Navigation rules moved to
+  `src-tauri/src/shell_rules.rs` (`cargo test`, A-RW.1); the
+  `startServer` tests moved to `test/start-server.test.js`. `electron/`
+  and the `electron`/`electron-builder` dependencies are removed.
+  First launch after the rewrite starts with a fresh webview profile;
+  the dictionary still loads from the project's `Studio/dictionary.json`.
+
 ### Changed
 - **Root folder cleanup** — finished gates, tickets, and specs moved to
   `archive/`; `DISCOVERY_*.md` moved to `docs/discovery/`; `GATE.md` renamed to
   `archive/gates/GATE_story-studio.md`. The root holds active work only. Older
   entries below cite these files by bare name.
+
+### Fixed
+- **Windows desktop launch** — the Tauri shell removes the `\\?\` prefix from
+  the paths it gives Node; Node exits with `EISDIR` on that form. The app and
+  its sidecar no longer open a console window.
+- **Shell crash left the server running** — the Node sidecar now exits when the
+  shell ends for any reason, a crash or a force-kill included. Before, it kept
+  port 4600 and blocked the next launch.
+- **Manuscript export and print in the desktop app** — export now saves the file in
+  the Downloads folder on macOS, Windows, and Linux. The Tauri shell cancelled the
+  download on macOS and denied its `blob:` URL on Linux. The macOS app page may now
+  call the print command.
+- **Home folder path in release binaries** — `scripts/tauri-build.sh` removes the
+  builder's home folder from the source paths that Rust stores in the binary.
+- **App icon** — `tauri.conf.json` lists the bundle icons. The macOS app had no
+  icon, and the Linux AppImage build failed without the list.
+- **A-PERF.5 test** — builds its own folder listing and no longer depends on
+  the size of the home directory.
 
 ## [0.6.2] — 2026-12-21
 

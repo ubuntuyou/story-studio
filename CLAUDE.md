@@ -29,7 +29,7 @@ carrier (Remotely Save).
 - **Only rebuild `web/bundle.js` when `web/editor.js` changes** — it is
   gitignored and buildable with `npm run build`.
 - **The default :4599 server is retired (owner, 2026-12-21).** The owner uses
-  the Electron app (port 4600). Do not start or restart :4599 at session end.
+  the Tauri app (port 4600). Do not start or restart :4599 at session end.
   If the owner asks for it, start it only with `node scripts/restart-server.js`.
 
 ## Commands
@@ -41,18 +41,20 @@ npm start       # node server/index.js — manual start; restart via the script 
 node scripts/restart-server.js   # start/restart the :4599 browser server (retired; only on request)
 npm test        # node --test "test/*.test.js"
 npm run check   # npm test + node --check web/markdown.js
-npm run app       # build bundle, then run the Electron app (port 4600)
-npm run app:build # build bundle, then package dist/mac-arm64/Story Studio.app
+npm run app       # build bundle, then run the Tauri app via tauri dev (port 4600)
+npm run app:build # build bundle, fetch the Node sidecar, package the macOS .app
 npm run app:build:win   # Windows NSIS installer (build on a Windows host)
 npm run app:build:linux # Linux AppImage + deb (build on a Linux host)
 ```
 
-## Electron app
+## Tauri app
 
-`electron/main.js` starts `startServer({ port: 4600 })` in the app process
+`src-tauri/src/main.rs` spawns the Node sidecar (pinned v22.24.0,
+`scripts/fetch-node-sidecar.sh`) on `server/index.js` with `PORT=4600`
 and opens one window on it. Navigation rules live in the pure
-`electron/shell-rules.js` (`test/electron-shell.test.js`, A-EW.1–A-EW.6);
-`electron/*.js` imports no `fs`. `npm run check` does not need Electron.
+`src-tauri/src/shell_rules.rs` (`cargo test` in `src-tauri/`, A-RW.1);
+the shell reads no vault or project files. `npm run check` does not need
+Rust or Tauri. Build scripts prepend `$HOME/.cargo/bin` to `PATH`.
 
 ## Browser QA
 

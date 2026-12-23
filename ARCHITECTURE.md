@@ -74,7 +74,7 @@ and `removeFile` deletes a file the item logic has already verified.
   a realpath outside `root` (symlink escapes included). `isWithinRoot` holds the rule. The
   server reads the root from `PROJECT_ROOT`; `scripts/qa-server.js` sets it to the fixture, so
   a project path that the browser remembers from the real vault cannot open in a QA session.
-  With no `PROJECT_ROOT` (normal use, Electron) every folder is allowed.
+  With no `PROJECT_ROOT` (normal use, Tauri app) every folder is allowed.
 - `sanitizeTitle` — required, 1–80 chars, no `/\:*?"<>|` or control chars,
   no trailing dot, whitespace collapsed
 - item creation (`createItem`): plot note (fixed `Plot/Winter's Fire.md`
@@ -189,32 +189,51 @@ projection). Per-route `overrides` keep `not-found` at 400 on
 `/api/scene-ensure` (404 elsewhere); unknown reasons map to 500. `sendResult`
 is not exported; `reasons.js` imports nothing.
 
-## Electron shell
+## Tauri shell
 
-`electron/main.js` starts the server in the app process and opens one window
-on it. The server exports `startServer({ port, host = '127.0.0.1' })`, which
-resolves when the server listens and rejects on a listen error. Running
-`node server/index.js` calls `startServer` only when the file is the entry
-script, so the browser workflow keeps its port rules and log lines.
+`src-tauri/src/main.rs` spawns the Node server as a sidecar and opens one
+window on it. The server exports `startServer({ port, host = '127.0.0.1' })`,
+which resolves when the server listens and rejects on a listen error.
+Running `node server/index.js` calls `startServer` only when the file is
+the entry script, so the browser workflow keeps its port rules and log
+lines. The sidecar is a pinned Node binary (v22.24.0,
+`scripts/fetch-node-sidecar.sh`, checksum-verified) shipped as a bundle
+resource and spawned with `std::process::Command` on `server/index.js`
+with `PORT=4600`. It ships as a resource, not a Tauri `externalBin`:
+Tauri re-signs externalBin with the Hardened Runtime flag, which breaks
+Node's JIT. The shell polls `GET /api/version` for up to 10 seconds
+before showing the window, shows an error dialog and exits when the
+server does not answer, and kills the sidecar on `ExitRequested` / `Exit`.
+A crash skips those events, so the shell also holds the write end of the
+sidecar's stdin and sets `EXIT_WITH_PARENT=1`: the OS closes the pipe when
+the shell ends for any reason, and `server/index.js` then exits.
+The shell accepts webview downloads (manuscript export) and
+`capabilities/print.json` lets the app page call only the print command;
+macOS blocks both by default.
+`shell_rules.rs` also allows `blob:` URLs of the app origin, because WebKitGTK
+checks that rule before a download. Release builds go through
+`scripts/tauri-build.sh`, which keeps the builder's home path out of the binary.
 The app uses the fixed port 4600, so `localStorage` keeps the theme and
-recent projects across launches. `electron/shell-rules.js` holds the pure
-navigation rules (`isAppUrl`, `navigationAction`); `main.js` supplies only
-the Electron calls and imports no `fs`. The app enforces a single instance,
-opens external http/https URLs in the default browser, denies other
-navigation, and asks `Stay` / `Leave` when a `beforeunload` guard blocks a
-close. `will-quit` closes the HTTP server (S6): `before-quit` fires before
-the Stay/Leave prompt, so closing there left a Stay window with no server. `npm run app` runs the repo's
-current code; `npm run app:build` packages an ad-hoc-signed
-`dist/mac-arm64/Story Studio.app`. The same shell packages as native
+recent projects across launches. `src-tauri/src/shell_rules.rs` holds
+the pure navigation rules (`is_app_url`, `navigation_action`);
+`main.rs` supplies only the Tauri calls and reads no vault or project
+files. The app enforces a single instance, opens external http/https
+URLs in the default browser, denies other navigation, and asks
+`Stay` / `Leave` on close when the page's read-only
+`window.__storyStudioDirty` getter (over the editor session's dirty
+flag) reports unsaved text. `npm run app` runs the repo's current code
+via `tauri dev`; `npm run app:build` packages an ad-hoc-signed
+`src-tauri/target/release/bundle/macos/Story Studio.app` (115.6 MiB,
+vs 263 MiB for the Electron build). The same shell packages as native
 Windows (`nsis`, x64) and Linux (`AppImage`/`deb`, x64) apps with
-`npm run app:build:win` and `npm run app:build:linux`; each build runs on
-its native host, and no Proton or Wine is involved. The default vault path
-uses `os.homedir()` so Windows (`%USERPROFILE%`) resolves the same way
-macOS and Linux (`$HOME`) do. Project-relative paths use `/` on every
-platform: `relPath` in `server/vault.js` and `path.posix.join` build them,
-never a bare `path.relative`. The app keeps its own storage, separate
-from the browser's; the dictionary still loads from the project's
-`Studio/dictionary.json`.
+`npm run app:build:win` and `npm run app:build:linux`; each build runs
+on its native host, and no Proton or Wine is involved. The default
+vault path uses `os.homedir()` so Windows (`%USERPROFILE%`) resolves
+the same way macOS and Linux (`$HOME`) do. Project-relative paths use
+`/` on every platform: `relPath` in `server/vault.js` and
+`path.posix.join` build them, never a bare `path.relative`. The app
+keeps its own storage, separate from the browser's; the dictionary
+still loads from the project's `Studio/dictionary.json`.
 
 ## Manifest ownership vs external tools
 

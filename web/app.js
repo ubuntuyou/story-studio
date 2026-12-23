@@ -1710,6 +1710,13 @@ async function timelineAddScene(title) {
 // window.confirm adapter; currentEditorInstance tracks the live editor so
 // confirmRemove can discard only through a current instance.
 const editorSession = createEditorSession({ confirm: (t) => window.confirm(t) });
+// Read-only bridge for the desktop shell: on window close it reads this
+// getter to decide whether to ask Stay/Leave. No mutation site — it always
+// reflects the session's dirty flag.
+Object.defineProperty(window, '__storyStudioDirty', {
+  configurable: true,
+  get: () => editorSession.isDirty(),
+});
 let currentEditorInstance = null;
 
 function confirmDiscardIfDirty() {

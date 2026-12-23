@@ -16,7 +16,8 @@ Get the latest build from the
   right-click the app and choose **Open**.
 - **Windows:** run `Story-Studio-Setup-<version>.exe`. The installer is not signed.
   If SmartScreen warns you, choose **More info**, then **Run anyway**.
-- **Linux:** build from source (see below). The build makes an `AppImage` and a `deb`.
+- **Linux (x86-64):** install `Story-Studio-<version>-amd64.deb`, or run
+  `Story-Studio-<version>-amd64.AppImage`.
 
 The app runs a small server on `127.0.0.1:4600`. It makes no network calls.
 
@@ -71,12 +72,14 @@ My Novel/
 
 ## Build from source
 
-You need Node.js 20 or later.
+You need Node.js 20 or later and the Rust toolchain (Cargo) for the
+Tauri desktop shell. The build scripts fetch a pinned Node binary for
+the sidecar automatically.
 
 ```sh
 npm install
-npm run app               # build the editor bundle and run the app
-npm run app:build         # macOS: dist/mac-arm64/Story Studio.app
+npm run app               # build the editor bundle and run the app (tauri dev)
+npm run app:build         # macOS: src-tauri/target/release/bundle/macos/Story Studio.app
 npm run app:build:win     # Windows installer (build on Windows)
 npm run app:build:linux   # Linux AppImage and deb (build on Linux)
 ```

@@ -1,10 +1,9 @@
 {
   "name": "story-studio",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "description": "Local web studio for the Winter's Fire novel — binder, corkboard, editor, compile. Reads and writes the Obsidian vault.",
   "license": "MIT",
   "type": "module",
-  "main": "electron/main.js",
   "private": true,
   "engines": {
     "node": ">=20"
@@ -14,38 +13,12 @@
     "build": "esbuild web/editor.js --bundle --format=esm --minify --outfile=web/bundle.js",
     "test": "node --test \"test/*.test.js\"",
     "check": "npm test && node --check web/markdown.js",
-    "app": "npm run build && electron .",
-    "app:build": "npm run build && electron-builder --mac dir",
-    "app:build:win": "npm run build && electron-builder --win nsis --x64",
-    "app:build:linux": "npm run build && electron-builder --linux AppImage deb --x64"
+    "app": "npm run build && PATH=\"$HOME/.cargo/bin:$PATH\" npx tauri dev",
+    "app:build": "./scripts/tauri-build.sh app",
+    "app:build:win": "./scripts/tauri-build.sh nsis",
+    "app:build:linux": "./scripts/tauri-build.sh appimage,deb"
   },
   "homepage": "https://story-studio.invalid",
-  "build": {
-    "appId": "local.story-studio",
-    "productName": "Story Studio",
-    "asar": false,
-    "files": [
-      "server/**",
-      "web/**",
-      "electron/**",
-      "package.json"
-    ],
-    "mac": {
-      "target": "dir",
-      "identity": "-"
-    },
-    "win": {
-      "target": "nsis"
-    },
-    "linux": {
-      "target": [
-        "AppImage",
-        "deb"
-      ],
-      "category": "Utility",
-      "maintainer": "Story Studio <story-studio@localhost>"
-    }
-  },
   "dependencies": {
     "@codemirror/lang-markdown": "^6.3.2",
     "@codemirror/state": "^6.5.2",
@@ -53,8 +26,7 @@
     "codemirror": "^6.0.2"
   },
   "devDependencies": {
-    "electron": "^45.8.2",
-    "electron-builder": "^26.18.0",
+    "@tauri-apps/cli": "^2.13.1",
     "esbuild": "^0.25.0"
   }
 }
