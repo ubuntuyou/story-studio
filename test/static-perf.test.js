@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -79,12 +80,15 @@ test('A-PERF.5 large JSON API responses are gzip-compressed when accepted', asyn
   const small = await rawGet(`${base}/api/version`, { 'Accept-Encoding': 'gzip' });
   assert.equal(small.status, 200);
   assert.equal(small.headers['content-encoding'], undefined, 'small JSON stays identity');
-  const home = encodeURIComponent(process.env.HOME || '/tmp');
-  const big = await rawGet(`${base}/api/projects/browse?path=${home}`, { 'Accept-Encoding': 'gzip' });
+  // Build the listing here: a real home directory can be too small to compress.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-gzip-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (let i = 0; i < 60; i += 1) fs.mkdirSync(path.join(dir, `folder-for-gzip-${i}`));
+  const big = await rawGet(`${base}/api/projects/browse?path=${encodeURIComponent(dir)}`, { 'Accept-Encoding': 'gzip' });
   assert.equal(big.status, 200);
   assert.equal(big.headers['content-encoding'], 'gzip');
   const parsed = JSON.parse(zlib.gunzipSync(big.body).toString('utf8'));
-  assert.ok(Array.isArray(parsed.entries));
+  assert.equal(parsed.entries.length, 60);
 });
 
 test('A-PERF.4 HEAD returns headers only', async (t) => {
