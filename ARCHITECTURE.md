@@ -210,6 +210,9 @@ the shell ends for any reason, and `server/index.js` then exits.
 The shell accepts webview downloads (manuscript export) and
 `capabilities/print.json` lets the app page call only the print command;
 macOS blocks both by default.
+`shell_rules.rs` also allows `blob:` URLs of the app origin, because WebKitGTK
+checks that rule before a download. Release builds go through
+`scripts/tauri-build.sh`, which keeps the builder's home path out of the binary.
 The app uses the fixed port 4600, so `localStorage` keeps the theme and
 recent projects across launches. `src-tauri/src/shell_rules.rs` holds
 the pure navigation rules (`is_app_url`, `navigation_action`);

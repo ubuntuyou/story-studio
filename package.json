@@ -1,6 +1,6 @@
 {
   "name": "story-studio",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "description": "Local web studio for the Winter's Fire novel — binder, corkboard, editor, compile. Reads and writes the Obsidian vault.",
   "license": "MIT",
   "type": "module",

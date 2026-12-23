@@ -1,6 +1,6 @@
 # Gate: Rewrite — replace the Electron shell with Tauri
 
-Companion to `TICKET-rewrite-desktop-shell.md`. Branch: `rewrite/desktop-shell`.
+Companion to `archive/tickets/TICKET-rewrite-desktop-shell.md`. Branch: `rewrite/desktop-shell`.
 The builder does not check the Review or Owner boxes.
 
 ## Prerequisite
@@ -70,9 +70,10 @@ copy), never the real vault.
       app process owns port 4600. (Verified with A-RW.5, 2026-12-22.)
 - [x] Port in use: with another process on 4600, the app shows the error
       box and quits. (Verified with A-RW.4, 2026-12-22.)
-- [ ] Export: the manuscript export saves a file through the browser
-      download.
-- [ ] `:4599` and the QA server still start and serve while the app runs.
+- [x] Export: the manuscript export saves a file through the browser
+      download. (Verified on macOS, Windows, and Linux, 2026-12-22.)
+- [x] The QA server still starts and serves while the app runs. (Verified
+      2026-12-22. The owner dropped the `:4599` half: that server is retired.)
 - [x] Artifact size recorded against the 263 MB Electron baseline.
       (115.56 MiB, 56% smaller — see A-RW.9.)
 
@@ -128,3 +129,17 @@ launch keeps one sidecar, and closing the window frees port 4600.
   earlier `.app` had no icon.
 Not tested on Windows or Linux: scene editing in the window, Stay/Leave.
 Still open: the two Review boxes (export; `:4599`/QA server while the app runs).
+
+2026-12-22 follow-up: shell crash fix `82e1099`. The packaged shell was
+force-killed on macOS, Windows, and both Linux packages: the sidecar exits,
+port 4600 is free, and the next launch works.
+
+2026-12-22 v0.7.0 packages: the crash test passes on Windows and both Linux
+packages; the macOS app frees port 4600 after a force-kill.
+Export saves the correct text on Windows (NSIS) and Linux (deb, AppImage), and
+in an isolated macOS build with its own port and identifier. The first v0.7.0
+Linux packages saved no file; the `blob:` rule in `d188f13` fixed that.
+The QA server on 4612 and the macOS app on 4600 answered at the same time.
+The macOS and Windows packages were rebuilt with `7661277`; the Linux
+packages were built before that commit and hold no home path.
+Not tested: the print dialog on Windows and Linux.

@@ -1,8 +1,7 @@
 # TICKET: Rewrite — replace the Electron shell with Tauri
 
-Status: **spec only — not approved for build.** Owner decision on the
-prerequisite (Part 1) is required before step 2.
-Companion gate: `GATE_rewrite-desktop-shell.md`.
+Status: **shipped in v0.7.0 (2026-12-22).**
+Companion gate: `archive/gates/GATE_rewrite-desktop-shell.md`.
 Branch: `rewrite/desktop-shell`. Builder: Muse (pi).
 
 ## Why
@@ -267,7 +266,7 @@ Rules for the tests:
 
 ### Gates
 
-See `GATE_rewrite-desktop-shell.md`.
+See `archive/gates/GATE_rewrite-desktop-shell.md`.
 
 ### Consistency
 

@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-22
+
 ### Changed
 - **Desktop shell: Electron → Tauri** — the app now runs the existing
   Node server as a pinned, checksum-verified Node sidecar (v22.24.0)
@@ -30,6 +32,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - **Shell crash left the server running** — the Node sidecar now exits when the
   shell ends for any reason, a crash or a force-kill included. Before, it kept
   port 4600 and blocked the next launch.
+- **Manuscript export and print in the desktop app** — export now saves the file in
+  the Downloads folder on macOS, Windows, and Linux. The Tauri shell cancelled the
+  download on macOS and denied its `blob:` URL on Linux. The macOS app page may now
+  call the print command.
+- **Home folder path in release binaries** — `scripts/tauri-build.sh` removes the
+  builder's home folder from the source paths that Rust stores in the binary.
 - **App icon** — `tauri.conf.json` lists the bundle icons. The macOS app had no
   icon, and the Linux AppImage build failed without the list.
 - **A-PERF.5 test** — builds its own folder listing and no longer depends on
