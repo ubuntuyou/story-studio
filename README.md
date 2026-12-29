@@ -4,7 +4,7 @@ Story Studio is a desktop writing app for long fiction. It works on a folder of
 plain Markdown files, such as an Obsidian vault. It keeps no database: every
 scene, character, and note stays a normal `.md` file that you own.
 
-![Corkboard view](docs/evidence/themes-corkboard-light.png)
+![Corkboard view](docs/evidence/readme-corkboard-light.png)
 
 ## Download
 
@@ -12,8 +12,9 @@ Get the latest build from the
 [Releases page](https://github.com/ubuntuyou/story-studio/releases).
 
 - **macOS (Apple silicon):** unzip `Story-Studio-<version>-mac-arm64.zip` and move
-  `Story Studio.app` to `/Applications`. The app is not signed. The first time,
-  right-click the app and choose **Open**.
+  `Story Studio.app` to `/Applications`. The app is not signed, so macOS blocks
+  the first launch. Open **System Settings > Privacy & Security** and choose
+  **Open Anyway**.
 - **Windows:** run `Story-Studio-Setup-<version>.exe`. The installer is not signed.
   If SmartScreen warns you, choose **More info**, then **Run anyway**.
 - **Linux (x86-64):** install `Story-Studio-<version>-amd64.deb`, or run
@@ -23,19 +24,22 @@ The app runs a small server on `127.0.0.1:4600`. It makes no network calls.
 
 ## Features
 
-- **Projects:** open any folder that holds a project manifest, or create a new
-  project with a preset word target (novel, short story, or series).
+- **Projects:** open any folder that holds a project manifest, reopen a recent
+  project, or create a new project with a preset word target (novel, short story, or series).
 - **Binder:** scenes in manuscript order, the plot note, and character notes.
   Add and remove items in place.
 - **Corkboard:** one card per scene with synopsis, status, and word count. Drag
   cards to reorder scenes.
-- **Editor:** one scene at a time, with synopsis and status fields, a live word
-  count, and safe saves. A save changes only the scene text and never rewrites
-  other frontmatter. A save that would overwrite a newer file is refused.
-- **Formatting menu:** right-click to toggle bold, italic, underline, and
-  strikethrough.
+- **Editor:** one scene at a time on a centered writing column. The title,
+  status, autocorrect button, and Save button stay visible while you scroll. A
+  save changes only the scene text, synopsis, and status. It never rewrites
+  other frontmatter, and it refuses to overwrite a newer file.
+- **Metrics panel:** live word counts, goals, snapshots, and the synopsis of the
+  open scene. You edit the synopsis here.
+- **Right-click menu:** cut, copy, and paste; toggle bold, italic, underline,
+  and strikethrough; add or remove a dictionary entry.
 - **Dictionary autocorrect:** a per-project list of names and spellings that the
-  editor corrects as you type. You can import names from your character notes.
+  editor corrects as you type or paste. You can import names from your character notes.
 - **Snapshots:** save a copy of the whole manuscript, compare two snapshots
   side by side, and restore one.
 - **Progress:** a word target, a daily goal, and a growth chart built from your
@@ -50,7 +54,7 @@ The app runs a small server on `127.0.0.1:4600`. It makes no network calls.
 - **Themes:** Classic, Editorial, Ink & Ember, and Corkboard, each in light and
   dark mode.
 
-![Editor, dark mode](docs/evidence/themes-editor-dark.png)
+![Editor, dark mode](docs/evidence/readme-editor-dark.png)
 
 ## Project format
 
