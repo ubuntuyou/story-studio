@@ -1,5 +1,5 @@
 {
-  "description": "word-growth fixture — real Harbor's Edge scenes copied to /tmp with the manifest's wordTarget set to 80000 (QA only; never touches the vault).",
+  "description": "word-growth fixture — the synthetic scenes with the manifest's wordTarget set to 80000 (QA only).",
   "files": [
     {
       "path": "Harbor's Edge Manuscript.md",

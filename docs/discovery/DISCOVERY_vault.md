@@ -51,7 +51,7 @@ than adding an empty key.
 ## Structural lines vs prose
 
 Scene bodies carry a leading block of structural lines — pure wiki-link
-markers (`[[Harbor's Edge]]`) and heading lines. These are NOT prose.
+markers (`[[<Title>]]`) and heading lines. These are NOT prose.
 `stripToText` and `stripLeadingTitleLines` drop them. Mid-sentence wiki
 links keep their text; `[[target|alias]]` projects the alias.
 
@@ -97,7 +97,7 @@ notes keep CRLF on any change — both the edited line and every line around it.
   then fails, the result is a partial success with an honest warning, not a
   rollback — the file is gone and the manifest still lists it; the user is
   told exactly that.
-- **Plot note is fixed-name** (`Plot/Harbor's Edge.md`), single note, no picker,
+- **Plot note is fixed-name** (`Plot/<Title>.md`), single note, no picker,
   no array. Add recreates the note (refuse if present); remove deletes the
   file only (no manifest involvement).
 - **Characters live at the project root** (`Characters/<Title>.md`). No
@@ -120,10 +120,10 @@ notes keep CRLF on any change — both the edited line and every line around it.
 ## Test fixture
 
 Tests build synthetic projects with `test/helpers/fixture.js`
-(`makeProjectFixture`) under `mkdtempSync(os.tmpdir())` — real file names
-and frontmatter keys, filler bodies, no novel text. No test reads the live
-vault (rule `R-V1`); `scripts/qa-server.js` is the only path that copies
-the vault, into `/tmp`, for browser QA. The API tests spawn the server
+(`makeProjectFixture`) under `mkdtempSync(os.tmpdir())` — invented names,
+real frontmatter keys, filler bodies. No test reads the live
+vault (rule `R-V1`); `scripts/qa-server.js` uses the same synthetic
+project and copies a real one only when `--source` names its parent folder. The API tests spawn the server
 against a fixture on a random free port.
 
 ## Traversal and sceneFolder: / gotchas (2026-12-18)

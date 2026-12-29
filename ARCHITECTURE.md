@@ -1,6 +1,6 @@
 # Architecture
 
-Story Studio is a local, localhost-only web app for the Harbor's Edge novel.
+Story Studio is a local, localhost-only web app for writing long fiction.
 One Node server, one vanilla ES-module frontend, one deep filesystem module.
 The vault stays the source of truth; the studio writes into it surgically and
 never keeps a database.
@@ -77,7 +77,7 @@ and `removeFile` deletes a file the item logic has already verified.
   With no `PROJECT_ROOT` (normal use, Tauri app) every folder is allowed.
 - `sanitizeTitle` — required, 1–80 chars, no `/\:*?"<>|` or control chars,
   no trailing dot, whitespace collapsed
-- item creation (`createItem`): plot note (fixed `Plot/Harbor's Edge.md`
+- item creation (`createItem`): plot note (fixed `Plot/<Title>.md`
   name — recreate-only, refuse if present), character (root `Characters/`
   file, refuse on duplicates), scene (manifest append first, then file —
   file-creation failure leaves the binder honestly "missing" rather than
@@ -745,7 +745,7 @@ the shape.
   rename, no re-serialization.
 - Scene order comes from `longform.scenes` in the manifest, never from
   filenames or the plot note's `related:` list.
-- Scope is `Harbor's Edge/` only; nothing outside it is read or written;
+- Scope is the open project's folder only; nothing outside it is read or written;
   paths that escape the project folder are rejected (400).
 - No AI coach, no plugin system, no multiplayer, no multi-project. No
   DOCX/EPUB/PDF export, no snapshots/undo, no image embedding, no keyboard
@@ -761,7 +761,7 @@ the shape.
   stays scene-only.
 - Add/remove per section with inline prompts (no modals). Scenes and
   characters prompt for a title; the plot note has a fixed name (one note,
-  `Plot/Harbor's Edge.md`).
+  `Plot/<Title>.md`).
 - **Scene create: manifest append first, then file** (file-creation failure
   leaves the binder honestly "missing"). **Scene remove: file first, then
   manifest entry** (owner-confirmed) — manifest-removal failure surfaces as

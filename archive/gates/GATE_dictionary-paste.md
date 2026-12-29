@@ -14,7 +14,7 @@ paste handler). No server, vault, or `app.js` changes; no new dependency.
 - [x] Paste of a bare trigger word corrects to its spelling (`edna` → `Édna`).
 - [x] Paste of multiple trigger words corrects each independently, in one transaction (one undo step).
 - [x] Punctuation-bearing pastes stay intact (`edna...` → `Édna...`); `edna's` → `Édna's`.
-- [x] Mid-token text is not corrected (`ainex`, `xaine`).
+- [x] Mid-token text is not corrected (`ednax`, `xedna`).
 - [x] Surrounding (pre-caret) text is unchanged; paste over a selection replaces the selection and corrects the fragment in one transaction.
 - [x] Correction is skipped when the Autocorrect toggle is off.
 - [x] Pasted text that is already correct leaves nothing changed (no correction dispatch).

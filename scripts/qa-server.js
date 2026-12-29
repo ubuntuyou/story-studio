@@ -17,10 +17,9 @@ import os from 'node:os';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { makeProjectFixture } from '../test/helpers/fixture.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PROJECT_REL = "Harbor's Edge";
-const MANIFEST = "Harbor's Edge Manuscript.md";
 const DEFAULT_PORT = 4612;
 const META_FILE = '/tmp/studio-qa-server.json';
 const LOG_FILE = '/tmp/qa-server.log';
@@ -29,7 +28,7 @@ const KILL_TIMEOUT_MS = 5000;
 
 // Fixture declarations live in scripts/fixtures/<name>.json — one small
 // in-repo JSON object per feature: { description?, files: [{ path, content }] }.
-// `path` is relative to the fixture's project dir (Harbor's Edge/); `content`
+// `path` is relative to the synthetic project's folder; `content`
 // is the full file to write (overwrite or create). Adding a feature = adding a
 // declaration, no code changes here.
 const FIXTURES_DIR = path.join(REPO, 'scripts', 'fixtures');
@@ -105,15 +104,29 @@ function usage() {
   node scripts/qa-server.js stop
   node scripts/qa-server.js status
 
-start:  fresh fixture in /tmp copied from the source vault (default:
-        ~/Obsidian/My Vault, override with --source), optional fixture
-        (--fixture NAME, a declaration in scripts/fixtures/<name>.json),
+start:  fresh synthetic project in /tmp (test/helpers/fixture.js), optional
+        fixture (--fixture NAME, a declaration in scripts/fixtures/<name>.json).
+        --source DIR copies the one project in DIR instead; it cannot be
+        combined with --fixture,
         server on --port (default ${DEFAULT_PORT}),
         waits for readiness, writes ${META_FILE}.
 stop:   SIGTERM the PID recorded in ${META_FILE}; if started with --rm, also
         removes the fixture. Never touches any other process.
 status: print what the meta file says (pid alive? fixture? port?).`);
   process.exit(2);
+}
+
+/** The one project folder (it holds a `* Manuscript.md`) directly inside DIR. */
+function findSourceProject(source) {
+  const dirs = !fs.existsSync(source) ? [] : fs.readdirSync(source, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => path.join(source, e.name))
+    .filter((dir) => fs.readdirSync(dir).some((f) => f.endsWith(' Manuscript.md')));
+  if (dirs.length !== 1) {
+    console.error(`--source must hold exactly one project folder; found ${dirs.length} in ${source}`);
+    process.exit(1);
+  }
+  return dirs[0];
 }
 
 function readMeta() {
@@ -160,20 +173,23 @@ async function cmdStart(opts) {
     process.exit(1);
   }
 
-  const source = opts.source || process.env.QA_SOURCE || path.join(os.homedir(), 'Obsidian', 'My Vault');
-  const srcProject = path.join(source, PROJECT_REL);
-  if (!fs.existsSync(path.join(srcProject, MANIFEST))) {
-    console.error(`source vault is missing ${srcProject} (expected the manifest: ${MANIFEST})`);
-    process.exit(1);
+  const source = opts.source || process.env.QA_SOURCE || null;
+  if (source && fixtureDecl) {
+    console.error('--fixture works on the synthetic project only; drop --source (or QA_SOURCE)');
+    process.exit(2);
   }
+  const synthetic = source ? null : makeProjectFixture({ prefix: 'studio-qa-base-' });
+  const srcProject = source ? findSourceProject(source) : synthetic.project;
+  const projectRel = path.basename(srcProject);
 
   const fixture = fs.mkdtempSync(path.join('/tmp', 'studio-fixture-qa-'));
   try {
-    fs.cpSync(srcProject, path.join(fixture, PROJECT_REL), { recursive: true });
+    fs.cpSync(srcProject, path.join(fixture, projectRel), { recursive: true });
+    synthetic?.cleanup();
     if (fixtureDecl) {
-      const projectDir = path.join(fixture, PROJECT_REL, '');
+      const projectDir = path.join(fixture, projectRel, '');
       for (const f of fixtureDecl.files) {
-        const dest = path.resolve(fixture, PROJECT_REL, f.path);
+        const dest = path.resolve(fixture, projectRel, f.path);
         if (!dest.startsWith(path.resolve(projectDir) + path.sep)) {
           throw new Error(`file escapes the project: ${f.path}`);
         }
@@ -231,7 +247,7 @@ async function cmdStart(opts) {
   writeMeta({ pid: child.pid, port, fixture, fixtureName: opts.fixture ?? null, rm: opts.rm === true, startedAt: new Date().toISOString() });
   console.log(`qa server running: http://127.0.0.1:${port}/`);
   console.log('  fixture: ' + fixture);
-  console.log(fixtureDecl ? `  fixture: ${opts.fixture} — ${fixtureDecl.description ?? '(no description)'}` : '  fixture: none (plain copy of the source vault)');
+  console.log(fixtureDecl ? `  fixture: ${opts.fixture} — ${fixtureDecl.description ?? '(no description)'}` : '  fixture: none (plain base project)');
   console.log(`  stop: node scripts/qa-server.js stop${opts.rm ? '  (removes the fixture)' : ''}`);
 }
 

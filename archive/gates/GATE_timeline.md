@@ -44,7 +44,7 @@ Agent-verified against throwaway `/tmp` fixtures (never the real vault) — test
 - [x] Sidecar file format is `{ version: 1, items: [...] }`, sidecar written on commit only (never on open); first open seeds scenes evenly (in-memory only) with alternating sides.
   - Disk pass: seed-only view writes no file ✓; drag commits a well-formed file with `version: 1` + dragged x ✓; reload re-reads the file (items restored) ✓.
 - [x] Seeding: scenes in manifest order at `x = 300 + i * 340`, alternating above/below, in memory only — not written to disk.
-  - Disk pass: file absent after view only (verified after first mount); file present after user action with seeded items + drags ✓. Manifest order: birth→0, i→340…, Q-T-Scene appended after ✓. Alternating sides on seed: confirmed in disk file (above, below, above, below, above, below, above, above).
+  - Disk pass: file absent after view only (verified after first mount); file present after user action with seeded items + drags ✓. Manifest order: dream→0, i→340…, Q-T-Scene appended after ✓. Alternating sides on seed: confirmed in disk file (above, below, above, below, above, below, above, above).
 - [x] PUT 200 changed:true / no-op changed:false / 409 stale-mtime / 400 schema violation (missing side, non-finite x, empty title, empty text, duplicate title, duplicate id, wrong version in file) — all verified against a throwaway fixture.
   - API round-trip tests: `test/timeline.test.js` case-by-case; disk committed file contains exact items after a drag (x preserved through serialize/write boundary ✓).
 - [x] Atomic write (temp + fsync + rename); stale guard (exact mtime match) before any write.

@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- **Synthetic names only** — tests, fixtures, docs, and screenshots use the
+  invented project "Harbor's Edge". Screenshots that showed real titles or
+  names are deleted or retaken (`docs/evidence/README.md`).
+- **QA server** — `scripts/qa-server.js` starts from the synthetic test
+  project. It no longer copies a real vault unless `--source` names one, and
+  `--source` cannot be combined with `--fixture`. New `demo` fixture.
+- **Neutral placeholders** — the binder title reads "Project" until a project
+  loads, and the dictionary prompt examples use an invented name.
+
 ## [0.8.0] — 2026-12-29
 
 ### Changed
@@ -268,7 +278,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 - **Dictionary paste (TICKET-dictionary-paste.md)** — pasting a trigger word into the editor now
   autocorrects like typing. Pure `correctPastedText(index, text)` in `web/dictionary.js` evaluates
   the pasted fragment standalone via `matchAt` (left-boundary rule plus a right-boundary rule, so
-  `ainex`/`xaine` stay put while `edna's`/`edna...` correct; multi-word triggers match as one unit).
+  `ednax`/`xedna` stay put while `edna's`/`edna...` correct; multi-word triggers match as one unit).
   `web/editor.js` gains a `Prec.highest` paste handler beside the keydown handler: toggle-gated,
   `text/plain` only, empty/multi-line pastes fall through to default insertion, and a differing
   correction replaces the selection in one dispatch (one undo step). Unit tests:

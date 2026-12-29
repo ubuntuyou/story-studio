@@ -177,7 +177,7 @@ export function matchAt(index, lineText, caret) {
  * never consulted and never modified. Scans left to right; at each
  * position `p` calls matchAt, which applies the left-boundary rule. A
  * match is accepted only if the raw character after the match (if any)
- * is also not a Unicode letter or number, so `ainex`/`xaine` stay put
+ * is also not a Unicode letter or number, so `ednax`/`xedna` stay put
  * while `edna's` and `edna...` correct. Accepted matches never overlap:
  * scanning resumes at the match's end. Returns the corrected string,
  * which is identical to the input when nothing matched (callers then

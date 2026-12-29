@@ -1,0 +1,37 @@
+{
+  "description": "demo fixture — invented scenes with synopsis, status, and characters, for screenshots",
+  "files": [
+    {
+      "path": "Harbor's Edge Manuscript.md",
+      "content": "---\nlongform:\n  format: scenes\n  title: Harbor's Edge\n  sceneFolder: Beats\n  scenes:\n    - Low Tide\n    - Lanterns at Merrow Ford\n    - The Glass Archive\n    - A Bargain in Ash\n    - Northward\n  wordTarget: 80000\n---\n"
+    },
+    {
+      "path": "Beats/Low Tide.md",
+      "content": "---\nsynopsis: Maren leaves the coast with a stolen map and a borrowed horse.\nstatus: done\ncharacters:\n  - Maren Holt\n  - Teodric Vane\n---\n\nThe wind came down off the hills carrying the smell of rain and woodsmoke. Maren pulled her cloak tighter and counted the lanterns along the road, one by one, until the count no longer mattered.\n\nTeodric walked a few paces behind, humming an old tune about millers and their stubborn mules. He stopped only when the bridge came into view, its stones pale as bone in the dusk.\n\n\"We cross before dark,\" Maren said. \"Or we do not cross at all.\"\n\nThe river ran fast and cold under the ice, and somewhere downstream a bell rang twice for the evening watch. Neither traveller spoke of the ledger, the toll, or the map.\n\nHe turned the page with one gloved finger. The ink had faded to the colour of weak tea, but the hand was careful, and the name at the foot of the column was his own.\n"
+    },
+    {
+      "path": "Beats/Lanterns at Merrow Ford.md",
+      "content": "---\nsynopsis: A ferryman demands a toll no coin can pay.\nstatus: done\ncharacters:\n  - Maren Holt\n  - Teodric Vane\n---\n\nTeodric walked a few paces behind, humming an old tune about millers and their stubborn mules. He stopped only when the bridge came into view, its stones pale as bone in the dusk.\n\n\"We cross before dark,\" Maren said. \"Or we do not cross at all.\"\n\nThe river ran fast and cold under the ice, and somewhere downstream a bell rang twice for the evening watch. Neither traveller spoke of the ledger, the toll, or the map.\n\nHe turned the page with one gloved finger. The ink had faded to the colour of weak tea, but the hand was careful, and the name at the foot of the column was his own.\n\nThe wind came down off the hills carrying the smell of rain and woodsmoke. Maren pulled her cloak tighter and counted the lanterns along the road, one by one, until the count no longer mattered.\n"
+    },
+    {
+      "path": "Beats/The Glass Archive.md",
+      "content": "---\nsynopsis: Teodric finds his name in a ledger written a century ago.\nstatus: wip\ncharacters:\n  - Maren Holt\n  - Teodric Vane\n---\n\n\"We cross before dark,\" Maren said. \"Or we do not cross at all.\"\n\nThe river ran fast and cold under the ice, and somewhere downstream a bell rang twice for the evening watch. Neither traveller spoke of the ledger, the toll, or the map.\n\nHe turned the page with one gloved finger. The ink had faded to the colour of weak tea, but the hand was careful, and the name at the foot of the column was his own.\n\nThe wind came down off the hills carrying the smell of rain and woodsmoke. Maren pulled her cloak tighter and counted the lanterns along the road, one by one, until the count no longer mattered.\n\nTeodric walked a few paces behind, humming an old tune about millers and their stubborn mules. He stopped only when the bridge came into view, its stones pale as bone in the dusk.\n"
+    },
+    {
+      "path": "Beats/A Bargain in Ash.md",
+      "content": "---\nsynopsis: The two strike a deal with the keeper of the burned orchard.\nstatus: wip\ncharacters:\n  - Maren Holt\n  - Teodric Vane\n---\n\nThe river ran fast and cold under the ice, and somewhere downstream a bell rang twice for the evening watch. Neither traveller spoke of the ledger, the toll, or the map.\n\nHe turned the page with one gloved finger. The ink had faded to the colour of weak tea, but the hand was careful, and the name at the foot of the column was his own.\n\nThe wind came down off the hills carrying the smell of rain and woodsmoke. Maren pulled her cloak tighter and counted the lanterns along the road, one by one, until the count no longer mattered.\n\nTeodric walked a few paces behind, humming an old tune about millers and their stubborn mules. He stopped only when the bridge came into view, its stones pale as bone in the dusk.\n\n\"We cross before dark,\" Maren said. \"Or we do not cross at all.\"\n"
+    },
+    {
+      "path": "Beats/Northward.md",
+      "content": "---\nsynopsis: Snow closes the pass, and Maren must choose a road.\nstatus: draft\ncharacters:\n  - Maren Holt\n  - Teodric Vane\n---\n\nHe turned the page with one gloved finger. The ink had faded to the colour of weak tea, but the hand was careful, and the name at the foot of the column was his own.\n\nThe wind came down off the hills carrying the smell of rain and woodsmoke. Maren pulled her cloak tighter and counted the lanterns along the road, one by one, until the count no longer mattered.\n\nTeodric walked a few paces behind, humming an old tune about millers and their stubborn mules. He stopped only when the bridge came into view, its stones pale as bone in the dusk.\n\n\"We cross before dark,\" Maren said. \"Or we do not cross at all.\"\n\nThe river ran fast and cold under the ice, and somewhere downstream a bell rang twice for the evening watch. Neither traveller spoke of the ledger, the toll, or the map.\n"
+    },
+    {
+      "path": "Characters/Maren Holt.md",
+      "content": "---\ntags: [Character]\n---\n\nFixture note.\n"
+    },
+    {
+      "path": "Characters/Teodric Vane.md",
+      "content": "---\ntags: [Character]\n---\n\nFixture note.\n"
+    }
+  ]
+}

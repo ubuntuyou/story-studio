@@ -47,7 +47,7 @@ the caret is never consulted for boundary checks and is never modified.
   left-boundary rule as typing (the raw character before the match, if any,
   must not be a Unicode letter or number).
 - A match is accepted only if the raw character **after** the match (if any)
-  is also not a Unicode letter or number. So `ainex` and `xaine` do not
+  is also not a Unicode letter or number. So `ednax` and `xedna` do not
   correct; `edna's` → `Édna's` and `edna...` → `Édna...` do.
 - On an accepted match, replace `[start, end)` with the spelling and resume
   scanning at `end` — matches never overlap, and a multi-word trigger
@@ -80,7 +80,7 @@ the caret is never consulted for boundary checks and is never modified.
 - [x] Paste of multiple trigger words corrects each independently, in one
       transaction (one undo step).
 - [x] Punctuation-bearing pastes stay intact ("edna..." → "Édna...").
-- [x] Mid-token text is not corrected (`ainex`, `xaine`); `edna's` → `Édna's`.
+- [x] Mid-token text is not corrected (`ednax`, `xedna`); `edna's` → `Édna's`.
 - [x] Surrounding (pre-caret) text is unchanged; paste over a selection
       replaces the selection and corrects the fragment in one transaction.
 - [x] Correction is skipped when the Autocorrect toggle is off.

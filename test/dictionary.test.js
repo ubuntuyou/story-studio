@@ -18,7 +18,7 @@ test('fold: lowercases, strips diacritics, collapses whitespace', () => {
 
 test('fold: strips combining diacritics (NFD)', () => {
   assert.equal(fold('Rosamunde'), 'rosamunde');
-  assert.equal(fold("Tír"), 'tir');
+  assert.equal(fold("Vál"), 'val');
 });
 
 test('fold: normalizes quote and dash variants', () => {
@@ -76,7 +76,7 @@ test('createDictionary: skips empty-trigger entries', () => {
 test('createDictionary: ambiguous folded triggers are both skipped', () => {
   const { index, skipped } = createDictionary([
     { typed: 'edna', spelling: 'Édna' },
-    { typed: 'ÉDNA', spelling: 'Áine2' }, // same folded trigger 'edna'
+    { typed: 'ÉDNA', spelling: 'Édna2' }, // same folded trigger 'edna'
   ]);
   assert.equal(index.length, 0);
   assert.equal(skipped.length, 1);
@@ -190,10 +190,10 @@ test('correctPastedText: punctuation preserved byte-for-byte', () => {
 });
 
 test('correctPastedText: mid-token text is not corrected', () => {
-  assert.equal(correctPastedText(pasteDict(), 'ainex'), 'ainex');
-  assert.equal(correctPastedText(pasteDict(), 'xaine'), 'xaine');
-  assert.equal(correctPastedText(pasteDict(), 'aineaine'), 'aineaine');
-  assert.equal(correctPastedText(pasteDict(), 'the ainex stayed'), 'the ainex stayed');
+  assert.equal(correctPastedText(pasteDict(), 'ednax'), 'ednax');
+  assert.equal(correctPastedText(pasteDict(), 'xedna'), 'xedna');
+  assert.equal(correctPastedText(pasteDict(), 'ednaedna'), 'ednaedna');
+  assert.equal(correctPastedText(pasteDict(), 'the ednax stayed'), 'the ednax stayed');
 });
 
 test('correctPastedText: already-correct text is unchanged', () => {

@@ -4,7 +4,7 @@ Project-specific instructions and living memory for agents working in this repo.
 
 ## What this is
 
-Local, Mac-only web app for the Harbor's Edge novel (see `archive/specs/SPEC_story-studio.md`).
+Desktop app for writing long fiction (see `archive/specs/SPEC_story-studio.md`).
 Node server on localhost + vanilla ES-module frontend. Reads and writes the
 Obsidian vault at `~/Obsidian/My Vault` — never copies it. The
 studio is the only editor of the book; Obsidian stays only as the sync
@@ -18,10 +18,12 @@ carrier (Remotely Save).
 - **Surgical writes only.** A save edits only the target region. Never
   re-serialize frontmatter. Keep unknown fields and their order byte-for-byte.
 - **The real vault is the owner's source of truth.** Never clobber bytes. Never
-  write outside `Harbor's Edge/`.
+  write outside the open project's folder.
 - **Tests never touch the real vault.** The vault module and API tests run
   against a temp copy under `/tmp/`. Never author test prose into the repo —
-  Harbor's Edge text stays out of git (`.gitignore` covers `node_modules/` and
+  The owner's novel stays out of git: no prose, title, scene titles, or character
+  names in code, tests, docs, commits, or screenshots. Tests and QA use the
+  synthetic project "Harbor's Edge" (`.gitignore` covers `node_modules/` and
   `web/bundle.js`; the vault is outside the repo).
 - **Owner-review gates stay open.** The spec review, the non-destructive write
   proof (A5–A7), and the MVP UX review are the owner's to sign off. Do not
@@ -74,8 +76,8 @@ Rust or Tauri. Build scripts prepend `$HOME/.cargo/bin` to `PATH`.
   time.
 - The QA server is a throwaway fixture, started and stopped through the
   script — never by hand:
-  `node scripts/qa-server.js start [--fixture NAME] [--rm]` (fresh copy of
-  the vault in /tmp, default port 4612) · `status` · `stop`. `--fixture NAME`
+  `node scripts/qa-server.js start [--fixture NAME] [--rm]` (fresh
+  synthetic project in /tmp, default port 4612) · `status` · `stop`. `--fixture NAME`
   is a small declaration in `scripts/fixtures/<name>.json`
   (`{ description?, files: [{ path, content }] }` — overwrite/create inside
   the fixture). `stop` removes the meta file and always stops only the PID
@@ -103,7 +105,7 @@ match is a valid answer (`|| true`), not a failure.
   characters — not the read-only note view. Corkboard "Open in editor" stays
   scene-only; wikilink clicks stay read-only.
 - Per-section add affordances (inline prompts, no modals): scenes and
-  characters prompt for a title; the plot note recreates `Plot/Harbor's Edge.md`
+  characters prompt for a title; the plot note recreates `Plot/<Title>.md`
   immediately. Every item removal requires a confirmation showing the exact
   consequence.
 - Scene add order: manifest append **first**, then file. Scene remove order:
@@ -191,15 +193,15 @@ match is a valid answer (`|| true`), not a failure.
 
 ## Cautions
 
-- The manifest (`Harbor's Edge Manuscript.md`) uses the `longform:` block as
+- The manifest (`<Title> Manuscript.md`) uses the `longform:` block as
   its format, parsed by the studio itself; the Longform plugin is not required.
   `longform.scenes` is the authoritative scene order — never derive order from
   filenames or the plot note's `related:` list.
-- Only Dream of a River has a `synopsis:` in frontmatter. The vault has
-  `status:` values on some scenes. The corkboard falls back to a prose
+- Most scenes have no `synopsis:` in frontmatter; some have `status:`.
+  The corkboard falls back to a prose
   excerpt when synopsis is absent.
 - Scene bodies use `cssclasses: [indent]` typography and wiki-link day title
-  markers (`[[Harbor's Edge]]`). These are structural, not prose — strip them
+  markers (`[[<Title>]]`). These are structural, not prose — strip them
   from excerpts and word counts; keep them in the editor and on disk.
 - Obsidian CLI and Remotely Save sync are owner-run (`obsidian command id=remotely-save:start-sync`)
   after a batch of writes — they need Obsidian running. Do not trigger them
@@ -209,7 +211,7 @@ match is a valid answer (`|| true`), not a failure.
 
 - Topbar right cell: **growth pill** (`6,967 / 80k` style — full figures in the title attribute) + **popover** ("Progress"). Hidden in picker mode; popover closes on outside-click/Escape; the popover re-fetches snapshots every open/refresh — no client cache.
 - **Chart data is client-derived** from `GET /api/project` + `GET /api/snapshots` (Option A, zero server changes) — pure module `web/growth.js` (`deriveGrowth`). Snapshot points sort by createdAt ascending; unreadable/invalid points skipped and counted, never plotted; current total appended as the highlighted right-most point; dashed target line only when a target is set; fill bar only with a target; empty state is honest.
-- Unit tests: test/growth.test.js (7). QA fixture: scripts/fixtures/word-growth.json (real scenes + `wordTarget: 80000`). Screenshot evidence: docs/evidence/word-growth-{light,dark}.png.
+- Unit tests: test/growth.test.js (7). QA fixture: scripts/fixtures/word-growth.json (synthetic scenes + `wordTarget: 80000`). Screenshot evidence: docs/evidence/word-growth-{light,dark}.png.
 
 ## v0.10 right panel — Metrics | Characters tabs + continuity index (2026-12-18)
 

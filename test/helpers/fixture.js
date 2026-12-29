@@ -6,7 +6,7 @@ import path from 'node:path';
  * Deterministic synthetic project fixture for tests (review V1).
  *
  * Writes a Harbor's Edge-shaped project into a fresh mkdtempSync folder:
- * real file names and frontmatter keys, filler bodies only. No test reads
+ * invented file names, real frontmatter keys, filler bodies only. No test reads
  * the live vault. Bodies are neutral `word` filler with the structural
  * `cssclasses: [indent]` frontmatter and `[[Harbor's Edge]]` day marker.
  *

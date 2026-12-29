@@ -457,15 +457,15 @@ test('ensureSceneListed: stitches a missing scene back into the manifest (block 
   // Simulate the Longform-style clobber: rewrite the manifest as inline empty.
   const fmPath = manifestAbs(dir);
   fs.writeFileSync(fmPath, `---\nlongform:\n  format: scenes\n  title: Harbor's Edge\n  sceneFolder: Beats\n  scenes: []\n  ignoredFiles: []\n---\n`);
-  const huntPath = 'Beats/The Mill.md';
-  const result = ensureSceneListed(dir, { title: 'The Mill', path: huntPath });
+  const millPath = 'Beats/The Mill.md';
+  const result = ensureSceneListed(dir, { title: 'The Mill', path: millPath });
   assert.equal(result.ok, true);
   assert.equal(result.restored, true);
   const text = fs.readFileSync(fmPath, 'utf8');
   assert.match(text, /scenes:\n(?=\s*- The Mill\n)/);
   assert.match(text, /scenes:\n(?!\s*\[)/); // no inline empty form
   // Idempotent: already listed → restored=false, no change.
-  const again = ensureSceneListed(dir, { title: 'The Mill', path: huntPath });
+  const again = ensureSceneListed(dir, { title: 'The Mill', path: millPath });
   assert.deepEqual(again, { ok: true, restored: false });
 });
 
@@ -548,15 +548,15 @@ test('R-H9: refuses a path that is not this title\'s scene in the scene folder',
     assert.equal(res.ok, false);
     assert.equal(res.reason, 'unknown-item');
     // A correctly-resolved scene path whose file is missing refuses as not-found.
-    const huntAbs = path.join(dir, 'Beats/The Mill.md');
-    const huntBackup = `${huntAbs}.bak`;
-    fs.renameSync(huntAbs, huntBackup);
+    const millAbs = path.join(dir, 'Beats/The Mill.md');
+    const millBackup = `${millAbs}.bak`;
+    fs.renameSync(millAbs, millBackup);
     try {
       res = ensureSceneListed(dir, { title: 'The Mill', path: 'Beats/The Mill.md' });
       assert.equal(res.ok, false);
       assert.equal(res.reason, 'not-found');
     } finally {
-      fs.renameSync(huntBackup, huntAbs);
+      fs.renameSync(millBackup, millAbs);
     }
     assert.equal(hashTree(dir), before, 'no writes may occur');
   } finally {
