@@ -7,7 +7,7 @@
  * lists + resolution rule for pre-paint application only.
  */
 
-export const THEME_STYLES = ['corkboard', 'editorial', 'nocturne', 'classic'];
+export const THEME_STYLES = ['corkboard', 'editorial', 'nocturne', 'classic', 'journal'];
 export const THEME_MODES = ['light', 'dark', 'system'];
 
 export const DEFAULT_THEME = { style: 'nocturne', mode: 'light' };

@@ -4,7 +4,7 @@ import { THEME_STYLES, THEME_MODES, DEFAULT_THEME, isValidTheme, parseTheme, ser
 
 test('defaults are nocturne + light (owner decision, 2026-12-19)', () => {
   assert.deepEqual(DEFAULT_THEME, { style: 'nocturne', mode: 'light' });
-  assert.deepEqual(THEME_STYLES, ['corkboard', 'editorial', 'nocturne', 'classic']);
+  assert.deepEqual(THEME_STYLES, ['corkboard', 'editorial', 'nocturne', 'classic', 'journal']);
   assert.deepEqual(THEME_MODES, ['light', 'dark', 'system']);
 });
 

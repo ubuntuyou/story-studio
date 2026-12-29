@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- **Field Journal theme** — fifth style (`journal`): sage/moss on cream in
+  light, forest floor in dark. Center panel and timeline use a faint
+  flowing-line texture (the mock-up's dot grid was dropped), cards are
+  clean paper with the accent top rule, italic serif title/synopsis, and
+  dashed status outline. Settings theme buttons now lay out in a 3-column
+  grid so all five fit.
+- **Scrollbars follow the theme** — scrollbars and native controls set
+  `color-scheme` to the resolved mode, and scrollbar thumbs use each theme's
+  `--line`/`--muted` tokens on a transparent track. Dark themes no longer show
+  light browser scrollbars; Firefox gets `scrollbar-color`/`scrollbar-width`.
+
 ## [0.8.1] — 2026-12-29
 
 No feature changes. This release replaces the older downloads.

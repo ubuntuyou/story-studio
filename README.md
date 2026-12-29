@@ -51,7 +51,7 @@ The app runs a small server on `127.0.0.1:4600`. It makes no network calls.
 - **Prose report:** local statistics per scene and for the book: most-used
   words, mean sentence length, and passive-voice counts.
 - **Tags:** `#tag` text shows as a tag chip in the note and reading views.
-- **Themes:** Classic, Editorial, Ink & Ember, and Corkboard, each in light and
+- **Themes:** Classic, Editorial, Ink & Ember, Corkboard, and Field Journal, each in light and
   dark mode.
 
 ![Editor, dark mode](docs/evidence/readme-editor-dark.png)

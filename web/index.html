@@ -11,7 +11,7 @@
     // chosen theme. Minimal self-contained copy of web/theme.js's id lists
     // and resolution rule — never writes storage; app.js re-applies it.
     (function () {
-      var STYLES = ['corkboard', 'editorial', 'nocturne', 'classic'];
+      var STYLES = ['corkboard', 'editorial', 'nocturne', 'classic', 'journal'];
       var MODES = ['light', 'dark', 'system'];
       var style = 'nocturne', mode = 'light';
       try {
@@ -62,6 +62,7 @@
               <button type="button" class="segmented-btn" role="radio" data-theme-style="editorial" aria-checked="false">Editorial</button>
               <button type="button" class="segmented-btn" role="radio" data-theme-style="nocturne" aria-checked="false">Ink &amp; Ember</button>
               <button type="button" class="segmented-btn" role="radio" data-theme-style="classic" aria-checked="false">Classic</button>
+              <button type="button" class="segmented-btn" role="radio" data-theme-style="journal" aria-checked="false">Field Journal</button>
             </div>
           </div>
           <div class="settings-group">
