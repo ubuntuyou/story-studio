@@ -1,6 +1,6 @@
 [package]
 name = "story-studio"
-version = "0.8.0"
+version = "0.8.1"
 description = "Story Studio desktop shell (Tauri)"
 edition = "2021"
 

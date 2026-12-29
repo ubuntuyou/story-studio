@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.8.1] — 2026-12-29
+
+No feature changes. This release replaces the older downloads.
+
 ### Changed
 - **Synthetic names only** — tests, fixtures, docs, and screenshots use the
   invented project "Harbor's Edge". Screenshots that showed real titles or
