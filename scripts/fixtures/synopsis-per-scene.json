@@ -1,0 +1,13 @@
+{
+  "description": "synopsis-per-scene fixture — two scenes with distinct synopses (QA only; overwrites a fixture copy in /tmp, never the vault).",
+  "files": [
+    {
+      "path": "Beats/Lupine.md",
+      "content": "---\nsynopsis: SYNOPSIS-LUPINE-UNIQUE\nstatus: draft\n---\n\nLupine body text.\n"
+    },
+    {
+      "path": "Beats/Compass.md",
+      "content": "---\nsynopsis: SYNOPSIS-COMPASS-UNIQUE\nstatus: draft\n---\n\nCompass body text.\n"
+    }
+  ]
+}

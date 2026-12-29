@@ -641,6 +641,9 @@ function renderSceneCount() {
     empty.textContent = 'Open a scene to see its word count.';
     section.append(empty);
     root.append(section);
+    // Still re-render the synopsis panel: leaving a scene must not leave
+    // the previous scene's synopsis lingering in the Metrics panel.
+    renderSynopsisPanel();
     return;
   }
 
@@ -661,6 +664,113 @@ function renderSceneCount() {
   line2.textContent = stat.title + (stat.unsaved ? ' — unsaved' : '');
   section.append(line2);
 
+  root.append(section);
+  renderSynopsisPanel();
+}
+
+// Synopsis, editable, in the free space under the other Metrics sections —
+// the panel is its editing surface; the editor proper carries no synopsis
+// field. While a scene is open in the editor, edits here mark the editor
+// dirty and Save reads this input (currentSynopsisValue). Outside the
+// editor it shows the active scene's saved synopsis and is read-only
+// (there is no save path from the panel). Re-renders are context-keyed:
+// same scene keeps the existing input (never rebuilt under a focused
+// field), only syncing its value when it is not focused.
+let synopsisPanelKey = null;
+let synopsisPanelInput = null;
+
+function currentSynopsisValue() {
+  // Only trust the panel input when it was built for the currently open
+  // note — during a scene switch the input may still belong to the
+  // previous scene until renderSynopsisPanel rebuilds it.
+  if (synopsisPanelInput
+      && synopsisPanelInput.dataset.notePath === state.openNote?.path
+      && document.getElementById('panel-synopsis')?.contains(synopsisPanelInput)) {
+    return synopsisPanelInput.value;
+  }
+  return state.openNote?.frontmatter.synopsis ?? '';
+}
+
+function renderSynopsisPanel() {
+  const root = document.getElementById('panel-synopsis');
+  if (!root) return;
+  const inEditor = state.view === 'editor' && kindFromPath(state.scenePath) === 'scene' && state.openNote;
+  const scene = inEditor ? null : activeScene();
+  // Key on the note that owns the value (openNote.path), NOT scenePath:
+  // showView re-renders the panel during a scene switch while openNote
+  // still holds the previous scene. Keying on scenePath rebuilt the input
+  // with the old note's synopsis under the new scene's key, and the real
+  // load then early-returned on that key — the panel looked global.
+  const key = inEditor ? `editor:${state.openNote.path}` : scene ? `scene:${scene.path}` : 'none';
+  const blocked = inEditor && Array.isArray(state.openNote.blockKeys) && state.openNote.blockKeys.includes('synopsis');
+  const value = inEditor ? (state.openNote.frontmatter.synopsis ?? '') : (scene?.synopsis ?? '');
+
+  // Same context, input still mounted: keep it as-is. While the editor
+  // is open the input owns the value (unsaved edits included) — syncing
+  // from the loaded baseline here would clobber them on every body-edit
+  // renderSceneCount. Fresh loads, scene switches, and stale reloads
+  // rebuild via a key change or set the input directly.
+  if (synopsisPanelKey === key && synopsisPanelInput && root.contains(synopsisPanelInput)) return;
+
+  synopsisPanelKey = key;
+  synopsisPanelInput = null;
+  root.innerHTML = '';
+  const section = document.createElement('section');
+  section.className = 'goal-section synopsis-panel';
+  const heading = document.createElement('div');
+  heading.className = 'goal-label-row';
+  const label = document.createElement('span');
+  label.className = 'goal-title';
+  label.textContent = 'Synopsis';
+  heading.append(label);
+  section.append(heading);
+
+  if (!inEditor && !scene) {
+    const empty = document.createElement('p');
+    empty.className = 'panel-empty';
+    empty.textContent = 'Open a scene to see its synopsis.';
+    section.append(empty);
+  } else {
+    // A textarea that flexes to fill the remaining Metrics panel height
+    // (CSS), so a long synopsis is readable and editable at a glance.
+    // Still a single-line frontmatter scalar: Enter is prevented and
+    // pasted line breaks are flattened, as before.
+    const input = document.createElement('textarea');
+    input.className = 'field-input synopsis-input';
+    input.placeholder = 'No synopsis yet.';
+    input.setAttribute('aria-label', 'Synopsis');
+    input.value = value;
+    if (inEditor) input.dataset.notePath = state.openNote.path;
+    input.readOnly = !inEditor || blocked;
+    if (blocked) input.title = 'Multi-line value — edit the file in a text editor';
+    if (inEditor && !blocked) {
+      input.addEventListener('input', () => { editorSession.markDirty(); });
+      // Single-line frontmatter scalar: Enter never breaks the line, and
+      // a pasted multi-line value is flattened to one line at paste time.
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) e.preventDefault();
+      });
+      input.addEventListener('paste', (e) => {
+        e.preventDefault();
+        const text = (e.clipboardData?.getData('text/plain') ?? '')
+          .replace(/\s*[\r\n]\s*/g, ' ').trim();
+        if (text === '') return;
+        const start = input.selectionStart ?? input.value.length;
+        const end = input.selectionEnd ?? input.value.length;
+        input.value = `${input.value.slice(0, start)}${text}${input.value.slice(end)}`;
+        editorSession.markDirty();
+        input.selectionStart = input.selectionEnd = start + text.length;
+      });
+    }
+    section.append(input);
+    synopsisPanelInput = input;
+    if (blocked) {
+      const note = document.createElement('p');
+      note.className = 'panel-empty';
+      note.textContent = 'Multi-line synopsis — edit the file in a text editor.';
+      section.append(note);
+    }
+  }
   root.append(section);
 }
 
@@ -1755,6 +1865,11 @@ function destroyEditor() {
   }
   state.saveFn = null;
   state.openNote = null;
+  // The cached synopsis input belongs to the destroyed editor's note;
+  // drop it so the next render rebuilds for the new scene instead of
+  // trusting a stale key.
+  synopsisPanelKey = null;
+  synopsisPanelInput = null;
   // Unsaved-edit preview dies with the editor.
   state.liveBaseline = null;
   state.liveDelta = 0;
@@ -1857,92 +1972,57 @@ async function renderEditor(path) {
   const shell = document.createElement('div');
   shell.className = 'editor-shell';
 
+  const header = document.createElement('div');
+  header.className = 'editor-header';
   const title = document.createElement('h2');
   title.className = 'editor-title';
   title.textContent = note.title;
-  shell.append(title);
+  const actions = document.createElement('div');
+  actions.className = 'editor-actions';
+  header.append(title, actions);
+  shell.append(header);
 
-  let syn = null;
   let statusInput = null;
   if (kind === 'scene') {
-    const fieldRow = document.createElement('div');
-    fieldRow.className = 'field-row';
-
-    const labelSyn = document.createElement('label');
-    labelSyn.className = 'field-label';
-    labelSyn.textContent = 'Synopsis';
-    syn = document.createElement('textarea');
-    syn.className = 'field-textarea';
-    syn.rows = 3;
-    syn.value = note.frontmatter.synopsis ?? '';
-
-    const fieldNote = document.createElement('div');
-    fieldNote.className = 'field-note';
-
-    // A block/multi-line value cannot be edited through this single-line
-    // field — show it read-only and point at a text editor instead.
+    // Status sits beside the scene title in the pinned header. Synopsis
+    // lives in the right panel (renderSynopsisPanel) — not above the
+    // editor. A block/multi-line status cannot be edited through this
+    // single-line field, so it shows read-only with a note.
     const blockKeys = Array.isArray(note.blockKeys) ? note.blockKeys : [];
-    const synBlocked = blockKeys.includes('synopsis');
     const statusBlocked = blockKeys.includes('status');
-    if (synBlocked) {
-      syn.value = '';
-      syn.readOnly = true;
-      fieldNote.textContent = 'Multi-line value — edit the file in a text editor';
-    }
-
-    // Synopsis and status edits are dirty-tracked like body edits, so
-    // navigation guards (confirmDiscardIfDirty / beforeunload) cover them.
-    syn.addEventListener('input', () => { editorSession.markDirty(); });
-
-    // Enter never inserts a line break into this single-line-style field;
-    // a pasted multi-line value is flattened to one line at paste time.
-    syn.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) e.preventDefault();
-    });
-    syn.addEventListener('paste', (e) => {
-      e.preventDefault();
-      const text = (e.clipboardData?.getData('text/plain') ?? '')
-        .replace(/\s*[\r\n]\s*/g, ' ').trim();
-      if (text === '') return;
-      const start = syn.selectionStart ?? syn.value.length;
-      const end = syn.selectionEnd ?? syn.value.length;
-      syn.value = `${syn.value.slice(0, start)}${text}${syn.value.slice(end)}`;
-      editorSession.markDirty();
-      syn.selectionStart = syn.selectionEnd = start + text.length;
-    });
-
-    const labelStatus = document.createElement('label');
-    labelStatus.className = 'field-label';
-    labelStatus.textContent = 'Status';
     statusInput = document.createElement('input');
-    statusInput.className = 'field-input';
+    statusInput.className = 'field-input status-input';
     statusInput.type = 'text';
     statusInput.placeholder = 'draft';
-    statusInput.addEventListener('input', () => { editorSession.markDirty(); });
+    statusInput.title = 'Status';
+    statusInput.setAttribute('aria-label', 'Status');
     statusInput.value = note.frontmatter.status ?? '';
     if (statusBlocked) {
       statusInput.value = '';
       statusInput.readOnly = true;
-      fieldNote.textContent = fieldNote.textContent
-        ? `${fieldNote.textContent} Status is also multi-line.`
-        : 'Multi-line value — edit the file in a text editor';
+      statusInput.title = 'Multi-line value — edit the file in a text editor';
     }
-
-    fieldRow.append(labelSyn, syn, labelStatus, statusInput);
-    if (fieldNote.textContent) fieldRow.append(fieldNote);
-    shell.append(fieldRow);
+    statusInput.addEventListener('input', () => { editorSession.markDirty(); });
+    header.insertBefore(statusInput, actions); // beside the title, before the actions
+    if (statusBlocked) {
+      const noteEl = document.createElement('div');
+      noteEl.className = 'field-note';
+      noteEl.textContent = 'Multi-line status — edit the file in a text editor';
+      shell.append(noteEl);
+    }
   }
 
   const frame = document.createElement('div');
   frame.className = 'editor-frame';
 
-  const toolbarEl = document.createElement('div');
-  toolbarEl.className = 'toolbar';
-
+  // Save lives in the pinned header (top right of the center pane), shaped
+  // like the topbar view tabs with a floppy-diskette icon in their style.
   const saveBtn = document.createElement('button');
-  saveBtn.className = 'btn primary';
+  saveBtn.className = 'view-tab save-btn';
   saveBtn.type = 'button';
-  saveBtn.textContent = 'Save';
+  saveBtn.title = 'Save';
+  saveBtn.setAttribute('aria-label', 'Save');
+  saveBtn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>';
 
   const staleBtn = document.createElement('button');
   staleBtn.className = 'btn';
@@ -1950,27 +2030,28 @@ async function renderEditor(path) {
   staleBtn.textContent = 'Reload from disk';
   staleBtn.hidden = true;
 
-  const toggleLabel = document.createElement('label');
-  toggleLabel.className = 'autocorrect-toggle';
-  const toggleInput = document.createElement('input');
-  toggleInput.type = 'checkbox';
-  toggleInput.checked = state.autocorrectEnabled;
-  toggleInput.addEventListener('change', () => {
-    state.autocorrectEnabled = toggleInput.checked;
-    setStatus(`Autocorrect ${toggleInput.checked ? 'on' : 'off'}.`);
+  // Autocorrect as a tab-shaped toggle button beside Save: accent-filled
+  // (is-on) when enabled, neutral when off. Session-scoped; the editor
+  // reads state.autocorrectEnabled live via isEnabled, so no re-init.
+  const autocorrectBtn = document.createElement('button');
+  autocorrectBtn.className = 'view-tab autocorrect-btn' + (state.autocorrectEnabled ? ' is-on' : '');
+  autocorrectBtn.type = 'button';
+  autocorrectBtn.title = 'Autocorrect typed names → proper spelling';
+  autocorrectBtn.setAttribute('aria-label', 'Autocorrect');
+  autocorrectBtn.setAttribute('aria-pressed', String(state.autocorrectEnabled));
+  autocorrectBtn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><text x="2" y="15.5" font-family="Georgia, serif" font-style="italic" font-size="11" fill="currentColor" stroke="none">a</text><line x1="11" y1="12" x2="17" y2="12"/><polyline points="14.5 9 17.5 12 14.5 15"/><text x="18.5" y="15.5" font-family="Georgia, serif" font-style="italic" font-size="11" fill="currentColor" stroke="none">b</text></svg>';
+  autocorrectBtn.addEventListener('click', () => {
+    state.autocorrectEnabled = !state.autocorrectEnabled;
+    autocorrectBtn.classList.toggle('is-on', state.autocorrectEnabled);
+    autocorrectBtn.setAttribute('aria-pressed', String(state.autocorrectEnabled));
+    setStatus(`Autocorrect ${state.autocorrectEnabled ? 'on' : 'off'}.`);
   });
-  toggleLabel.append(toggleInput, document.createTextNode(' Autocorrect'));
-  toggleLabel.title = 'Autocorrect typed names → proper spelling';
 
-  const wc = document.createElement('span');
-  wc.className = 'wordcount';
-
-  toolbarEl.append(saveBtn, toggleLabel, staleBtn, wc);
-  shell.append(frame, toolbarEl);
+  // All controls sit in the header so only the writing area scrolls.
+  // No word count here — the Metrics panel already shows the scene count.
+  actions.append(autocorrectBtn, staleBtn, saveBtn);
+  shell.append(frame);
   el.append(shell);
-
-  const wcEl = wc;
-  function updateWordCount(text) { wcEl.textContent = fmtWords(countWords(text)); }
 
   let editorControls;
   try {
@@ -1979,7 +2060,6 @@ async function renderEditor(path) {
       initialBody: note.body,
       onChange: (text) => {
         editorSession.markDirty();
-        updateWordCount(text);
         setStatus(`${label}: ${note.title} — unsaved changes`);
         // Live preview of today's count — never written anywhere; the
         // persisted count is only recorded by the server on a real save.
@@ -2006,7 +2086,6 @@ async function renderEditor(path) {
       e.preventDefault();
       openMenu(e, editorControls);
     });
-    updateWordCount(note.body);
   } catch (err) {
     frame.innerHTML = `<div class="empty-state">Editor failed to load: ${escapeHtml(String(err))}. Run <code>npm run build</code>.</div>`;
     return;
@@ -2028,7 +2107,7 @@ async function renderEditor(path) {
     // Flatten any line break that slipped past the input constraints, and
     // send only fields whose value differs from what was loaded — an
     // unchanged field is never re-serialized server-side.
-    const flatSyn = kind === 'scene' ? syn.value.replace(/\s*[\r\n]\s*/g, ' ').trim() || null : null;
+    const flatSyn = kind === 'scene' ? currentSynopsisValue().replace(/\s*[\r\n]\s*/g, ' ').trim() || null : null;
     const flatStatus = kind === 'scene' ? statusInput.value.replace(/\s*[\r\n]\s*/g, ' ').trim() || null : null;
     const ticket = instance.beginSave({ body, synopsis: flatSyn, status: flatStatus });
     const staleSave = () => !ticket.isCurrent();
@@ -2083,7 +2162,7 @@ async function renderEditor(path) {
       // Only clear the dirty flag when the live body, synopsis, and status
       // all still equal what was sent — text typed during the save is
       // unsaved and must stay dirty.
-      const currentSyn = kind === 'scene' ? syn.value.replace(/\s*[\r\n]\s*/g, ' ').trim() || null : null;
+      const currentSyn = kind === 'scene' ? currentSynopsisValue().replace(/\s*[\r\n]\s*/g, ' ').trim() || null : null;
       const currentStatus = kind === 'scene' ? statusInput.value.replace(/\s*[\r\n]\s*/g, ' ').trim() || null : null;
       if (ticket.settle({ body: editorControls.getValue(), synopsis: currentSyn, status: currentStatus })) {
         state.liveBaseline = body;
@@ -2119,11 +2198,13 @@ async function renderEditor(path) {
     if (!fresh) { showNotice('Could not reload the note.', 'error'); return; }
     note = fresh;
     editorControls.setValue(fresh.body);
-    if (kind === 'scene' && syn && statusInput) {
-      syn.value = fresh.frontmatter.synopsis ?? '';
+    if (kind === 'scene' && statusInput) {
+      // Synopsis lives in the panel input; set it directly (same context,
+      // so renderSynopsisPanel would keep the old value).
+      if (synopsisPanelInput) synopsisPanelInput.value = fresh.frontmatter.synopsis ?? '';
+      else renderSynopsisPanel();
       statusInput.value = fresh.frontmatter.status ?? '';
     }
-    wcEl.textContent = fmtWords(fresh.wordCount);
     state.liveWordCount = fresh.wordCount;
     clearTimeout(state.sceneRenderTimer);
     renderSceneCount();
@@ -3311,6 +3392,15 @@ async function importFromVault() {
 // operates on the editor's selection through getSelectionInfo() /
 // wrapSelection(). Pure semantics live in format.js; the popover lives here.
 
+// Standard clipboard first, then formatting, then dictionary (SPEC D1 order
+// extended with Cut/Copy/Paste). Cut/Copy need a selection; Paste is always
+// offered (an empty clipboard is a no-op in the editor control).
+const CLIPBOARD_ITEMS = [
+  { id: 'cut', label: 'Cut', run: (controls) => controls.cutSelection() },
+  { id: 'copy', label: 'Copy', run: (controls) => controls.copySelection() },
+  { id: 'paste', label: 'Paste', run: (controls) => controls.pasteFromClipboard() },
+];
+
 const FORMAT_ITEMS = [
   { id: 'bold', label: 'Bold', open: '**', close: '**' },
   { id: 'italic', label: 'Italic', open: '*', close: '*' },
@@ -3367,6 +3457,25 @@ function openMenu(event, editorControls) {
   const menu = document.createElement('div');
   menu.className = 'menu';
   menu.setAttribute('role', 'menu');
+
+  for (const item of CLIPBOARD_ITEMS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'menu-item';
+    btn.setAttribute('role', 'menuitem');
+    btn.textContent = item.label;
+    btn.disabled = item.id !== 'paste' && !hasSelection;
+    btn.addEventListener('click', async () => {
+      closeMenu();
+      await item.run(editorControls);
+      refocusEditor();
+    });
+    menu.append(btn);
+  }
+
+  const clipDivider = document.createElement('div');
+  clipDivider.className = 'menu-divider';
+  menu.append(clipDivider);
 
   for (const item of FORMAT_ITEMS) {
     const btn = document.createElement('button');

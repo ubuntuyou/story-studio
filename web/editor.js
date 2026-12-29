@@ -161,6 +161,55 @@ export function initEditor(container, { initialBody = '', onChange, getDictionar
     });
   }
 
+  /**
+   * Standard clipboard operations for the right-click menu. Copy writes
+   * the selection via the Clipboard API; cut copies then deletes it in
+   * one dispatch (one undo step, dirty via the update listener); paste
+   * inserts the clipboard text at the selection in one dispatch, applying
+   * the same single-line autocorrect correction as the native paste
+   * handler (multi-line pastes insert raw, as there). All return a
+   * promise of whether anything happened; failures resolve false.
+   */
+  async function copySelection() {
+    const sel = view.state.selection.main;
+    if (sel.empty) return false;
+    try {
+      await navigator.clipboard.writeText(view.state.doc.sliceString(sel.from, sel.to));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function cutSelection() {
+    const sel = view.state.selection.main;
+    if (sel.empty) return false;
+    if (!(await copySelection())) return false;
+    view.dispatch({ changes: { from: sel.from, to: sel.to, insert: '' } });
+    return true;
+  }
+
+  async function pasteFromClipboard() {
+    let text;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      return false;
+    }
+    if (!text) return false;
+    const insert = /[\r\n]/.test(text)
+      ? text
+      : correctPastedText(createDictionary(readEntries()).index, text);
+    const sel = view.state.selection.main;
+    const from = Math.min(sel.from, sel.to);
+    const to = Math.max(sel.from, sel.to);
+    view.dispatch({
+      changes: { from, to, insert },
+      selection: { anchor: from + insert.length },
+    });
+    return true;
+  }
+
   return {
     getValue: () => view.state.doc.toString(),
     setValue: (v) => {
@@ -172,5 +221,8 @@ export function initEditor(container, { initialBody = '', onChange, getDictionar
     },
     getSelectionInfo,
     wrapSelection,
+    copySelection,
+    cutSelection,
+    pasteFromClipboard,
   };
 }

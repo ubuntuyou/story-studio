@@ -445,7 +445,11 @@ are all untouched.
   else `tokenAt` on the caret's line). `wrapSelection(open, close)` wraps
   the selection in one dispatch (one undo step), re-selects the inner text,
   and dispatches NO key event (so the autocorrect handler never fires).
+- `web/editor.js` clipboard controls: `cutSelection()`, `copySelection()`, and
+  `pasteFromClipboard()`. Each edit is one dispatch. A single-line paste gets
+  the same autocorrect correction as a native paste.
 - `web/app.js` — owns the popover (`role="menu"`, built per open), the
+  Cut / Copy / Paste items, the
   four formatting items (Bold `**`, Italic `*`, Underline `<u>`,
   Strikethrough `~~`), Add/Remove to dictionary, the add-spelling prompt,
   and the contextmenu/scroll/outside-click/Escape listeners. The popover is
@@ -517,7 +521,10 @@ scene** — and for later sections (the deferred tag index/collection).
 
 Sections stack top to bottom: **Total Words** (book total; same shared `renderGoalSection()` as the daily goal), **Scene**
 (read-only statistic — the open item's word count, live while typing with an "— unsaved" marker, else the active scene's
-persisted count; no goal, no bar), **Daily Goal** (`archive/tickets/TICKET-daily-goal.md`), then **Characters in scene**. The scene-count
+persisted count; no goal, no bar), **Daily Goal** (`archive/tickets/TICKET-daily-goal.md`), **Snapshots**, then **Synopsis**.
+**Characters in scene** is on the Characters tab. The Synopsis field (`renderSynopsisPanel()`) is the only place to edit a
+synopsis: Save reads it, and an edit marks the editor dirty. It is keyed on `openNote.path`, never on `scenePath`. Outside the
+editor it is read-only. Status, autocorrect, Reload, and Save are in the pinned editor header. The scene-count
 section has no interactive affordance and never claims a goal.
 Design decisions (owner-approved 2026-12-13):
 

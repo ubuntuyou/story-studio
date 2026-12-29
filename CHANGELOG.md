@@ -5,6 +5,41 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- **Editor header** — Save moved from the bottom toolbar to the top right of
+  the center pane as a 44×44 tab-shaped button with a floppy-diskette icon
+  (same style as the topbar view tabs); word count, autocorrect, and
+  Reload-from-disk joined it in the pinned header. Only the writing area
+  scrolls now (the stage no longer does), so the title and controls stay
+  visible. Writing text is 18px (was 15px) on a centered 800px column.
+  Synopsis is a single-line input in one compact 48px row with Status
+  (was a 3-row textarea stacked over Status). QA fixture:
+  `scripts/fixtures/editor-header.json`.
+- **Editor extras** — the right-click menu now opens with Cut / Copy / Paste
+  (via new `web/editor.js` clipboard controls; single-line pastes keep the
+  autocorrect correction). Autocorrect is a 44×44 tab-shaped toggle button
+  with an a→b icon, accent-filled when on (`aria-pressed`). Synopsis moved
+  out of the editor into the Metrics panel under Snapshots, where it is
+  the editable surface (Save reads it; edits mark the editor dirty);
+  status sits beside the scene title in the header. The header word count
+  was removed — the Metrics panel already shows the scene count. The
+  panel synopsis is a textarea that flexes to fill the remaining Metrics
+  panel height (Metrics tabpanel is a flex column; the textarea scrolls
+  internally), still stored as a single line.
+
+### Fixed
+- **Synopsis is per scene** — the Metrics panel synopsis looked global:
+  switching scenes showed the previous scene's synopsis. The panel was
+  keyed on `scenePath`, but the view switch re-rendered it while
+  `openNote` still held the previous scene, so it rebuilt with the old
+  note's synopsis under the new scene's key and the real load then
+  early-returned. The panel is now keyed on the note that owns the value
+  (`openNote.path`), the cached input is dropped when the editor is
+  destroyed, and `currentSynopsisValue` only trusts an input built for
+  the open note. Storage was already per scene (each scene file's
+  `synopsis:` frontmatter). QA fixture:
+  `scripts/fixtures/synopsis-per-scene.json`.
+
 ## [0.7.0] — 2026-12-22
 
 ### Changed
