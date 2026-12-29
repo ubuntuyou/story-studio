@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-29
+
 ### Changed
 - **Field Journal theme** — fifth style (`journal`): sage/moss on cream in
   light, forest floor in dark. Center panel and timeline use a faint

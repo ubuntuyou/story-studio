@@ -1,6 +1,6 @@
 {
   "name": "story-studio",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "Desktop writing studio for long fiction — binder, corkboard, editor, compile. Reads and writes plain Markdown files.",
   "license": "MIT",
   "type": "module",
