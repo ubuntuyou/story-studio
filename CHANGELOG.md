@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-29
+
 ### Changed
 - **Editor header** — Save moved from the bottom toolbar to the top right of
   the center pane as a 44×44 tab-shaped button with a floppy-diskette icon
@@ -26,6 +28,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
   panel synopsis is a textarea that flexes to fill the remaining Metrics
   panel height (Metrics tabpanel is a flex column; the textarea scrolls
   internally), still stored as a single line.
+- **README** — describes the current editor, Metrics panel, right-click menu,
+  and macOS first launch. The screenshots now show a synthetic demo project.
 
 ### Fixed
 - **Synopsis is per scene** — the Metrics panel synopsis looked global:
