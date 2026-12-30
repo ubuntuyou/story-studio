@@ -2689,6 +2689,8 @@ function fmtSnapshotTime(iso) {
 function renderSnapshotsPanel() {
   const root = document.getElementById('panel-snapshots');
   if (!root) return;
+  const requested = state.projectPath;
+  const previousList = document.getElementById('panel-snapshots-list');
   root.innerHTML = '';
 
   const section = document.createElement('section');
@@ -2767,6 +2769,12 @@ function renderSnapshotsPanel() {
   const listWrap = document.createElement('div');
   listWrap.className = 'panel-list';
   listWrap.id = 'panel-snapshots-list';
+  listWrap.dataset.project = requested ?? '';
+  // Keep the rows of the same project until the fetch returns. An empty list
+  // collapses the section, and the panel flashes on every scene switch.
+  if (previousList?.dataset.project === listWrap.dataset.project) {
+    listWrap.append(...previousList.childNodes);
+  }
   section.append(listWrap);
 
   if (state.snapshotNotice) {
@@ -2783,6 +2791,7 @@ function renderSnapshotsPanel() {
   (async () => {
     let snaps = [];
     try { snaps = await listSnapshots(); } catch { snaps = []; }
+    if (requested !== state.projectPath) return; // another project opened during the fetch
     const current = document.getElementById('panel-snapshots-list');
     if (!current) return; // panel re-rendered while we were fetching
     current.innerHTML = '';
