@@ -239,6 +239,13 @@ match is a valid answer (`|| true`), not a failure.
   behind the single `window.confirm` adapter; `state.dirty` and
   `editorRenderToken` no longer exist.
 
+## UI refinement (2026-12-29)
+
+- `web/status.js` interprets the raw `status:` value. Never rewrite an unlisted value.
+- Paint the Save button only through `syncSaveButton` (session `onDirtyChange`).
+- Use tokens for color and `min(Npx, var(--radius))` for corners. `test/style.test.js`
+  enforces token coverage and contrast. See `ARCHITECTURE.md` § UI refinement.
+
 ## Doc layout
 
 - The root holds active work only: `SPEC_*.md`, `TICKET-*.md`, `GATE_*.md`.

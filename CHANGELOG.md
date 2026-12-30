@@ -5,6 +5,32 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- **Settings menu** — each theme is a row with a preview in its own colors. The
+  selection has a check. "Close project" is a quiet row.
+- **Scene cards** — the number and drag handle share the gutter. Status, word
+  count, and Open share one footer line. A click on the card opens the scene.
+- **Binder** — compact rows with plain numbers. A plus button in each heading
+  replaces the dashed "Add" boxes, and the prompt opens under the heading.
+- **Metrics panel** — one row pattern: label on the left, value on the right.
+- **Top bar** — icons without boxes and a drawn settings icon.
+- **Editor header** — a status menu (with a Custom entry), a labeled Autocorrect
+  toggle, and a Save button that fills only while there are unsaved edits.
+- Cmd+S also saves from the status and synopsis fields.
+- Timeline cards show the word count only. The edit date stays in the inspector.
+
+### Fixed
+- The selected theme and mode in the settings menu are readable.
+- The Classic theme shadow is translucent again.
+- Cards have a fill in the Classic, Editorial, and Field Journal themes.
+- Editorial ruled lines no longer cross card text.
+- The focused editor no longer shows dotted lines beside the page.
+- "Add" button text stays visible on hover.
+- The project picker no longer shows an empty Metrics panel.
+- Secondary text reaches 4.5:1 contrast in every theme.
+- The build ID no longer uses the accent color.
+- Menus and fields follow the corner size of the theme.
+
 ## [0.9.0] — 2026-12-29
 
 ### Changed

@@ -122,3 +122,20 @@ test('A-M3.11: sameFields treats null and null as equal and null and empty strin
   assert.equal(sameFields({ body: null, synopsis: null, status: null }, { body: '', synopsis: null, status: null }), false);
   assert.equal(sameFields({ body: 'x', synopsis: 'y', status: 'z' }, { body: 'x', synopsis: 'y', status: 'z' }), true);
 });
+
+test('onDirtyChange fires once per real change, on every path that moves the flag', () => {
+  const seen = [];
+  const s = createEditorSession({ confirm: () => true, onDirtyChange: (v) => seen.push(v) });
+  const inst = s.open();
+  s.markDirty();
+  s.markDirty();
+  const sent = { body: 'a', synopsis: null, status: null };
+  inst.beginSave(sent).settle({ ...sent, body: 'b' }); // newer edits: no change
+  assert.deepEqual(seen, [true]);
+  inst.beginSave(sent).settle({ ...sent });
+  s.markDirty();
+  s.requestLeave('leave?');
+  s.markDirty();
+  s.close();
+  assert.deepEqual(seen, [true, false, true, false, true, false]);
+});

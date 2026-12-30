@@ -18,6 +18,7 @@ import { isWrapped } from './format.js';
 import { splitManuscriptByScenes, assignBeats } from './reading.js';
 import { parseTheme, serializeTheme, resolveTheme, isValidTheme, DEFAULT_THEME } from './theme.js';
 import { createEditorSession } from './session.js';
+import { statusKind, statusLabel, statusChoices } from './status.js';
 
 const state = {
   // Session-level keys (not per-project): view, autocorrectEnabled, overlayOpen,
@@ -93,7 +94,6 @@ const DICT_STORAGE_KEY = 'story-studio.dictionary';
 const THEME_STORAGE_KEY = 'story-studio.theme';
 
 const SECTION_LABEL = { scene: 'Scene', plot: 'Plot', character: 'Character' };
-const ADD_STATIC_LABEL = { scene: '+ Add scene', plot: '+ Add plot note', character: '+ Add character' };
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -500,7 +500,7 @@ async function removeCharacterFromScene(scene, entry) {
 // The caller passes display strings; state transitions stay in the callers.
 function renderGoalSection({
   containerId, label, editing, busy, draft, notice, error,
-  hasTarget, target, countValue, countText, countTitle,
+  hasTarget, target, unsetText, unsetAction, countValue, countText, countTitle,
   barAriaLabel, barTitleSuffix, barAriaExtra, inputAriaLabel, btnTitleSet, btnTitleUnset,
   onOpen, onCancel, onCommit, onDraftInput, onNoticeReload,
 }) {
@@ -511,14 +511,22 @@ function renderGoalSection({
   const section = document.createElement('section');
   section.className = 'goal-section';
 
-  // Line 1 — label left, target right (or its input).
-  const line1 = document.createElement('div');
-  line1.className = 'goal-label-row';
+  // One row: label left, "count of target" right. The target (or its input
+  // while editing) is the edit control. Without a target a second row offers
+  // to set one.
+  const row = document.createElement('div');
+  row.className = 'goal-label-row';
   const title = document.createElement('span');
   title.className = 'goal-title';
   title.textContent = label;
-  line1.append(title);
+  const count = document.createElement('span');
+  count.className = 'goal-count';
+  count.title = countTitle;
+  count.textContent = countText;
+  row.append(title, count);
+  section.append(row);
 
+  let control;
   if (editing) {
     const input = document.createElement('input');
     input.type = 'number';
@@ -527,7 +535,7 @@ function renderGoalSection({
     input.step = '1';
     input.className = 'goal-input';
     input.setAttribute('aria-label', inputAriaLabel);
-    input.placeholder = 'Target';
+    input.placeholder = 'Words';
     input.value = draft ?? '';
     input.disabled = busy;
     input.addEventListener('input', () => { onDraftInput(input.value); });
@@ -535,34 +543,34 @@ function renderGoalSection({
       if (e.key === 'Enter') { e.preventDefault(); onCommit(input.value); }
       else if (e.key === 'Escape') { e.stopPropagation(); onCancel(); }
     });
-    line1.append(input);
     requestAnimationFrame(() => { input.focus(); input.select(); });
+    control = input;
   } else {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'goal-target' + (hasTarget ? '' : ' is-unset') + (busy ? ' is-busy' : '');
-    btn.textContent = hasTarget ? `${target.toLocaleString('en-US')} words` : 'Set target';
+    btn.textContent = hasTarget ? target.toLocaleString('en-US') : unsetAction;
     btn.title = hasTarget ? btnTitleSet : btnTitleUnset;
     btn.setAttribute('aria-label', btn.title);
     btn.disabled = busy;
     btn.addEventListener('click', onOpen);
-    line1.append(btn);
+    control = btn;
   }
-  section.append(line1);
 
-  // Line 2 — count left (fixed width), bar filling the rest of the line.
-  const line2 = document.createElement('div');
-  line2.className = 'goal-line2';
-  const count = document.createElement('span');
-  count.className = 'goal-count';
-  count.textContent = countText;
-  count.title = countTitle;
-  line2.append(count);
+  if (hasTarget || editing) {
+    count.append(' of ', control);
+  } else {
+    const unset = document.createElement('div');
+    unset.className = 'goal-label-row';
+    const none = document.createElement('span');
+    none.className = 'goal-none';
+    none.textContent = unsetText;
+    unset.append(none, control);
+    section.append(unset);
+  }
 
   if (hasTarget) {
     const pct = Math.min(100, Math.round((countValue / target) * 100));
-    const barWrap = document.createElement('div');
-    barWrap.className = 'goal-bar-row';
     const bar = document.createElement('div');
     bar.className = 'progress';
     bar.setAttribute('role', 'progressbar');
@@ -577,10 +585,8 @@ function renderGoalSection({
     fill.className = 'progress-fill';
     fill.style.width = `${pct}%`;
     bar.append(fill);
-    barWrap.append(bar);
-    line2.append(barWrap);
+    section.append(bar);
   }
-  section.append(line2);
 
   if (notice) {
     const noticeEl = document.createElement('div');
@@ -625,8 +631,8 @@ function currentSceneStat() {
   return null;
 }
 
-// A read-only statistic, styled like the goal sections: label + count on line 1,
-// the item title (+ unsaved marker) on line 2. No goal, no bar, no affordances.
+// A read-only statistic, styled like the goal sections: one row, label left and
+// count right. The Save button carries the unsaved state.
 function renderSceneCount() {
   const root = document.getElementById('panel-scene');
   if (!root) return;
@@ -651,18 +657,14 @@ function renderSceneCount() {
   line1.className = 'goal-label-row';
   const label = document.createElement('span');
   label.className = 'goal-title';
-  label.textContent = stat.label;
+  label.textContent = `This ${stat.label.toLowerCase()}`;
   line1.append(label);
   const value = document.createElement('span');
-  value.className = 'scene-count-value';
-  value.textContent = fmtWords(stat.count);
+  value.className = 'goal-count';
+  value.title = stat.title;
+  value.textContent = stat.count.toLocaleString('en-US');
   line1.append(value);
   section.append(line1);
-
-  const line2 = document.createElement('div');
-  line2.className = 'scene-count-title';
-  line2.textContent = stat.title + (stat.unsaved ? ' — unsaved' : '');
-  section.append(line2);
 
   root.append(section);
   renderSynopsisPanel();
@@ -783,7 +785,9 @@ function renderWordTarget() {
   const hasTarget = target !== null && target !== undefined && target > 0;
   renderGoalSection({
     containerId: 'panel-word-target',
-    label: 'Total Words',
+    label: 'Book',
+    unsetText: 'No book target',
+    unsetAction: 'Set target',
     editing: state.targetEditing,
     busy: state.targetBusy,
     draft: state.targetDraft,
@@ -792,7 +796,7 @@ function renderWordTarget() {
     hasTarget,
     target,
     countValue: total,
-    countText: fmtWords(total),
+    countText: total.toLocaleString('en-US'),
     countTitle: 'Total words in the manuscript',
     barAriaLabel: 'Book word target progress',
     barTitleSuffix: '',
@@ -902,6 +906,7 @@ function applyTheme() {
   const resolved = resolveTheme(state.theme, systemDark());
   document.documentElement.dataset.themeStyle = resolved.style;
   document.documentElement.dataset.themeMode = resolved.resolved;
+  for (const swatch of document.querySelectorAll('.theme-swatch')) swatch.dataset.themeMode = resolved.resolved;
   syncSettingsMenu();
 }
 
@@ -924,12 +929,12 @@ function setTheme(patch) {
 }
 
 function syncSettingsMenu() {
-  for (const btn of document.querySelectorAll('[data-theme-style]')) {
+  for (const btn of document.querySelectorAll('button[data-theme-style]')) {
     const on = btn.dataset.themeStyle === state.theme.style;
     btn.classList.toggle('is-active', on);
     btn.setAttribute('aria-checked', String(on));
   }
-  for (const btn of document.querySelectorAll('[data-theme-mode]')) {
+  for (const btn of document.querySelectorAll('button[data-theme-mode]')) {
     const on = btn.dataset.themeMode === state.theme.mode;
     btn.classList.toggle('is-active', on);
     btn.setAttribute('aria-checked', String(on));
@@ -962,17 +967,17 @@ function wireSettingsMenu() {
   if (!btn || !menu) return;
   btn.addEventListener('click', () => { state.settingsOpen ? closeSettingsMenu() : openSettingsMenu(); });
   menu.addEventListener('click', (e) => {
-    const target = e.target.closest('[data-theme-style], [data-theme-mode]');
+    const target = e.target.closest('button[data-theme-style], button[data-theme-mode]');
     if (!target) return;
     if (target.dataset.themeStyle) setTheme({ style: target.dataset.themeStyle });
     else if (target.dataset.themeMode) setTheme({ mode: target.dataset.themeMode });
   });
   menu.addEventListener('keydown', (e) => {
     if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) return;
-    const current = e.target.closest('[data-theme-style], [data-theme-mode]');
+    const current = e.target.closest('button[data-theme-style], button[data-theme-mode]');
     if (!current) return;
     e.preventDefault();
-    const group = current.parentElement.querySelectorAll('[data-theme-style], [data-theme-mode]');
+    const group = current.parentElement.querySelectorAll('button[data-theme-style], button[data-theme-mode]');
     const idx = [...group].indexOf(current);
     const delta = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
     const next = group[(idx + delta + group.length) % group.length];
@@ -1156,7 +1161,9 @@ function renderDailyGoal() {
   const hasTarget = target !== null && target > 0;
   renderGoalSection({
     containerId: 'panel-daily-goal',
-    label: 'Daily Goal',
+    label: 'Today',
+    unsetText: 'No daily goal',
+    unsetAction: 'Set goal',
     editing: state.dailyEditing,
     busy: state.dailyBusy,
     draft: state.dailyDraft,
@@ -1166,8 +1173,8 @@ function renderDailyGoal() {
     target,
     countValue: dayCount,
     countText: liveDelta > 0
-      ? `${tracked.toLocaleString('en-US')} + ${liveDelta.toLocaleString('en-US')} words`
-      : fmtWords(dayCount),
+      ? `${tracked.toLocaleString('en-US')} + ${liveDelta.toLocaleString('en-US')}`
+      : dayCount.toLocaleString('en-US'),
     countTitle: liveDelta > 0
       ? `Words added today — ${liveDelta.toLocaleString('en-US')} unsaved in the editor`
       : 'Words added today',
@@ -1253,6 +1260,8 @@ async function commitDailyGoal(rawValue) {
 
 // ---------- Binder rendering ----------
 
+const PLUS_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>';
+
 function emptyLi(text) {
   const li = document.createElement('li');
   li.className = 'binder-empty';
@@ -1288,35 +1297,39 @@ function railRow({ path, title, kind, missing, active }) {
   return li;
 }
 
+function railAddButton(section) {
+  return document.querySelector(`.rail-add[data-add="${section}"]`);
+}
+
+function wireRailAdd() {
+  for (const section of ['scene', 'character']) {
+    railAddButton(section).addEventListener('click', () => {
+      if (!state.project) return;
+      const other = state.addPrompt;
+      state.addPrompt = section;
+      state.addError = null;
+      if (section === 'character') document.querySelector('.binder-chars').open = true;
+      if (other && other !== section) renderAddSlot(other);
+      renderAddSlot(section);
+    });
+  }
+  railAddButton('plot').addEventListener('click', () => { if (state.project) submitPlotAdd(); });
+  railAddButton('dictionary').addEventListener('click', () => {
+    state.dictAddOpen = true;
+    state.dictError = null;
+    renderDictAddSlot();
+  });
+}
+
 function renderAddSlot(section) {
   const slot = document.getElementById(`add-${section}`);
   if (!slot) return;
   slot.innerHTML = '';
-  if (section === 'plot' && state.project.plot) return; // + Add only in the empty state
-
-  if (section === 'scene' || section === 'character') {
-    if (state.addPrompt === section) {
-      slot.append(buildAddPrompt(section));
-    } else {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'add-btn';
-      btn.textContent = ADD_STATIC_LABEL[section];
-      btn.addEventListener('click', () => {
-        state.addPrompt = section;
-        state.addError = null;
-        renderAddSlot(section);
-      });
-      slot.append(btn);
-    }
-  } else { // plot — no prompt, the button applies immediately
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'add-btn';
-    btn.textContent = ADD_STATIC_LABEL.plot;
-    btn.addEventListener('click', () => submitPlotAdd());
-    slot.append(btn);
-  }
+  // The heading's plus button opens the prompt; the plot has one only when
+  // the plot note is absent.
+  const addBtn = railAddButton(section);
+  addBtn.hidden = section === 'plot' ? Boolean(state.project.plot) : state.addPrompt === section;
+  if (section !== 'plot' && state.addPrompt === section) slot.append(buildAddPrompt(section));
 
   const error = state.addError && state.addError.section === section ? state.addError.message : null;
   if (error) {
@@ -1362,6 +1375,95 @@ function renderBinder() {
   renderAddSlot('plot');
   renderAddSlot('character')
   renderDictionary()
+}
+
+// ---------- Scene status (cards, editor header) ----------
+
+const svgIcon = (body, size) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
+const STATUS_ICON = {
+  done: svgIcon('<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="M7.5 12.5l3 3 6-6.5" stroke="var(--surface)"/>', 14),
+  wip: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/>', 14),
+  other: svgIcon('<circle cx="12" cy="12" r="9"/>', 14),
+};
+const CARET_ICON = svgIcon('<path d="M6 9l6 6 6-6"/>', 14).replace('<svg ', '<svg class="status-caret" ');
+const GRIP_ICON = svgIcon('<g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g>', 16);
+
+function setStatusIcon(el, raw) {
+  const kind = statusKind(raw);
+  el.classList.toggle('is-done', kind === 'done');
+  el.classList.toggle('is-wip', kind === 'wip');
+  el.querySelector('svg')?.remove();
+  el.insertAdjacentHTML('afterbegin', STATUS_ICON[kind]);
+}
+
+function statusBadge(raw) {
+  const el = document.createElement('span');
+  el.className = 'scene-status';
+  el.append(statusLabel(raw));
+  setStatusIcon(el, raw);
+  return el;
+}
+
+/* The editor's status menu. `value` reads and writes the raw frontmatter
+ * string. "Custom…" swaps the menu for a text field; Escape restores it. */
+function buildStatusControl({ value, onChange }) {
+  const el = document.createElement('div');
+  el.className = 'status-control';
+  let current = value;
+  const set = (next) => {
+    if (next === current) return;
+    current = next;
+    onChange();
+  };
+
+  function showMenu({ focus = false } = {}) {
+    const pick = document.createElement('span');
+    pick.className = 'scene-status status-pick';
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', 'Status');
+    select.title = 'Status';
+    for (const c of statusChoices(current)) select.add(new Option(c.label, c.value));
+    const custom = new Option('Custom…', '');
+    select.add(custom);
+    select.value = current;
+    select.addEventListener('change', () => {
+      if (select.selectedOptions[0] === custom) { showField(); return; }
+      set(select.value);
+      setStatusIcon(pick, current);
+    });
+    pick.append(select);
+    setStatusIcon(pick, current);
+    pick.insertAdjacentHTML('beforeend', CARET_ICON);
+    el.replaceChildren(pick);
+    if (focus) select.focus();
+  }
+
+  function showField() {
+    const before = current;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'field-input status-input';
+    input.placeholder = 'Custom status';
+    input.setAttribute('aria-label', 'Custom status');
+    input.value = current;
+    // Each keystroke updates the value, so Cmd+S saves what is on screen.
+    input.addEventListener('input', () => { set(input.value); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); showMenu({ focus: true }); }
+      else if (e.key === 'Escape') { e.stopPropagation(); set(before); showMenu({ focus: true }); }
+    });
+    input.addEventListener('blur', () => { if (el.contains(input)) showMenu(); });
+    el.replaceChildren(input);
+    input.focus();
+    input.select();
+  }
+
+  showMenu();
+  return {
+    el,
+    get value() { return current; },
+    set value(next) { current = next; showMenu(); },
+  };
 }
 
 // ---------- Corkboard ----------
@@ -1437,7 +1539,7 @@ function renderCorkboard() {
     const grip = document.createElement('button');
     grip.type = 'button';
     grip.className = 'card-grip';
-    grip.textContent = '\u283F';
+    grip.innerHTML = GRIP_ICON;
     grip.draggable = !state.reordering;
     grip.setAttribute('aria-label', `Drag to reorder ${scene.title}`);
     grip.title = `Drag to reorder "${scene.title}"`;
@@ -1471,47 +1573,42 @@ function renderCorkboard() {
 
     const num = document.createElement('span');
     num.className = 'card-num';
-    num.textContent = String(index + 1).padStart(2, '0');
+    num.textContent = String(index + 1);
 
     const title = document.createElement('h2');
     title.textContent = scene.title;
-
-    const status = document.createElement('span');
-    status.className = 'card-status';
-    const statusRaw = scene.status || 'unmarked';
-    const low = String(statusRaw).toLowerCase();
-    if (low === 'done' || low === 'complete' || low === 'final') {
-      status.textContent = '✓ Done';
-      status.classList.add('is-done');
-    } else if (low === 'wip') {
-      status.textContent = '◐ In progress';
-      status.classList.add('in-progress');
-    } else {
-      status.textContent = `○ ${statusRaw}`;
-      status.classList.add('unmarked');
-    }
 
     const body = document.createElement('p');
     body.className = 'card-body';
     body.textContent = scene.synopsis || scene.excerpt || 'No synopsis or excerpt yet.';
 
-    const meta = document.createElement('div');
-    meta.className = 'card-meta';
+    const foot = document.createElement('div');
+    foot.className = 'card-foot';
     const words = document.createElement('span');
     words.textContent = fmtWords(scene.wordCount);
-    const mtime = document.createElement('span');
-    mtime.textContent = scene.missing ? 'missing' : '';
-    if (scene.missing) mtime.style.color = 'var(--danger)';
-    meta.append(words);
-    meta.append(mtime);
+    foot.append(statusBadge(scene.status), words);
+    if (scene.missing) {
+      const missing = document.createElement('span');
+      missing.className = 'card-missing';
+      missing.textContent = 'Missing';
+      foot.append(missing);
+    }
 
+    // The Open button is the keyboard path; a click anywhere else on the card
+    // does the same, except on the drag handle or after selecting text.
     const open = document.createElement('button');
     open.className = 'card-open';
     open.type = 'button';
-    open.textContent = 'Open in editor';
-    open.addEventListener('click', () => openItem(scene.path));
+    open.textContent = 'Open';
+    open.setAttribute('aria-label', `Open ${scene.title} in the editor`);
+    foot.append(open);
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('.card-grip')) return;
+      if (!e.target.closest('.card-open') && String(window.getSelection())) return;
+      openItem(scene.path);
+    });
 
-    card.append(grip, num, title, status, body, meta, open);
+    card.append(grip, num, title, body, foot);
 
     grid.append(card);
   }
@@ -1819,7 +1916,9 @@ async function timelineAddScene(title) {
 // token, the save-settle rule, and the leave guard. This is the single
 // window.confirm adapter; currentEditorInstance tracks the live editor so
 // confirmRemove can discard only through a current instance.
-const editorSession = createEditorSession({ confirm: (t) => window.confirm(t) });
+const editorSession = createEditorSession({ confirm: (t) => window.confirm(t), onDirtyChange: () => syncSaveButton?.() });
+// Set while an editor is open: repaints its Save button from the session.
+let syncSaveButton = null;
 // Read-only bridge for the desktop shell: on window close it reads this
 // getter to decide whether to ask Stay/Leave. No mutation site — it always
 // reflects the session's dirty flag.
@@ -1857,6 +1956,7 @@ function openNote(path) {
 }
 
 function destroyEditor() {
+  syncSaveButton = null;
   editorSession.close();
   currentEditorInstance = null;
   if (state.editor) {
@@ -1990,20 +2090,22 @@ async function renderEditor(path) {
     // single-line field, so it shows read-only with a note.
     const blockKeys = Array.isArray(note.blockKeys) ? note.blockKeys : [];
     const statusBlocked = blockKeys.includes('status');
-    statusInput = document.createElement('input');
-    statusInput.className = 'field-input status-input';
-    statusInput.type = 'text';
-    statusInput.placeholder = 'draft';
-    statusInput.title = 'Status';
-    statusInput.setAttribute('aria-label', 'Status');
-    statusInput.value = note.frontmatter.status ?? '';
     if (statusBlocked) {
-      statusInput.value = '';
-      statusInput.readOnly = true;
-      statusInput.title = 'Multi-line value — edit the file in a text editor';
+      const input = document.createElement('input');
+      input.className = 'field-input status-input';
+      input.type = 'text';
+      input.readOnly = true;
+      input.title = 'Multi-line value — edit the file in a text editor';
+      input.setAttribute('aria-label', 'Status');
+      statusInput = input;
+      header.insertBefore(input, actions);
+    } else {
+      statusInput = buildStatusControl({
+        value: note.frontmatter.status ?? '',
+        onChange: () => editorSession.markDirty(),
+      });
+      header.insertBefore(statusInput.el, actions); // beside the title, before the actions
     }
-    statusInput.addEventListener('input', () => { editorSession.markDirty(); });
-    header.insertBefore(statusInput, actions); // beside the title, before the actions
     if (statusBlocked) {
       const noteEl = document.createElement('div');
       noteEl.className = 'field-note';
@@ -2015,14 +2117,19 @@ async function renderEditor(path) {
   const frame = document.createElement('div');
   frame.className = 'editor-frame';
 
-  // Save lives in the pinned header (top right of the center pane), shaped
-  // like the topbar view tabs with a floppy-diskette icon in their style.
+  // Save lives in the pinned header (top right of the center pane). It fills
+  // only while there are unsaved edits.
   const saveBtn = document.createElement('button');
-  saveBtn.className = 'view-tab save-btn';
+  saveBtn.className = 'editor-btn save-btn';
   saveBtn.type = 'button';
-  saveBtn.title = 'Save';
-  saveBtn.setAttribute('aria-label', 'Save');
-  saveBtn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>';
+  let saving = false;
+  syncSaveButton = () => {
+    const dirty = editorSession.isDirty();
+    saveBtn.classList.toggle('is-dirty', dirty);
+    saveBtn.disabled = saving || !dirty;
+    saveBtn.textContent = dirty ? 'Save' : 'Saved';
+  };
+  syncSaveButton();
 
   const staleBtn = document.createElement('button');
   staleBtn.className = 'btn';
@@ -2030,19 +2137,16 @@ async function renderEditor(path) {
   staleBtn.textContent = 'Reload from disk';
   staleBtn.hidden = true;
 
-  // Autocorrect as a tab-shaped toggle button beside Save: accent-filled
-  // (is-on) when enabled, neutral when off. Session-scoped; the editor
+  // Autocorrect is a labeled toggle beside Save, tinted while on. Session-scoped; the editor
   // reads state.autocorrectEnabled live via isEnabled, so no re-init.
   const autocorrectBtn = document.createElement('button');
-  autocorrectBtn.className = 'view-tab autocorrect-btn' + (state.autocorrectEnabled ? ' is-on' : '');
+  autocorrectBtn.className = 'editor-btn autocorrect-btn';
   autocorrectBtn.type = 'button';
   autocorrectBtn.title = 'Autocorrect typed names → proper spelling';
-  autocorrectBtn.setAttribute('aria-label', 'Autocorrect');
   autocorrectBtn.setAttribute('aria-pressed', String(state.autocorrectEnabled));
-  autocorrectBtn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><text x="2" y="15.5" font-family="Georgia, serif" font-style="italic" font-size="11" fill="currentColor" stroke="none">a</text><line x1="11" y1="12" x2="17" y2="12"/><polyline points="14.5 9 17.5 12 14.5 15"/><text x="18.5" y="15.5" font-family="Georgia, serif" font-style="italic" font-size="11" fill="currentColor" stroke="none">b</text></svg>';
+  autocorrectBtn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><text x="2" y="15.5" font-family="Georgia, serif" font-style="italic" font-size="11" fill="currentColor" stroke="none">a</text><line x1="11" y1="12" x2="17" y2="12"/><polyline points="14.5 9 17.5 12 14.5 15"/><text x="18.5" y="15.5" font-family="Georgia, serif" font-style="italic" font-size="11" fill="currentColor" stroke="none">b</text></svg>Autocorrect';
   autocorrectBtn.addEventListener('click', () => {
     state.autocorrectEnabled = !state.autocorrectEnabled;
-    autocorrectBtn.classList.toggle('is-on', state.autocorrectEnabled);
     autocorrectBtn.setAttribute('aria-pressed', String(state.autocorrectEnabled));
     setStatus(`Autocorrect ${state.autocorrectEnabled ? 'on' : 'off'}.`);
   });
@@ -2092,11 +2196,10 @@ async function renderEditor(path) {
   }
   if (!instance.isCurrent()) { try { editorControls.destroy(); } catch {} return; }
 
-  let saving = false;
   async function doSave() {
     if (saving) return;
     saving = true;
-    saveBtn.disabled = true;
+    syncSaveButton?.();
     // The save ticket is bound to this editor instance. If a newer render
     // supersedes it while an await below is in flight, the save must not
     // touch the session's dirty flag, liveBaseline / liveDelta, or
@@ -2185,8 +2288,8 @@ async function renderEditor(path) {
       showNotice(`Save failed: ${err.message}`, 'error');
       setStatus('Save failed.');
     } finally {
-      if (!staleSave()) saveBtn.disabled = false;
       saving = false;
+      if (!staleSave()) syncSaveButton?.();
     }
   }
 
@@ -2593,6 +2696,16 @@ function renderSnapshotsPanel() {
   const heading = document.createElement('h2');
   heading.className = 'panel-heading';
   heading.textContent = 'Snapshots';
+  if (!state.snapshotOpen) {
+    const create = document.createElement('button');
+    create.type = 'button';
+    create.className = 'rail-add';
+    create.title = 'New snapshot';
+    create.setAttribute('aria-label', 'New snapshot');
+    create.innerHTML = PLUS_ICON;
+    create.addEventListener('click', () => { state.snapshotOpen = true; state.snapshotNotice = null; renderSnapshotsPanel(); });
+    heading.append(create);
+  }
   section.append(heading);
 
   // Create affordance / inline prompt.
@@ -2648,16 +2761,6 @@ function renderSnapshotsPanel() {
     prompt.append(input, create, cancel);
     section.append(prompt);
     requestAnimationFrame(() => input.focus());
-  } else {
-    const row = document.createElement('div');
-    row.className = 'panel-footer';
-    const create = document.createElement('button');
-    create.type = 'button';
-    create.className = 'add-btn';
-    create.textContent = '+ New snapshot';
-    create.addEventListener('click', () => { state.snapshotOpen = true; state.snapshotNotice = null; renderSnapshotsPanel(); });
-    row.append(create);
-    section.append(row);
   }
 
   // List (fetched async; re-render the container when it arrives).
@@ -2958,6 +3061,7 @@ function cancelAdd(section) {
   state.addPrompt = null;
   state.addError = null;
   renderAddSlot(section);
+  railAddButton(section).focus();
 }
 
 async function submitAdd(section, value) {
@@ -3248,20 +3352,8 @@ function renderDictAddSlot() {
   if (!slot) return;
   slot.innerHTML = '';
 
-  if (state.dictAddOpen) {
-    slot.append(buildDictAddPrompt());
-  } else {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'add-btn';
-    btn.textContent = '+ Add entry';
-    btn.addEventListener('click', () => {
-      state.dictAddOpen = true;
-      state.dictError = null;
-      renderDictAddSlot();
-    });
-    slot.append(btn);
-  }
+  railAddButton('dictionary').hidden = state.dictAddOpen;
+  if (state.dictAddOpen) slot.append(buildDictAddPrompt());
 
   if (state.dictError) {
     const notice = document.createElement('div');
@@ -3318,6 +3410,7 @@ function cancelDictAdd() {
   state.dictAddOpen = false;
   state.dictError = null;
   renderDictAddSlot();
+  railAddButton('dictionary').focus();
 }
 
 async function submitDictAdd(rawTyped, rawSpelling) {
@@ -4644,6 +4737,7 @@ document.addEventListener('keydown', (e) => {
   const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
     || (document.activeElement && document.activeElement.closest && document.activeElement.closest('.cm-content'));
   const inFieldOnly = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  const inSceneField = Boolean(document.activeElement?.closest('.status-control, #panel-synopsis'));
   const mod = e.metaKey || e.ctrlKey;
 
   if (state.diffOpen) {
@@ -4666,12 +4760,13 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  // Save (editor view, non-field focus — the editor surface included).
+  // Save (editor view): from the editor surface, or from the status and
+  // synopsis fields, which are part of the same save.
   // Outside the editor the browser's default save-page behavior is still
   // prevented — this key is ours; it is a no-op, not a trap.
   if (mod && (e.key === 's' || e.key === 'S')) {
     e.preventDefault();
-    if (state.view === 'editor' && !inFieldOnly) { state.saveFn?.(); }
+    if (state.view === 'editor' && (!inFieldOnly || inSceneField)) { state.saveFn?.(); }
     return;
   }
 
@@ -4702,6 +4797,7 @@ window.addEventListener('resize', () => { /* unsaved input survives; nothing to 
 
 async function boot() {
   showBuildChip().catch(() => { /* non-fatal */ });
+  wireRailAdd();
   document.getElementById('import-dictionary')?.addEventListener('click', importFromVault);
   wirePanelTabs();
   setPanelTab(state.panelTab);
