@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-12-30
+
 ### Added
 - Dictionary autocorrect works in the synopsis, timeline notes, and the snapshot
   note. It also corrects a name at the end of the field when you leave the field.
