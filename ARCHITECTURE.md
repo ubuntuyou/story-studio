@@ -519,9 +519,9 @@ A persistent **third column** in `.layout` (right of the stage) holding
 scene-level context. It is the home for the first section — **characters in
 scene** — and for later sections (the deferred tag index/collection).
 
-Sections stack top to bottom: **Total Words** (book total; same shared `renderGoalSection()` as the daily goal), **Scene**
-(read-only statistic — the open item's word count, live while typing with an "— unsaved" marker, else the active scene's
-persisted count; no goal, no bar), **Daily Goal** (`archive/tickets/TICKET-daily-goal.md`), **Snapshots**, then **Synopsis**.
+Sections stack top to bottom: **Book** (book total; same shared `renderGoalSection()` as the daily goal), **This scene**
+(read-only statistic — the open item's word count, live while typing, else the active scene's
+persisted count; no goal, no bar), **Today** (`archive/tickets/TICKET-daily-goal.md`), **Snapshots**, then **Synopsis**.
 **Characters in scene** is on the Characters tab. The Synopsis field (`renderSynopsisPanel()`) is the only place to edit a
 synopsis: Save reads it, and an edit marks the editor dirty. It is keyed on `openNote.path`, never on `scenePath`. Outside the
 editor it is read-only. Status, autocorrect, Reload, and Save are in the pinned editor header. The scene-count
@@ -621,8 +621,8 @@ Compilation view unchanged.
 ### v0.10 — Panel tabs + character continuity index (2026-12-18)
 
 The right panel now carries **two tabs** (`#panel-tab-metrics` / `#panel-tab-characters`,
-proper `tablist`/`tab`/`tabpanel` semantics + arrow-key nav). Metrics tab: Total Words,
-Scene count, Daily Goal, Snapshots (the "book metrics" of the panel — owner Q1a exact
+proper `tablist`/`tab`/`tabpanel` semantics + arrow-key nav). Metrics tab: Book,
+This scene, Today, Snapshots, Synopsis (the "book metrics" of the panel — owner Q1a exact
 assignment is a build-time confirm). Characters tab: Characters in scene **above** the
 global continuity index. The panel default tab is Metrics; the tab switch never touches
 the project state or re-renders anything (tabs are pure visibility toggling on two
@@ -664,10 +664,9 @@ unchanged.
 ## Corkboard — full-width cards + drag-to-reorder (v0.8)
 
 The corkboard renders one scene per line, full width of the middle panel
-(`.corkboard-grid` is `1fr`; cards keep `min-height: 190px` and every other
-rule). Each card carries an explicit drag grip (44px tall, ≥24px wide, on the
-leading edge) — the card body and its buttons are unchanged and never the drag
-target. Native HTML5 DnD only (no library).
+(`.corkboard-grid` is `1fr`). Each card carries an explicit drag grip (28px, in the
+gutter under the scene number). The card body is never the drag target; a click
+on it opens the scene. Native HTML5 DnD only (no library).
 
 - **Drop semantics (owner-decided 2026-12-13).** A dragged scene takes the
   position of the dropped-on card: before when the pointer is in the target's
@@ -907,3 +906,24 @@ blocks a whole-book restore but not a per-scene restore of another scene.
   (`POST /api/snapshots`, `GET /api/snapshots`, `GET /api/snapshots/browse`,
   `POST /api/snapshots/restore`). Snapshot files are never listed in the binder,
   corkboard, panel, or link index.
+
+## UI refinement (2026-12-29)
+
+- **Theme tokens:** each token block in `web/style.css` uses the selector
+  `:is(html, .theme-swatch)[data-theme-style][data-theme-mode]`. The settings menu
+  previews carry both attributes, so they show the real tokens of each theme. A new
+  theme needs no separate preview colors. Query theme buttons with
+  `button[data-theme-style]`, because the previews carry the same attribute.
+- **Derived tokens:** `--hair`, `--tint`, and `--accent-ink` are computed once on `html`.
+  Corkboard cards set their own values, because the paper is pale in both modes.
+- **Corners:** a fixed corner size is always `min(Npx, var(--radius))`.
+- **`test/style.test.js`** checks that all themes define the same tokens, that every
+  `var()` resolves, that shadows are translucent, and that text pairs reach 4.5:1.
+- **Scene status:** `web/status.js` is the one place that interprets a raw `status:`
+  value. The editor menu keeps an unlisted value verbatim, so a body-only save
+  never rewrites it.
+- **Save button:** the session calls `onDirtyChange` when the dirty flag moves.
+  `syncSaveButton` paints the button from the session. Do not set the button state
+  anywhere else.
+- **Binder add buttons** are static in `web/index.html` (`.rail-add[data-add]`). The
+  `#add-*` slots under each heading hold only the prompt and the error.

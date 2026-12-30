@@ -25,6 +25,8 @@
  *   // returns { destroy(), getItems(), getActs(), refresh(), refs }
  */
 
+import { statusKind } from './status.js';
+
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 3;
 const WHEEL_K = 0.0015;
@@ -83,16 +85,12 @@ export function romanNumeral(n) {
   return out;
 }
 
-/**
- * Status label for a scene. Duplicated from renderCorkboard() in
- * web/app.js on purpose (extraction is out of scope) — keep the three
- * branches in sync with that function.
- */
+/** Pill text and class for a scene status. The kinds come from status.js. */
 export function timelineStatus(status) {
+  const kind = statusKind(status);
   const raw = status || 'unmarked';
-  const low = String(raw).toLowerCase();
-  if (low === 'done' || low === 'complete' || low === 'final') return { text: '✓ Done', cls: 'is-done' };
-  if (low === 'wip') return { text: '◐ In progress', cls: 'in-progress' };
+  if (kind === 'done') return { text: '✓ Done', cls: 'is-done' };
+  if (kind === 'wip') return { text: '◐ In progress', cls: 'in-progress' };
   return { text: `○ ${raw}`, cls: 'unmarked' };
 }
 
@@ -376,11 +374,8 @@ export function mountTimeline(container, ctx) {
         card.append(header, el('strong', 'timeline-title', item.title));
         const excerptText = meta?.synopsis || meta?.excerpt || '';
         if (excerptText) card.append(el('p', 'timeline-excerpt', excerptText));
-        const metaRow = el('span', 'timeline-meta');
-        const words = fmtWords(meta?.wordCount ?? 0);
-        const edited = shortDate(meta?.mtimeMs);
-        metaRow.textContent = edited ? `${words} · Edited ${edited}` : words;
-        card.append(metaRow);
+        // The edit date is in the inspector ("Last edited"); it wraps here.
+        card.append(el('span', 'timeline-meta', fmtWords(meta?.wordCount ?? 0)));
         if (status.cls === 'is-done') card.classList.add('is-done');
         if (missing) {
           card.classList.add('is-missing');

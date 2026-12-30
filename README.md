@@ -31,7 +31,7 @@ The app runs a small server on `127.0.0.1:4600`. It makes no network calls.
 - **Corkboard:** one card per scene with synopsis, status, and word count. Drag
   cards to reorder scenes.
 - **Editor:** one scene at a time on a centered writing column. The title,
-  status, autocorrect button, and Save button stay visible while you scroll. A
+  status menu, autocorrect toggle, and Save button stay visible while you scroll. A
   save changes only the scene text, synopsis, and status. It never rewrites
   other frontmatter, and it refuses to overwrite a newer file.
 - **Metrics panel:** live word counts, goals, snapshots, and the synopsis of the
