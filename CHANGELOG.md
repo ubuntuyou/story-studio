@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.10.2] — 2026-12-30
+
 ### Fixed
 - The right panel no longer flashes when you switch scenes. The snapshot list stays
   on screen while it reloads.
