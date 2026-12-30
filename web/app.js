@@ -14,6 +14,7 @@ import { mountTimeline, seedTimeline } from './timeline.js';
 import { normalizeEntry, seedEntries, fold } from './dictionary.js';
 import { renderMarkdown } from './markdown.js';
 import { startDirCandidates, pathSegments, sortPickerEntries, filterPickerEntries } from './picker.js';
+import { attachFieldAutocorrect } from './field-autocorrect.js';
 import { isWrapped } from './format.js';
 import { splitManuscriptByScenes, assignBeats } from './reading.js';
 import { parseTheme, serializeTheme, resolveTheme, isValidTheme, DEFAULT_THEME } from './theme.js';
@@ -96,6 +97,12 @@ const THEME_STORAGE_KEY = 'story-studio.theme';
 const SECTION_LABEL = { scene: 'Scene', plot: 'Plot', character: 'Character' };
 
 const $ = (sel) => document.querySelector(sel);
+
+/** Dictionary autocorrect for a plain field; the same entries and toggle as the editor. */
+const autocorrectField = (field) => attachFieldAutocorrect(field, {
+  getDictionary: () => state.dictionary,
+  isEnabled: () => state.autocorrectEnabled,
+});
 
 function setStatus(text) { const el = $('#status-text'); if (el) el.textContent = text; }
 
@@ -746,6 +753,7 @@ function renderSynopsisPanel() {
     input.readOnly = !inEditor || blocked;
     if (blocked) input.title = 'Multi-line value — edit the file in a text editor';
     if (inEditor && !blocked) {
+      const autocorrect = autocorrectField(input);
       input.addEventListener('input', () => { editorSession.markDirty(); });
       // Single-line frontmatter scalar: Enter never breaks the line, and
       // a pasted multi-line value is flattened to one line at paste time.
@@ -754,8 +762,8 @@ function renderSynopsisPanel() {
       });
       input.addEventListener('paste', (e) => {
         e.preventDefault();
-        const text = (e.clipboardData?.getData('text/plain') ?? '')
-          .replace(/\s*[\r\n]\s*/g, ' ').trim();
+        const text = autocorrect.correct((e.clipboardData?.getData('text/plain') ?? '')
+          .replace(/\s*[\r\n]\s*/g, ' ').trim());
         if (text === '') return;
         const start = input.selectionStart ?? input.value.length;
         const end = input.selectionEnd ?? input.value.length;
@@ -1576,7 +1584,12 @@ function renderCorkboard() {
     num.textContent = String(index + 1);
 
     const title = document.createElement('h2');
-    title.textContent = scene.title;
+    // The whole card opens the scene. The title is a button for keyboard users.
+    const open = document.createElement('button');
+    open.className = 'card-title';
+    open.type = 'button';
+    open.textContent = scene.title;
+    title.append(open);
 
     const body = document.createElement('p');
     body.className = 'card-body';
@@ -1594,17 +1607,10 @@ function renderCorkboard() {
       foot.append(missing);
     }
 
-    // The Open button is the keyboard path; a click anywhere else on the card
-    // does the same, except on the drag handle or after selecting text.
-    const open = document.createElement('button');
-    open.className = 'card-open';
-    open.type = 'button';
-    open.textContent = 'Open';
-    open.setAttribute('aria-label', `Open ${scene.title} in the editor`);
-    foot.append(open);
+    // Not on the drag handle, and not after selecting text.
     card.addEventListener('click', (e) => {
       if (e.target.closest('.card-grip')) return;
-      if (!e.target.closest('.card-open') && String(window.getSelection())) return;
+      if (!e.target.closest('.card-title') && String(window.getSelection())) return;
       openItem(scene.path);
     });
 
@@ -1841,6 +1847,7 @@ function mountTimelineView() {
     onAddScene: timelineAddScene,
     existingSceneTitles: (state.project ? state.project.scenes : []).map((s) => s.title),
     onOpenScene: (path) => openItem(path),
+    onNoteField: autocorrectField,
     scenePathFor: timelineScenePathFor,
     setStatus,
     onReload: () => mountTimelineView(),
@@ -2720,6 +2727,7 @@ function renderSnapshotsPanel() {
     input.maxLength = 200;
     input.placeholder = 'Note (optional)';
     input.setAttribute('aria-label', 'Snapshot note (optional)');
+    autocorrectField(input);
     const create = document.createElement('button');
     create.type = 'button';
     create.className = 'btn small';

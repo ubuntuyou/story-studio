@@ -986,20 +986,20 @@ button, .view-tab {
 }
 .card-missing { color: var(--danger); font-weight: 600; }
 
-.card-open {
+.card-title {
   appearance: none;
-  margin: 0 -10px 0 auto;
-  min-height: 32px;
-  padding: 4px 10px;
+  padding: 0;
   border: none;
-  border-radius: min(12px, var(--radius));
+  border-radius: 2px;
   background: none;
-  color: var(--accent-ink);
-  font-size: 14px;
-  font-weight: 600;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
-.card-open:hover { background: var(--tint); }
-.card-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.card-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 /* Scene status: icon plus label (corkboard cards and the editor header). */
 .scene-status { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--text); }

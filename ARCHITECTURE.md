@@ -408,6 +408,10 @@ state (`Studio/dictionary.json`, see below). It is deliberately narrow:
   injected getter, matches the word run before the caret, and dispatches one
   transaction replacing the matched range with `spelling + boundary` (or
   `spelling + '\n'` for Enter). One transaction = one undo step.
+- `web/field-autocorrect.js` — the same correction for plain fields: the synopsis,
+  the two timeline note fields (through `ctx.onNoteField`), and the snapshot note.
+  It uses `execCommand('insertText')` to keep native undo. Enter, Cmd/Ctrl+S, and
+  blur also correct the last word, but only after the user typed.
 - `server/dictionary.js` — deep module owning `Studio/dictionary.json`
   (`{ version: 1, entries }`). `parseDictionary` repairs on read (drops
   invalid entries, first per folded trigger wins); `validateEntries` refuses
@@ -666,7 +670,8 @@ unchanged.
 The corkboard renders one scene per line, full width of the middle panel
 (`.corkboard-grid` is `1fr`). Each card carries an explicit drag grip (28px, in the
 gutter under the scene number). The card body is never the drag target; a click
-on it opens the scene. Native HTML5 DnD only (no library).
+on the card opens the scene. The title is a button, which is the keyboard path; there
+is no separate Open button. Native HTML5 DnD only (no library).
 
 - **Drop semantics (owner-decided 2026-12-13).** A dragged scene takes the
   position of the dropped-on card: before when the pointer is in the target's
