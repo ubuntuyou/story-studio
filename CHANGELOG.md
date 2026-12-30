@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- The Metrics and Characters tabs have equal widths.
+
+### Fixed
+- The editor page stops at the writing width, so its scrollbar stays on the page
+  edge in a wide window.
+
 ## [0.10.0] — 2026-12-29
 
 ### Changed

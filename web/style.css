@@ -505,6 +505,7 @@ button, .view-tab {
   border-bottom: 1px solid var(--hair);
 }
 .panel-tab {
+  flex: 1 1 0;
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
@@ -1154,7 +1155,10 @@ html[data-theme-style="nocturne"] .card.is-missing { border-color: var(--danger)
 .cm-editor { background: var(--surface); color: var(--text); }
 
 /* ---- Editor ---- */
-.editor-shell { display: flex; flex-direction: column; gap: 14px; flex: 1 1 auto; min-height: 0; }
+/* The whole editor column (header and page) stops at the writing width: 800px
+   plus the frame border. The scrollbar then stays on the page edge at any
+   window width. */
+.editor-shell { display: flex; flex-direction: column; gap: 14px; flex: 1 1 auto; min-height: 0; width: 100%; max-width: 802px; margin: 0 auto; }
 
 .editor-header {
   display: flex;
@@ -1269,9 +1273,8 @@ html[data-theme-style="corkboard"][data-theme-mode="light"] #view-editor .editor
   justify-content: center;
 }
 
-/* Larger text on a capped measure: the column centers in the frame and
-   stops at 800px so lines stay readable on wide panes. */
-.editor-frame .cm-editor { flex: 0 1 800px; width: 100%; max-width: 800px; height: 100%; font-size: 18px; }
+/* Larger text on a capped measure; .editor-shell sets the cap. */
+.editor-frame .cm-editor { flex: 1 1 auto; min-width: 0; height: 100%; font-size: 18px; }
 /* CodeMirror adds a dotted focus outline that the frame clips; the caret shows focus. */
 .editor-frame .cm-editor.cm-focused { outline: none; }
 .editor-frame .cm-scroller { font-family: Georgia, 'Times New Roman', serif; line-height: 1.75; padding: 32px 40px; }
