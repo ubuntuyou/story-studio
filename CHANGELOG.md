@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-29
+
 ### Changed
 - **Settings menu** — each theme is a row with a preview in its own colors. The
   selection has a check. "Close project" is a quiet row.
