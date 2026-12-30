@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.10.1] — 2026-12-29
+
 ### Changed
 - The Metrics and Characters tabs have equal widths.
 
