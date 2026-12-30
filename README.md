@@ -39,7 +39,7 @@ The app runs a small server on `127.0.0.1:4600`. It makes no network calls.
 - **Right-click menu:** cut, copy, and paste; toggle bold, italic, underline,
   and strikethrough; add or remove a dictionary entry.
 - **Dictionary autocorrect:** a per-project list of names and spellings that the
-  editor corrects as you type or paste. You can import names from your character notes.
+  editor, synopsis, and note fields correct as you type or paste. You can import names from your character notes.
 - **Snapshots:** save a copy of the whole manuscript, compare two snapshots
   side by side, and restore one.
 - **Progress:** a word target, a daily goal, and a growth chart built from your

@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+- Dictionary autocorrect works in the synopsis, timeline notes, and the snapshot
+  note. It also corrects a name at the end of the field when you leave the field.
+
+### Changed
+- Corkboard cards have no Open button. A click anywhere on the card opens the scene,
+  and the title is the keyboard control.
+
 ## [0.10.2] — 2026-12-30
 
 ### Fixed

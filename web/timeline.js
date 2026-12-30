@@ -462,6 +462,7 @@ export function mountTimeline(container, ctx) {
       textarea.maxLength = 500;
       textarea.value = selected.text;
       textarea.setAttribute('aria-label', 'Note text');
+      ctx.onNoteField?.(textarea);
       const actions = el('div', 'timeline-panel-actions');
       const saveBtn = el('button', 'btn primary small', 'Save');
       saveBtn.type = 'button';
@@ -670,6 +671,7 @@ export function mountTimeline(container, ctx) {
     textarea.maxLength = 500;
     textarea.placeholder = 'Note text…';
     textarea.setAttribute('aria-label', 'New note text');
+    ctx.onNoteField?.(textarea);
     const error = el('div', 'timeline-note-error');
     error.hidden = true;
     const actions = el('div', 'timeline-note-actions');
